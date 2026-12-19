@@ -1,0 +1,51 @@
+# Backpack Clash — Godot port agent contract
+
+This repository ports **Backpack Clash** procedural simulation from TypeScript to **Godot 4 .NET**. Presentation lives in `backpack-clash/`; gameplay logic lives in **`src/BackpackClash.Simulation/`** with **no Godot dependencies**.
+
+## Reference lock
+
+| Item | Value |
+|---|---|
+| TypeScript repository | `RedVeil/backpack-clash` |
+| Frozen migration commit | `390d77e1672c2d4428c1c20a97e3fd40e81a805d` |
+| Approved simulation source | `1fa0a0aecaf0298cac29ca2117be360e8c7ac3ec` |
+| Sand-movement implementation | `d84446fabb5cda6b9bdaa5e7d9869bba119ed322` |
+| Combat rules | `procedural-combat:full-map-v2-sand-movement-v3` |
+| Config schema | `2` |
+| RNG | `mulberry32-1` |
+| Fixture format | `2` |
+
+Details: `docs/migration/GODOT_PORT.md`, `docs/migration/REFERENCE_LOCK.json`.
+
+## Non-negotiable rules
+
+1. **Simulation independence** — No `Godot` types in `BackpackClash.Simulation`. Godot scripts reference the library; never duplicate simulation sources in the Godot project.
+2. **Parity before optimization** — Match TypeScript behavior and fixtures first; profile and optimize only after regression tests pass.
+3. **Shared validation** — Human and AI actions must use the same command validation when commands are ported.
+4. **Regression tests** — Every gameplay change needs standalone tests in `tests/BackpackClash.Simulation.Tests/` (no Godot host).
+5. **No scope creep** — No new mechanics or balance changes during the port.
+6. **Scoped PRs** — One migration slice per PR (G01, G02, …). See `docs/migration/GODOT_MIGRATION_ROADMAP.md`.
+
+## Project layout
+
+| Path | Role |
+|---|---|
+| `src/BackpackClash.Simulation/` | Headless simulation, config, RNG, fingerprints, fixture loader |
+| `tests/BackpackClash.Simulation.Tests/` | xUnit regression tests |
+| `backpack-clash/` | Godot 4 .NET project (Compatibility renderer); smoke UI only until simulation slices land |
+| `fixtures/godot/` | Portable JSON regression fixtures from the TypeScript reference |
+| `docs/` | GDD, architecture, migration plans (imported from reference where noted) |
+
+## Commands
+
+```bash
+export PATH="$HOME/.dotnet:$PATH"
+dotnet build BackpackClash.sln -c Release
+dotnet test BackpackClash.sln -c Release --no-build
+```
+
+Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
+
+## G01 status
+
+G01 delivers primitives: grid, sides, `mulberry32-1`, strict JSON, SHA-256 fingerprints, manifest/fixture loading, and a Godot smoke grid. Full `validate.ts` parity is scheduled for the next config slice (G02).

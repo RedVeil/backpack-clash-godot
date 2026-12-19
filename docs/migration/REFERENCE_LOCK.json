@@ -1,0 +1,12 @@
+{
+  "referenceRepository": "RedVeil/backpack-clash",
+  "frozenCommit": "390d77e1672c2d4428c1c20a97e3fd40e81a805d",
+  "approvedSourceCommit": "1fa0a0aecaf0298cac29ca2117be360e8c7ac3ec",
+  "approvedImplementationCommit": "d84446fabb5cda6b9bdaa5e7d9869bba119ed322",
+  "rulesVersion": "prototype-0.3",
+  "combatRules": "procedural-combat:full-map-v2-sand-movement-v3",
+  "configSchemaVersion": 2,
+  "snapshotSchemaVersion": 3,
+  "rng": "mulberry32-1",
+  "fixtureFormatVersion": 2
+}

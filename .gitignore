@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userprefs
+.vs/
+
+# Godot
+backpack-clash/.godot/
+backpack-clash/android/
+
+# IDE / OS
+.idea/
+*.swp
+.DS_Store
+
+# Local Godot editor binaries (not part of the repo)
+Godot_v*/
+Godot_v*.x86_64
+godot*.zip
+*.zip
