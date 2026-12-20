@@ -8,6 +8,7 @@ namespace BackpackClash.Simulation.Snapshot;
 public static class CanonicalJson
 {
     private const int MaxDepth = 40;
+    private const long MaxSafeInteger = 9_007_199_254_740_991L;
 
     public static string Encode(JsonElement value) => EncodeValue(value, 0);
 
@@ -34,13 +35,9 @@ public static class CanonicalJson
             case JsonValueKind.False:
                 return "false";
             case JsonValueKind.String:
-                return JsonSerializer.Serialize(value.GetString());
+                return EncodeString(value.GetString()!);
             case JsonValueKind.Number:
-                if (!value.TryGetDouble(out var num) || double.IsNaN(num) || double.IsInfinity(num))
-                    throw new SnapshotValidationException("Snapshot JSON cannot contain NaN or Infinity.");
-                if (num == 0)
-                    return "0";
-                return JsonSerializer.Serialize(num);
+                return EncodeNumber(value);
             case JsonValueKind.Array:
             {
                 var list = value.EnumerateArray().ToList();
@@ -58,12 +55,129 @@ public static class CanonicalJson
                     .OrderBy(p => p.Name, StringComparer.Ordinal)
                     .ToList();
                 var body = string.Join(",", props.Select(p =>
-                    $"{JsonSerializer.Serialize(p.Name)}:{EncodeValue(p.Value, depth + 1)}"));
+                    $"{EncodeString(p.Name)}:{EncodeValue(p.Value, depth + 1)}"));
                 return "{" + body + "}";
             }
             default:
                 throw new SnapshotValidationException("Snapshot JSON cannot contain this value.");
         }
+    }
+
+    /// <summary>Matches <c>JSON.stringify</c> for strings (same escapes as TypeScript canonical JSON).</summary>
+    private static string EncodeString(string value)
+    {
+        var sb = new StringBuilder(value.Length + 2);
+        sb.Append('"');
+        foreach (var ch in value)
+        {
+            switch (ch)
+            {
+                case '"':
+                    sb.Append("\\\"");
+                    break;
+                case '\\':
+                    sb.Append("\\\\");
+                    break;
+                case '\b':
+                    sb.Append("\\b");
+                    break;
+                case '\f':
+                    sb.Append("\\f");
+                    break;
+                case '\n':
+                    sb.Append("\\n");
+                    break;
+                case '\r':
+                    sb.Append("\\r");
+                    break;
+                case '\t':
+                    sb.Append("\\t");
+                    break;
+                default:
+                    if (char.IsSurrogate(ch) || ch >= 0x20)
+                        sb.Append(ch);
+                    else
+                    {
+                        sb.Append("\\u");
+                        sb.Append(((uint)ch).ToString("x4", CultureInfo.InvariantCulture));
+                    }
+
+                    break;
+            }
+        }
+
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    /// <summary>Matches <c>JSON.stringify(value === 0 ? 0 : value)</c> for finite values.</summary>
+    private static string EncodeNumber(JsonElement value)
+    {
+        if (!value.TryGetDouble(out var num) || double.IsNaN(num) || double.IsInfinity(num))
+            throw new SnapshotValidationException("Snapshot JSON cannot contain NaN or Infinity.");
+
+        if (num == 0)
+            return "0";
+
+        if (value.TryGetInt64(out var asInt) && IsSafeInteger(asInt) && asInt == num)
+            return asInt.ToString(CultureInfo.InvariantCulture);
+
+        if (IsSafeIntegerRange(num) && num == Math.Truncate(num))
+        {
+            var truncated = (long)num;
+            if (truncated == num)
+                return truncated.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return FormatDoubleLikeJavaScript(num);
+    }
+
+    private static bool IsSafeInteger(long value) =>
+        value is >= -MaxSafeInteger and <= MaxSafeInteger;
+
+    private static bool IsSafeIntegerRange(double value) =>
+        value >= -MaxSafeInteger && value <= MaxSafeInteger;
+
+    /// <summary>Shortest UTF-8-decodable decimal/scientific form aligned with V8 <c>JSON.stringify</c>.</summary>
+    private static string FormatDoubleLikeJavaScript(double value)
+    {
+        var formatted = value.ToString("R", CultureInfo.InvariantCulture);
+        if (formatted.Contains('E', StringComparison.Ordinal))
+            return NormalizeScientific(formatted);
+
+        if (double.TryParse(formatted, NumberStyles.Float, CultureInfo.InvariantCulture, out var roundTrip)
+            && BitConverter.DoubleToInt64Bits(roundTrip) == BitConverter.DoubleToInt64Bits(value))
+            return formatted;
+
+        formatted = value.ToString("G17", CultureInfo.InvariantCulture);
+        if (!formatted.Contains('E', StringComparison.Ordinal))
+            return formatted;
+
+        return NormalizeScientific(formatted);
+    }
+
+    private static string NormalizeScientific(string text)
+    {
+        var eIndex = text.IndexOf('E', StringComparison.Ordinal);
+        if (eIndex < 0)
+            return text;
+
+        var mantissa = text[..eIndex];
+        var exponent = text[(eIndex + 1)..];
+        if (exponent.StartsWith('+'))
+            return $"{mantissa}e+{exponent[1..]}";
+        if (exponent.StartsWith('-'))
+        {
+            var digits = exponent[1..].TrimStart('0');
+            if (digits.Length == 0)
+                digits = "0";
+            return $"{mantissa}e-{digits}";
+        }
+
+        var normalized = exponent.TrimStart('0');
+        if (normalized.Length == 0)
+            normalized = "0";
+        return $"{mantissa}e{normalized}";
     }
 }
 

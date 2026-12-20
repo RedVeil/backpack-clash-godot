@@ -1,0 +1,185 @@
+{
+  "sourceCommit": "390d77e1672c2d4428c1c20a97e3fd40e81a805d",
+  "cases": [
+    {
+      "name": "null",
+      "input": null,
+      "canonical": "null"
+    },
+    {
+      "name": "true",
+      "input": true,
+      "canonical": "true"
+    },
+    {
+      "name": "false",
+      "input": false,
+      "canonical": "false"
+    },
+    {
+      "name": "empty_string",
+      "input": "",
+      "canonical": "\"\""
+    },
+    {
+      "name": "quote_escape",
+      "input": "a\"b",
+      "canonical": "\"a\\\"b\""
+    },
+    {
+      "name": "newline",
+      "input": "line\nbreak",
+      "canonical": "\"line\\nbreak\""
+    },
+    {
+      "name": "tab",
+      "input": "tab\there",
+      "canonical": "\"tab\\there\""
+    },
+    {
+      "name": "backslash",
+      "input": "backslash\\",
+      "canonical": "\"backslash\\\\\""
+    },
+    {
+      "name": "unicode_accent",
+      "input": "unicode é",
+      "canonical": "\"unicode é\""
+    },
+    {
+      "name": "emoji",
+      "input": "unicode 😀",
+      "canonical": "\"unicode 😀\""
+    },
+    {
+      "name": "supplementary_plane",
+      "input": "𝐀",
+      "canonical": "\"𝐀\""
+    },
+    {
+      "name": "control_escape",
+      "input": "\b\f",
+      "canonical": "\"\\b\\f\""
+    },
+    {
+      "name": "zero",
+      "input": 0,
+      "canonical": "0"
+    },
+    {
+      "name": "negative_zero",
+      "input": 0,
+      "canonical": "0"
+    },
+    {
+      "name": "one",
+      "input": 1,
+      "canonical": "1"
+    },
+    {
+      "name": "negative_one",
+      "input": -1,
+      "canonical": "-1"
+    },
+    {
+      "name": "one_and_half",
+      "input": 1.5,
+      "canonical": "1.5"
+    },
+    {
+      "name": "tenth",
+      "input": 0.1,
+      "canonical": "0.1"
+    },
+    {
+      "name": "hundredth",
+      "input": 0.01,
+      "canonical": "0.01"
+    },
+    {
+      "name": "ten_billion",
+      "input": 10000000000,
+      "canonical": "10000000000"
+    },
+    {
+      "name": "scientific_small",
+      "input": 1e-7,
+      "canonical": "1e-7"
+    },
+    {
+      "name": "integer_123000",
+      "input": 123000,
+      "canonical": "123000"
+    },
+    {
+      "name": "scientific_negative",
+      "input": -1.23e-10,
+      "canonical": "-1.23e-10"
+    },
+    {
+      "name": "max_safe_integer",
+      "input": 9007199254740991,
+      "canonical": "9007199254740991"
+    },
+    {
+      "name": "min_safe_integer",
+      "input": -9007199254740991,
+      "canonical": "-9007199254740991"
+    },
+    {
+      "name": "max_double",
+      "input": 1.7976931348623157e+308,
+      "canonical": "1.7976931348623157e+308"
+    },
+    {
+      "name": "min_subnormal",
+      "input": 5e-324,
+      "canonical": "5e-324"
+    },
+    {
+      "name": "nested_sort",
+      "input": {
+        "z": 1,
+        "a": 2,
+        "m": 3
+      },
+      "canonical": "{\"a\":2,\"m\":3,\"z\":1}"
+    },
+    {
+      "name": "deep_nested_sort",
+      "input": {
+        "nested": {
+          "b": 1,
+          "a": 2
+        },
+        "top": 0
+      },
+      "canonical": "{\"nested\":{\"a\":2,\"b\":1},\"top\":0}"
+    },
+    {
+      "name": "array_mixed",
+      "input": [
+        "a",
+        {
+          "y": 1,
+          "x": 2
+        }
+      ],
+      "canonical": "[\"a\",{\"x\":2,\"y\":1}]"
+    },
+    {
+      "name": "snapshot_stable",
+      "input": {
+        "b": 1,
+        "a": [
+          2,
+          {
+            "d": 1,
+            "c": true
+          }
+        ]
+      },
+      "canonical": "{\"a\":[2,{\"c\":true,\"d\":1}],\"b\":1}"
+    }
+  ]
+}

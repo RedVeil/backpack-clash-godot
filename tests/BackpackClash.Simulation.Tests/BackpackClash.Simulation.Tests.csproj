@@ -17,4 +17,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\BackpackClash.Simulation\BackpackClash.Simulation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures\canonical-typescript-reference.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>
