@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G05 status
+
+G05 ports `generateFullMap` (full-map:v2), `FullMapRuntime` validation, purchase frontiers, and `TileLand` acquisition. Terrain fixtures match via `GenerateForRunSeed` with prepared manifest config (direct run-seed RNG, as exported). Land tests cover pricing, purchase, rejections, and escalation.
+
 ## G04 status
 
 G04 ports terrain runtime from `src/terrain/` (construction, clearing, movement, ranged, footprint profile) on top of the immutable G02 terrain table. Parcel occupancy and `TerrainState` support construction validation and forest clearing. Headless tests include `TerrainTests` (ported from `terrain.test.ts`) plus manifest terrain checks.

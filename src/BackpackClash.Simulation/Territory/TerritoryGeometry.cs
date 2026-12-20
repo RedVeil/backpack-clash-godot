@@ -28,6 +28,16 @@ public static class TerritoryGeometry
         return new Rect(minX, minY, maxX - minX + 1, maxY - minY + 1);
     }
 
+    public static List<Coord> NormalizeShape(IReadOnlyList<Coord> tiles)
+    {
+        var rect = BoundingRect(tiles);
+        if (rect is null) return [];
+        return tiles
+            .Select(t => new Coord(t.X - rect.Value.X, t.Y - rect.Value.Y))
+            .OrderBy(t => t.Y).ThenBy(t => t.X)
+            .ToList();
+    }
+
     public static bool IsOrthogonallyConnected(IReadOnlyList<Coord> tiles)
     {
         if (tiles.Count == 0) return true;
