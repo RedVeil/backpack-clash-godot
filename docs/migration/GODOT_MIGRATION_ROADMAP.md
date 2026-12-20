@@ -9,6 +9,7 @@ Status: G01 foundation. Each row is a **separate PR** against `main`. Order foll
 | G03 | Footprints, rotation, revised catalogue | G02 | Footprint fixture passes |
 | G04 | Terrain table + construction checks | G02 | Construction validation fixtures |
 | G05 | Full-map generation + `buyTile` | G03–G04 | Terrain/map fixtures |
+| G05a | Isometric map viewer (Godot) | G05 | Headless viewer tests; Godot smoke |
 | G06 | Shared build commands | G05 | Land/placement fixtures |
 | G07 | Battlefield assembly + `prepareBattle` | G06 | Navigation/prepared mask fixtures |
 | G08 | Sand movement resolver | G07 | Movement fixtures |

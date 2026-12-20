@@ -50,6 +50,14 @@ Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `re
 
 G05 ports `generateFullMap` (full-map:v2), `FullMapRuntime` validation, purchase frontiers, and `TileLand` acquisition. Terrain fixtures match via `GenerateForRunSeed` with prepared manifest config (direct run-seed RNG, as exported). Land tests cover pricing, purchase, rejections, and escalation.
 
+## G05a status
+
+G05a replaces the G01 smoke grid with an isometric map viewer: `ProceduralRunStart` city generation from the manifest development config, 64×32 2:1 diamonds, terrain and ownership overlays, HQ footprint placeholders, camera controls, tile inspector, and debug seed UI. Headless tests include `IsometricGridTests` and `MapViewerDataTests` (Godot `IsometricGrid` / `MapSession` referenced from the test project). See `docs/migration/G05a_MAP_VIEWER.md`.
+
+## G05 status
+
+G05 ports full-map generation (`FullMapGenerator`) and `TileLand.BuyTile`. Headless tests include `FullMapGenerationTests` and `LandAcquisitionTests` against `fixtures/godot/terrain/` and `fixtures/godot/land/`.
+
 ## G04 status
 
 G04 ports terrain runtime from `src/terrain/` (construction, clearing, movement, ranged, footprint profile) on top of the immutable G02 terrain table. Parcel occupancy and `TerrainState` support construction validation and forest clearing. Headless tests include `TerrainTests` (ported from `terrain.test.ts`) plus manifest terrain checks.
