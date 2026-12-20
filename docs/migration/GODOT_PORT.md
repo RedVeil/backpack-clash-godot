@@ -238,6 +238,16 @@ Complete battles store the input cities, battle seed, duration, final outcome, d
 
 Lane fixtures mirror `src/sim/sandCombat/sandCombat.test.ts` deployment-lane and conditional-HQ cases: friendly and neutral lane preservation, HQ gating in the enemy town, lane-objective suppression and recovery, multi-cell footprints, rear objectives, both armies, and upper/lower deployment rows.
 
+## Isometric presentation (Godot)
+
+Simulation coordinates stay **orthogonal**: x grows right, y grows down, matching the TypeScript grid and fixtures. Godot presentation is a **view transform only** and must not feed back into `BackpackClash.Simulation`.
+
+- Treat each simulation tile as a **diamond** on screen using a standard 2:1 isometric projection (tile width twice tile height). Map simulation `(x, y)` to Godot world space with fixed basis vectors; do not store isometric coords in snapshots or config.
+- **Y-sort** or explicit draw order from simulation `y` (then `x`) so south tiles paint over north tiles. Building footprints occupy multiple cells; sort from occupied cells, not a single anchor.
+- **Footprint rotation** in commands is quarter-turn clockwise in simulation space; sprites rotate to match without changing validated catalogue geometry.
+- **Camera** pans in world space; UI (gold, timers) stays screen-space. Debug overlays that show grid indices must label **simulation** coordinates so fixture comparisons stay unambiguous.
+- The Compatibility renderer and smoke UI in `backpack-clash/` may use placeholders until presentation slices land; parity tests always target the headless library and committed JSON fixtures.
+
 ## Regenerating fixtures
 
 ```bash
