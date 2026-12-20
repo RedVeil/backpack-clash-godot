@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G02 status
+
+G02 ports full schema 2 config validation (`validate.ts` / `validateTerritory.ts`), envelope load (`document.ts`), footprint helpers, territory generation parameter checks, and manifest config validation. Headless tests include `ConfigValidationTests` against the shipped balance and `fixtures/godot/manifest.json`.
+
 ## G01 status
 
-G01 delivers primitives: grid, sides, `mulberry32-1`, strict JSON, SHA-256 fingerprints, manifest/fixture loading, and a Godot smoke grid. Full `validate.ts` parity is scheduled for the next config slice (G02).
+G01 delivers primitives: grid, sides, `mulberry32-1`, strict JSON, SHA-256 fingerprints, manifest/fixture loading, and a Godot smoke grid.
