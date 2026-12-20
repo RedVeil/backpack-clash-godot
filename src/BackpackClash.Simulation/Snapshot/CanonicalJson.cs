@@ -166,30 +166,69 @@ public static class CanonicalJson
 
     private static string FormatDecimalNotation(double value)
     {
-        if (value == Math.Truncate(value))
-            return value.ToString("0", CultureInfo.InvariantCulture);
+        var shortest = ShortestRoundTripText(value);
+        if (!shortest.Contains('E', StringComparison.OrdinalIgnoreCase))
+            return shortest;
 
-        var abs = Math.Abs(value);
-        if (abs < 1)
-        {
-            var text = value.ToString("F15", CultureInfo.InvariantCulture);
-            return TrimFractionalTrailingZeros(text);
-        }
-
-        var round = value.ToString("R", CultureInfo.InvariantCulture);
-        if (!round.Contains('E', StringComparison.OrdinalIgnoreCase))
-            return round;
-
-        return value.ToString("0", CultureInfo.InvariantCulture);
+        return ExpandScientificToDecimal(shortest);
     }
 
-    private static string TrimFractionalTrailingZeros(string text)
+    private static string ShortestRoundTripText(double value)
     {
-        var dot = text.IndexOf('.', StringComparison.Ordinal);
-        if (dot < 0)
-            return text;
-        var trimmed = text.TrimEnd('0');
-        return trimmed.Length == dot + 1 ? trimmed + "0" : trimmed;
+        var round = value.ToString("R", CultureInfo.InvariantCulture);
+        if (RoundTrips(round, value))
+            return round;
+
+        var general = value.ToString("G17", CultureInfo.InvariantCulture);
+        if (RoundTrips(general, value))
+            return general;
+
+        return round;
+    }
+
+    private static bool RoundTrips(string text, double value)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return false;
+
+        return BitConverter.DoubleToInt64Bits(parsed) == BitConverter.DoubleToInt64Bits(value);
+    }
+
+    /// <summary>Expands a round-tripping scientific literal into decimal notation (JSON.stringify decimal range).</summary>
+    private static string ExpandScientificToDecimal(string scientific)
+    {
+        var notation = scientific.Replace('e', 'E');
+        var exponentIndex = notation.IndexOf('E', StringComparison.Ordinal);
+        if (exponentIndex < 0)
+            return scientific;
+
+        var mantissa = notation[..exponentIndex];
+        var exponent = int.Parse(notation[(exponentIndex + 1)..], CultureInfo.InvariantCulture);
+
+        var negative = mantissa.StartsWith("-", StringComparison.Ordinal);
+        if (negative)
+            mantissa = mantissa[1..];
+
+        var dotIndex = mantissa.IndexOf('.', StringComparison.Ordinal);
+        var digits = dotIndex < 0 ? mantissa : string.Concat(mantissa.AsSpan(0, dotIndex), mantissa.AsSpan(dotIndex + 1));
+        var fractionDigits = dotIndex < 0 ? 0 : mantissa.Length - dotIndex - 1;
+
+        digits = digits.TrimStart('0');
+        if (digits.Length == 0)
+            digits = "0";
+
+        var shift = exponent - fractionDigits;
+        var sign = negative ? "-" : string.Empty;
+
+        if (shift >= 0)
+            return sign + digits + new string('0', shift);
+
+        var leadingFractionalZeros = -shift - digits.Length;
+        if (leadingFractionalZeros > 0)
+            return sign + "0." + new string('0', leadingFractionalZeros) + digits;
+
+        var pointIndex = digits.Length + shift;
+        return sign + digits[..pointIndex] + "." + digits[pointIndex..];
     }
 
     private static string NormalizeScientific(string text)

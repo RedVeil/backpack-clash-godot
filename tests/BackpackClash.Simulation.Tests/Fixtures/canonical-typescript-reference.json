@@ -230,6 +230,21 @@
       "name": "threshold_neg_1e21",
       "input": -1e+21,
       "canonical": "-1e+21"
+    },
+    {
+      "name": "decimal_shortest_0_15",
+      "input": 0.15000000000000002,
+      "canonical": "0.15000000000000002"
+    },
+    {
+      "name": "decimal_shortest_0_12345678901234567",
+      "input": 0.12345678901234566,
+      "canonical": "0.12345678901234566"
+    },
+    {
+      "name": "decimal_shortest_0_0000012345678901234567",
+      "input": 0.0000012345678901234567,
+      "canonical": "0.0000012345678901234567"
     }
   ]
 }
