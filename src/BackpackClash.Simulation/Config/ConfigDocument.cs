@@ -42,8 +42,12 @@ public static class ConfigDocument
     public static string ConfigFingerprint(ValidatedConfig doc) =>
         Fingerprint.BalanceConfigFingerprint(doc.Config.Body);
 
-    public static GameConfigRoot CloneConfig(ValidatedConfig doc) =>
-        new(JsonDocument.Parse(doc.Config.Body.GetRawText()).RootElement.Clone());
+    public static GameConfigRoot CloneConfig(ValidatedConfig doc)
+    {
+        var body = JsonDocument.Parse(doc.Config.Body.GetRawText()).RootElement.Clone();
+        var schema2 = doc.SchemaVersion == ConfigVersion.CurrentSchemaVersion;
+        return GameConfigMaterializer.Materialize(body, schema2);
+    }
 
     public static EconomySettings EconomySettings(GameConfigRoot config) => new(
         config.StartGold,
@@ -142,8 +146,12 @@ public static class ConfigDocument
         return Seal(configEl);
     }
 
-    private static ValidatedConfig Seal(JsonElement body) =>
-        new(BodySchemaVersion(body), new GameConfigRoot(body.Clone()));
+    private static ValidatedConfig Seal(JsonElement body)
+    {
+        var clone = body.Clone();
+        var schema2 = BodySchemaVersion(clone) == ConfigVersion.CurrentSchemaVersion;
+        return new(BodySchemaVersion(clone), GameConfigMaterializer.Materialize(clone, schema2));
+    }
 }
 
 public sealed record EconomySettings(double StartGold, double Stipend, double ScarYield, double MoveFeeFraction);

@@ -1,24 +1,176 @@
 using System.Text.Json;
+using BackpackClash.Simulation.Geometry;
 
 namespace BackpackClash.Simulation.Config;
 
-/// <summary>Immutable validated configuration body. Property accessors read common scalars; full structure stays on <see cref="Body"/>.</summary>
+public enum UnitRoleKind { Hq, Raid, Assault, Ranged, Siege, AntiCav }
+
+public enum UnitOrderKind { Smash, Rush, Hunt, Loot, Siege }
+
+public enum UnitAttackKind { Melee, Ranged }
+
+public enum BuildingShapeKind { Rect, Cells }
+
+public enum ConstructionRuleKind { Allowed, RequiresClearing, Blocked }
+
+public enum TerritoryModeKind { Legacy, Procedural }
+
+public sealed record KeepOrigin(int X, int Y);
+
+public sealed record ShopConfig(double MoveFeeFraction);
+
+public sealed record CombatConfig(
+    double Tick,
+    double Duration,
+    double BreakCost,
+    double SmashBreakCost,
+    double AvoidBreakCost,
+    int NeutralTiles,
+    double UnitSize,
+    double EngageRange,
+    double RangedEngageRange,
+    double MeleeRange,
+    int TowerNeutralReach);
+
+public sealed record UpgradeOption(string Into, double Cost);
+
+public sealed record UnitDefinition(
+    string Id,
+    double Hp,
+    double Damage,
+    double Interval,
+    double Speed,
+    UnitRoleKind Role,
+    UnitOrderKind Order,
+    bool PeelToUnits,
+    bool AttackBuildings,
+    string Label,
+    UnitAttackKind? AttackKind,
+    int? AttackRange,
+    double? AcquisitionRange)
+{
+    public bool IsMilitary => AttackKind is not null;
+}
+
+public sealed record BuildingDefinition(
+    string Id,
+    string Label,
+    double Cost,
+    double Hp,
+    double Loot,
+    bool Scars,
+    BuildingShapeKind Shape,
+    Footprint Footprint,
+    bool? Base,
+    string? UpgradeOf,
+    string? Spawns,
+    double? SpawnCount,
+    double? Range,
+    double? Damage,
+    double? GoldPulse,
+    double? Interval,
+    double? Upkeep)
+{
+    public bool IsMilitary => Spawns is not null;
+    public bool IsTower => Range is not null && Spawns is null;
+    public bool IsEco => GoldPulse is not null;
+}
+
+public sealed record TerrainMovementRule(bool BlocksMovement, double SpeedModifier);
+
+public sealed record TerrainRangedRule(bool BlocksOutgoing, bool BlocksIncoming, bool BlocksThrough);
+
+public sealed record TerrainClearingRule(bool Clearable, double Cost, string? Becomes);
+
+public sealed record TerrainKindProperties(
+    string Kind,
+    ConstructionRuleKind Construction,
+    TerrainMovementRule Movement,
+    TerrainRangedRule Ranged,
+    TerrainClearingRule Clearing,
+    double FoodBonus);
+
+public sealed record TerritoryLimitsConfig(int MaxWidth, int MaxHeight, int? MinAttachmentTiles);
+
+public sealed record PricingConfig(double BaseTilePrice, double ExpansionRate, IReadOnlyDictionary<string, double> TerrainModifiers);
+
+public sealed record MarketConfig(int OfferCount, int MaxGenerationAttempts, string Refresh, double? RerollCost);
+
+public sealed record BattlefieldTerritoryConfig(string CombatRules, int MaxWidth, int MaxHeight, int MinHeight);
+
+public sealed record FullMapTerritoryConfig(int Width, int Height, int NeutralWidth, string Version, int FreeUnlocksPerReward);
+
+public sealed record ProceduralTerritoryConfig(
+    TerritoryLimitsConfig Limits,
+    IReadOnlyDictionary<string, TerrainKindProperties> Terrain,
+    PricingConfig Pricing,
+    MarketConfig Market,
+    BattlefieldTerritoryConfig Battlefield,
+    FullMapTerritoryConfig FullMap,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> ConstructionRules);
+
+public abstract record TerritoryConfig
+{
+    public sealed record Legacy() : TerritoryConfig;
+
+    public sealed record Procedural(ProceduralTerritoryConfig Details) : TerritoryConfig;
+}
+
+/// <summary>Immutable validated configuration body with typed catalogue and territory views.</summary>
 public sealed class GameConfigRoot
 {
     public JsonElement Body { get; }
 
-    public GameConfigRoot(JsonElement body) => Body = body;
+    public int Grid { get; }
+    public double StartGold { get; }
+    public double Stipend { get; }
+    public double ScarYield { get; }
+    public int WinsToEnd { get; }
+    public int LossesToEnd { get; }
+    public KeepOrigin KeepOrigin { get; }
+    public ShopConfig Shop { get; }
+    public CombatConfig Fight { get; }
+    public IReadOnlyDictionary<string, BuildingDefinition> Buildings { get; }
+    public IReadOnlyDictionary<string, UnitDefinition> Units { get; }
+    public IReadOnlyDictionary<string, IReadOnlyList<UpgradeOption>> Upgrades { get; }
+    public TerritoryConfig? Territory { get; }
 
-    public int Grid => Body.GetProperty("grid").GetInt32();
-    public double StartGold => Body.GetProperty("startGold").GetDouble();
-    public double Stipend => Body.GetProperty("stipend").GetDouble();
-    public double ScarYield => Body.GetProperty("scarYield").GetDouble();
-    public int WinsToEnd => Body.GetProperty("winsToEnd").GetInt32();
-    public int LossesToEnd => Body.GetProperty("lossesToEnd").GetInt32();
-    public int KeepOriginX => Body.GetProperty("keepOrigin").GetProperty("x").GetInt32();
-    public int KeepOriginY => Body.GetProperty("keepOrigin").GetProperty("y").GetInt32();
-    public double ShopMoveFeeFraction => Body.GetProperty("shop").GetProperty("moveFeeFraction").GetDouble();
-    public int FightNeutralTiles => Body.GetProperty("fight").GetProperty("neutralTiles").GetInt32();
-    public int FightTowerNeutralReach => Body.GetProperty("fight").GetProperty("towerNeutralReach").GetInt32();
-    public bool HasTerritory => JsonPlainObject.HasProperty(Body, "territory");
+    internal GameConfigRoot(
+        JsonElement body,
+        int grid,
+        double startGold,
+        double stipend,
+        double scarYield,
+        int winsToEnd,
+        int lossesToEnd,
+        KeepOrigin keepOrigin,
+        ShopConfig shop,
+        CombatConfig fight,
+        IReadOnlyDictionary<string, BuildingDefinition> buildings,
+        IReadOnlyDictionary<string, UnitDefinition> units,
+        IReadOnlyDictionary<string, IReadOnlyList<UpgradeOption>> upgrades,
+        TerritoryConfig? territory)
+    {
+        Body = body;
+        Grid = grid;
+        StartGold = startGold;
+        Stipend = stipend;
+        ScarYield = scarYield;
+        WinsToEnd = winsToEnd;
+        LossesToEnd = lossesToEnd;
+        KeepOrigin = keepOrigin;
+        Shop = shop;
+        Fight = fight;
+        Buildings = buildings;
+        Units = units;
+        Upgrades = upgrades;
+        Territory = territory;
+    }
+
+    public int KeepOriginX => KeepOrigin.X;
+    public int KeepOriginY => KeepOrigin.Y;
+    public double ShopMoveFeeFraction => Shop.MoveFeeFraction;
+    public int FightNeutralTiles => Fight.NeutralTiles;
+    public int FightTowerNeutralReach => Fight.TowerNeutralReach;
+    public bool HasTerritory => Territory is not null;
 }
