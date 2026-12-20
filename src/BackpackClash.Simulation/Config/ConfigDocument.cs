@@ -115,31 +115,37 @@ public static class ConfigDocument
                 issues.Add(new ConfigIssue("unknown-field", prop.Name,
                     $"{prop.Name} is not part of a configuration document."));
         }
+
+        var schemaAccepted = false;
+        int declaredSchema = 0;
         if (!envelope.TryGetProperty("schemaVersion", out var schemaEl))
             issues.Add(new ConfigIssue("required", "schemaVersion", "schemaVersion is required."));
-        else if (schemaEl.TryGetInt32(out var schema) && schema is not (ConfigVersion.LegacySchemaVersion or ConfigVersion.CurrentSchemaVersion))
-            issues.Add(new ConfigIssue("schema", "schemaVersion",
-                $"schemaVersion must be {ConfigVersion.LegacySchemaVersion} or {ConfigVersion.CurrentSchemaVersion}."));
         else if (schemaEl.ValueKind != JsonValueKind.Number)
             issues.Add(new ConfigIssue("type", "schemaVersion", "schemaVersion must be a number."));
+        else if (schemaEl.TryGetInt32(out var schema)
+                 && schema is ConfigVersion.LegacySchemaVersion or ConfigVersion.CurrentSchemaVersion)
+        {
+            schemaAccepted = true;
+            declaredSchema = schema;
+        }
+        else
+            issues.Add(new ConfigIssue("schema", "schemaVersion",
+                $"schemaVersion must be {ConfigVersion.LegacySchemaVersion} or {ConfigVersion.CurrentSchemaVersion}. This module does not migrate other versions."));
 
         if (!envelope.TryGetProperty("config", out var configEl))
-        {
             issues.Add(new ConfigIssue("required", "config", "config is required."));
+
+        if (!schemaAccepted || !JsonPlainObject.HasProperty(envelope, "config"))
             throw new ConfigValidationException(issues);
-        }
 
         var innerIssues = ConfigValidator.ValidateConfig(configEl).ToList();
-        if (envelope.TryGetProperty("schemaVersion", out schemaEl) && schemaEl.TryGetInt32(out var declared))
+        var actual = BodySchemaVersion(configEl);
+        if (declaredSchema != actual)
         {
-            var actual = BodySchemaVersion(configEl);
-            if (declared != actual)
-            {
-                issues.Add(new ConfigIssue("schema", "schemaVersion",
-                    actual == ConfigVersion.CurrentSchemaVersion
-                        ? "A body with a territory section is schema 2."
-                        : "A schema 2 envelope requires a territory section."));
-            }
+            issues.Add(new ConfigIssue("schema", "schemaVersion",
+                actual == ConfigVersion.CurrentSchemaVersion
+                    ? "A body with a territory section is schema 2."
+                    : "A schema 2 envelope requires a territory section. Use upgradeToSchema2 to convert a schema 1 body."));
         }
         issues.AddRange(innerIssues);
         if (issues.Count > 0) throw new ConfigValidationException(issues);

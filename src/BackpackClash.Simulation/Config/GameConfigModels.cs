@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using BackpackClash.Simulation.Geometry;
 
@@ -92,22 +93,25 @@ public sealed record TerrainKindProperties(
 
 public sealed record TerritoryLimitsConfig(int MaxWidth, int MaxHeight, int? MinAttachmentTiles);
 
-public sealed record PricingConfig(double BaseTilePrice, double ExpansionRate, IReadOnlyDictionary<string, double> TerrainModifiers);
+public sealed record PricingConfig(
+    double BaseTilePrice,
+    double ExpansionRate,
+    ImmutableDictionary<string, double> TerrainModifiers);
 
 public sealed record MarketConfig(int OfferCount, int MaxGenerationAttempts, string Refresh, double? RerollCost);
 
-public sealed record BattlefieldTerritoryConfig(string CombatRules, int MaxWidth, int MaxHeight, int MinHeight);
-
-public sealed record FullMapTerritoryConfig(int Width, int Height, int NeutralWidth, string Version, int FreeUnlocksPerReward);
+public sealed record BuildingTerrainRule(ImmutableArray<string> AllowedTerrain);
 
 public sealed record ProceduralTerritoryConfig(
     TerritoryLimitsConfig Limits,
-    IReadOnlyDictionary<string, TerrainKindProperties> Terrain,
+    ImmutableDictionary<string, TerrainKindProperties> Terrain,
     PricingConfig Pricing,
     MarketConfig Market,
+    StartingTerritoryConfig Starting,
+    ParcelGenerationConfig Parcel,
     BattlefieldTerritoryConfig Battlefield,
     FullMapTerritoryConfig FullMap,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> ConstructionRules);
+    ImmutableDictionary<string, BuildingTerrainRule> ConstructionRules);
 
 public abstract record TerritoryConfig
 {
@@ -130,9 +134,9 @@ public sealed class GameConfigRoot
     public KeepOrigin KeepOrigin { get; }
     public ShopConfig Shop { get; }
     public CombatConfig Fight { get; }
-    public IReadOnlyDictionary<string, BuildingDefinition> Buildings { get; }
-    public IReadOnlyDictionary<string, UnitDefinition> Units { get; }
-    public IReadOnlyDictionary<string, IReadOnlyList<UpgradeOption>> Upgrades { get; }
+    public ImmutableDictionary<string, BuildingDefinition> Buildings { get; }
+    public ImmutableDictionary<string, UnitDefinition> Units { get; }
+    public ImmutableDictionary<string, ImmutableArray<UpgradeOption>> Upgrades { get; }
     public TerritoryConfig? Territory { get; }
 
     internal GameConfigRoot(
@@ -146,9 +150,9 @@ public sealed class GameConfigRoot
         KeepOrigin keepOrigin,
         ShopConfig shop,
         CombatConfig fight,
-        IReadOnlyDictionary<string, BuildingDefinition> buildings,
-        IReadOnlyDictionary<string, UnitDefinition> units,
-        IReadOnlyDictionary<string, IReadOnlyList<UpgradeOption>> upgrades,
+        ImmutableDictionary<string, BuildingDefinition> buildings,
+        ImmutableDictionary<string, UnitDefinition> units,
+        ImmutableDictionary<string, ImmutableArray<UpgradeOption>> upgrades,
         TerritoryConfig? territory)
     {
         Body = body;

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using BackpackClash.Simulation.Territory;
 
@@ -9,18 +10,21 @@ public readonly record struct OutputAnchor(int X, int Y, int Facing);
 
 public sealed class Footprint
 {
-    public IReadOnlyList<FootprintCell> Cells { get; }
+    public ImmutableArray<FootprintCell> Cells { get; }
     public int W { get; }
     public int H { get; }
     public OutputAnchor? Output { get; }
 
-    public Footprint(IReadOnlyList<FootprintCell> cells, int w, int h, OutputAnchor? output)
+    public Footprint(ImmutableArray<FootprintCell> cells, int w, int h, OutputAnchor? output)
     {
         Cells = cells;
         W = w;
         H = h;
         Output = output;
     }
+
+    internal static Footprint FromCells(IEnumerable<FootprintCell> cells, int w, int h, OutputAnchor? output) =>
+        new(cells.ToImmutableArray(), w, h, output);
 }
 
 public static class FootprintGeometry
@@ -56,16 +60,16 @@ public static class FootprintGeometry
     {
         var coords = cells.Select(c => new Coord(c.X, c.Y)).ToList();
         var rect = TerritoryGeometry.BoundingRect(coords).GetValueOrDefault();
-        return new Footprint(cells, rect.W, rect.H, output);
+        return Footprint.FromCells(cells, rect.W, rect.H, output);
     }
 
     public static bool IsSolidRectangle(Footprint footprint) =>
-        footprint.Cells.Count == footprint.W * footprint.H;
+        footprint.Cells.Length == footprint.W * footprint.H;
 
     public static bool SameFootprint(Footprint a, Footprint b)
     {
-        if (a.Cells.Count != b.Cells.Count) return false;
-        for (var i = 0; i < a.Cells.Count; i++)
+        if (a.Cells.Length != b.Cells.Length) return false;
+        for (var i = 0; i < a.Cells.Length; i++)
         {
             if (a.Cells[i].X != b.Cells[i].X || a.Cells[i].Y != b.Cells[i].Y) return false;
         }

@@ -420,8 +420,8 @@ public static class ConfigValidator
 
     private static string FootprintMismatch(string into, ParsedBuilding target, string baseId, ParsedBuilding parent)
     {
-        var rects = target.Footprint!.Cells.Count == target.W! * target.H!
-                    && parent.Footprint!.Cells.Count == parent.W! * parent.H!;
+        var rects = target.Footprint!.Cells.Length == target.W! * target.H!
+                    && parent.Footprint!.Cells.Length == parent.W! * parent.H!;
         var sizes = rects
             ? $"footprint {target.W}×{target.H} does not match {baseId} footprint {parent.W}×{parent.H}"
             : $"occupied cells or output do not match {baseId}";
