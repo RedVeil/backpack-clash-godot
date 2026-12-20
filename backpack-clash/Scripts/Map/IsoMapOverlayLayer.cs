@@ -65,17 +65,15 @@ public partial class IsoMapOverlayLayer : Node2D
             DrawOutlineDiamond(hx, hy, MapPalette.HoverOutline, 2f);
     }
 
-    private void DrawGridDiamond(int x, int y)
-    {
-        var corners = _grid.DiamondCorners(x, y);
-        var pts = corners.Select(c => new Vector2(c.X, c.Y)).ToArray();
-        DrawPolyline(pts, MapPalette.GridLine, 1f, true);
-    }
+    private void DrawGridDiamond(int x, int y) =>
+        DrawClosedDiamond(x, y, MapPalette.GridLine, 1f);
 
-    private void DrawOutlineDiamond(int x, int y, Color color, float width)
+    private void DrawOutlineDiamond(int x, int y, Color color, float width) =>
+        DrawClosedDiamond(x, y, color, width);
+
+    private void DrawClosedDiamond(int x, int y, Color color, float width)
     {
-        var corners = _grid.DiamondCorners(x, y);
-        var pts = corners.Select(c => new Vector2(c.X, c.Y)).ToArray();
-        DrawPolyline(pts, color, width, true);
+        var pts = _grid.ClosedDiamondOutline(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
+        DrawPolyline(pts, color, width);
     }
 }

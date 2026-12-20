@@ -145,7 +145,17 @@ public partial class MapViewerUi : CanvasLayer
 
         v.AddChild(new Label { Text = "Terrain legend" });
         foreach (var kind in TerrainKinds.All)
-            v.AddChild(new Label { Text = $"• {kind}" });
+        {
+            var row = new HBoxContainer();
+            var swatch = new ColorRect
+            {
+                CustomMinimumSize = new Vector2(18, 18),
+                Color = MapPalette.Terrain(kind),
+            };
+            row.AddChild(swatch);
+            row.AddChild(new Label { Text = kind, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            v.AddChild(row);
+        }
 
         _ownershipToggle = new CheckBox { Text = "Ownership overlays", ButtonPressed = true };
         _ownershipToggle.Toggled += on =>

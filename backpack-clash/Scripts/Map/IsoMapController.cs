@@ -1,3 +1,4 @@
+using BackpackClash.UI;
 using Godot;
 
 namespace BackpackClash.Map;
@@ -9,6 +10,9 @@ public partial class IsoMapController : Node2D
     private IsoMapTerrainLayer? _terrain;
     private IsoMapOverlayLayer? _overlay;
     private IsoMapCamera? _camera;
+    private Vector2 _lastCameraPosition;
+    private Vector2 _lastCameraZoom = Vector2.One;
+    private bool _pointerInsideWindow = true;
 
     [Signal] public delegate void TileHoveredEventHandler(bool onMap, int x, int y);
     [Signal] public delegate void TileSelectedEventHandler(int x, int y);
@@ -27,6 +31,7 @@ public partial class IsoMapController : Node2D
         AddChild(_overlay);
         AddChild(_camera);
         _camera.MakeCurrent();
+        _camera.ViewChanged += OnCameraViewChanged;
     }
 
     public void LoadSession(MapSession session, Vector2 viewportSize)
@@ -34,18 +39,34 @@ public partial class IsoMapController : Node2D
         _session = session;
         _terrain!.SetSession(session);
         _overlay!.SetSession(session);
+        ClearPointerState();
         _camera!.FrameMap(session, viewportSize);
+        SyncCameraCache();
+        RefreshHoverAtMouse();
+    }
+
+    public void ClearPointerState()
+    {
+        _overlay!.SetHover(null, null);
+        _overlay.SetSelection(null, null);
+        EmitSignal(SignalName.TileHovered, false, -1, -1);
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: false })
+            _camera?.CancelMiddleDrag();
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
         if (_session is null) return;
-        if (IsPointerOverUi()) return;
 
         if (@event is InputEventMouseMotion motion)
-            UpdateHover(motion.Position);
+            RefreshHover(motion.Position);
 
-        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }
+            && !ShouldBlockMapInteraction())
         {
             if (TryPickTile(GetViewport().GetMousePosition(), out var x, out var y))
             {
@@ -57,20 +78,76 @@ public partial class IsoMapController : Node2D
         }
     }
 
-    public void RefreshFrame(MapSession session, Vector2 viewportSize) =>
-        _camera?.FrameMap(session, viewportSize);
-
-    private void UpdateHover(Vector2 screenPos)
+    public override void _Process(double delta)
     {
+        if (_camera is null) return;
+
+        var moved = _camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom;
+        if (moved)
+        {
+            SyncCameraCache();
+            RefreshHoverAtMouse();
+        }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMMouseExit)
+        {
+            _pointerInsideWindow = false;
+            ClearHoverOnly();
+        }
+        else if (what == NotificationWMMouseEnter)
+            _pointerInsideWindow = true;
+    }
+
+    public void RefreshFrame(MapSession session, Vector2 viewportSize)
+    {
+        _camera?.FrameMap(session, viewportSize);
+        SyncCameraCache();
+        RefreshHoverAtMouse();
+    }
+
+    private void OnCameraViewChanged() => RefreshHoverAtMouse();
+
+    private void RefreshHoverAtMouse() =>
+        RefreshHover(GetViewport().GetMousePosition());
+
+    private void RefreshHover(Vector2 screenPos)
+    {
+        if (ShouldBlockMapInteraction())
+        {
+            ClearHoverOnly();
+            return;
+        }
+
         if (!TryPickTile(screenPos, out var x, out var y))
         {
-            _overlay!.SetHover(null, null);
-            EmitSignal(SignalName.TileHovered, false, -1, -1);
+            ClearHoverOnly();
             return;
         }
 
         _overlay!.SetHover(x, y);
         EmitSignal(SignalName.TileHovered, true, x, y);
+    }
+
+    private void ClearHoverOnly()
+    {
+        _overlay!.SetHover(null, null);
+        EmitSignal(SignalName.TileHovered, false, -1, -1);
+    }
+
+    private bool ShouldBlockMapInteraction()
+    {
+        if (!_pointerInsideWindow) return true;
+        return MapInputGuards.IsPointerOverMapUi(GetViewport());
+    }
+
+    private void SyncCameraCache()
+    {
+        if (_camera is null) return;
+        _lastCameraPosition = _camera.Position;
+        _lastCameraZoom = _camera.Zoom;
     }
 
     private bool TryPickTile(Vector2 screenPos, out int x, out int y)
@@ -86,17 +163,5 @@ public partial class IsoMapController : Node2D
             _session.Map.NeutralWidth,
             out x,
             out y);
-    }
-
-    private bool IsPointerOverUi()
-    {
-        var control = GetViewport().GuiGetHoveredControl();
-        while (control is not null)
-        {
-            if (control.IsInGroup("map_ui")) return true;
-            control = control.GetParent() as Control;
-        }
-
-        return false;
     }
 }

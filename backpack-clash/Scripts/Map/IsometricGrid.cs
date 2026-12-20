@@ -117,5 +117,21 @@ public sealed class IsometricGrid
         ];
     }
 
-    public int DepthSortKey(int x, int y) => y * 10_000 + x;
+    /// <summary>Draw order from projected vertical position <c>x + y</c> (south over north), then <c>x</c>.</summary>
+    public int DepthSortKey(int x, int y) => (x + y) * 10_000 + x;
+
+    public int ProjectedVerticalPosition(int x, int y) => x + y;
+
+    public Vector2[] ClosedDiamondOutline(int x, int y)
+    {
+        var c = GridToWorldCenter(x, y);
+        return
+        [
+            new(c.X, c.Y - HalfH),
+            new(c.X + HalfW, c.Y),
+            new(c.X, c.Y + HalfH),
+            new(c.X - HalfW, c.Y),
+            new(c.X, c.Y - HalfH),
+        ];
+    }
 }

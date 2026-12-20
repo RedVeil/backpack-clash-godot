@@ -31,12 +31,6 @@ public partial class Main : Node2D
         Regenerate(repoRoot, MapSession.NormalizeSeedInput(""));
     }
 
-    public override void _Process(double delta)
-    {
-        if (IsUiHovered())
-            _map.Overlay.SetHover(null, null);
-    }
-
     private void OnViewportResized()
     {
         if (_session is not null)
@@ -51,6 +45,7 @@ public partial class Main : Node2D
         var viewport = GetViewportRect().Size;
         _map.LoadSession(_session, viewport);
         _ui.SetSession(_session);
+        _ui.UpdateTileInfo(_session, 0, 0, false);
         GD.Print($"G05a map loaded seed={seed} starting={_session.StartingTileCount} frontier={_session.FrontierCount}");
     }
 

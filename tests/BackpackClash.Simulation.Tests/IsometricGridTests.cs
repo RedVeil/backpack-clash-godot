@@ -48,4 +48,21 @@ public sealed class IsometricGridTests
         Assert.InRange(x, 2, 3);
         Assert.InRange(y, 2, 3);
     }
+
+    [Fact]
+    public void DepthSortKey_OrdersByProjectedVerticalThenX()
+    {
+        Assert.True(_grid.DepthSortKey(1, 2) < _grid.DepthSortKey(2, 2));
+        Assert.Equal(_grid.ProjectedVerticalPosition(2, 3), _grid.ProjectedVerticalPosition(3, 2));
+        Assert.True(_grid.DepthSortKey(2, 3) < _grid.DepthSortKey(3, 2));
+    }
+
+    [Fact]
+    public void ClosedDiamondOutline_RepeatsFirstVertex()
+    {
+        var outline = _grid.ClosedDiamondOutline(4, 5);
+        Assert.Equal(5, outline.Length);
+        Assert.Equal(outline[0].X, outline[4].X, 3);
+        Assert.Equal(outline[0].Y, outline[4].Y, 3);
+    }
 }

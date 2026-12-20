@@ -66,9 +66,9 @@ public partial class IsoMapTerrainLayer : Node2D
 
     private void DrawHeadquartersCell(int x, int y)
     {
-        var corners = DiamondPoints(x, y);
-        DrawColoredPolygon(corners, MapPalette.HeadquartersFill);
-        DrawPolyline(corners, MapPalette.HeadquartersOutline, 2f, true);
+        DrawColoredPolygon(DiamondPoints(x, y), MapPalette.HeadquartersFill);
+        var outline = _grid.ClosedDiamondOutline(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
+        DrawPolyline(outline, MapPalette.HeadquartersOutline, 2f);
     }
 
     private void DrawDiamond(int x, int y, Color color)
