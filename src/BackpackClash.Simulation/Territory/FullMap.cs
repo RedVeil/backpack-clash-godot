@@ -30,16 +30,13 @@ public static class FullMapRuntime
         var stride = map.Width + map.NeutralWidth;
         var index = MapIndex(stride, map.Height, cell);
         if (index is null) return null;
+        if (!TerrainKinds.TryFromMapCode(map.Terrain[index.Value], out var terrainKind)) return null;
         var state = cell.X >= map.Width
             ? MapTileStateKind.Neutral
             : map.Ownership[cell.Y * map.Width + cell.X] == '0'
                 ? MapTileStateKind.Locked
                 : MapTileStateKind.Owned;
-        var terrainIdx = map.Terrain[index.Value] - '0';
-        var terrain = terrainIdx >= 0 && terrainIdx < TerrainKinds.All.Count
-            ? TerrainKinds.All[terrainIdx]
-            : TerrainKinds.All[0];
-        return new MapTile(cell.X, cell.Y, terrain, state);
+        return new MapTile(cell.X, cell.Y, terrainKind, state);
     }
 
     public static IEnumerable<MapTile> MapTiles(FullMap map)
@@ -52,6 +49,6 @@ public static class FullMapRuntime
         }
     }
 
-    public static string ReplaceMapCode(string codes, int index, string value) =>
+    public static string ReplaceMapCode(string codes, int index, char value) =>
         codes[..index] + value + codes[(index + 1)..];
 }

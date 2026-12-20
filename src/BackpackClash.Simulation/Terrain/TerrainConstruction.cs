@@ -130,6 +130,8 @@ public static class TerrainConstruction
         HashSet<string>? allowed,
         string? extraAllowed)
     {
+        if (!TerrainKinds.IsKind(kind) || !table.IsKnownKind(kind))
+            return TerrainBlockReasonKind.Blocked;
         var rule = table[kind].Construction;
         if (rule == ConstructionRuleKind.Blocked) return TerrainBlockReasonKind.Blocked;
         if (extraAllowed is not null && kind == extraAllowed) return null;

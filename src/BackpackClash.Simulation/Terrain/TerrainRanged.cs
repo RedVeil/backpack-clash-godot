@@ -16,6 +16,7 @@ public static class TerrainRanged
 {
     public static bool RangedBlocks(TerrainTableRuntime table, string kind, RangedRoleKind role)
     {
+        if (!table.IsKnownKind(kind)) return true;
         var r = table[kind].Ranged;
         return role switch
         {
@@ -27,6 +28,7 @@ public static class TerrainRanged
 
     public static bool IsDirectionalCover(TerrainTableRuntime table, string kind)
     {
+        if (!table.IsKnownKind(kind)) return false;
         var r = table[kind].Ranged;
         return !r.BlocksOutgoing && (r.BlocksIncoming || r.BlocksThrough);
     }

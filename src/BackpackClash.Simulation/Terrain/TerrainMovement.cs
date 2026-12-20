@@ -6,6 +6,7 @@ public static class TerrainMovement
 {
     public static bool IsTraversable(TerrainTableRuntime table, string kind)
     {
+        if (!table.IsKnownKind(kind)) return false;
         if (!table[kind].Movement.BlocksMovement)
         {
             var speed = table[kind].Movement.SpeedModifier;

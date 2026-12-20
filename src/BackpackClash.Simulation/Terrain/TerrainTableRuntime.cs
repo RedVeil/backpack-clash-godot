@@ -13,6 +13,8 @@ public sealed class TerrainTableRuntime
 
     public TerrainKindProperties this[string kind] => _kinds[kind];
 
+    public bool IsKnownKind(string? kind) => kind is not null && _kinds.ContainsKey(kind);
+
     public static TerrainTableRuntime FromConfig(ProceduralTerritoryConfig territory) =>
         new(territory.Terrain);
 

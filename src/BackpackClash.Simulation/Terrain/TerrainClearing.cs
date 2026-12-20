@@ -62,7 +62,7 @@ public static class TerrainClearing
             var stride = map.Width + map.NeutralWidth;
             var idx = FullMapRuntime.MapIndex(stride, map.Height, at);
             if (idx is null) throw new InvalidOperationException("Owned map tile must have an index.");
-            var code = TerrainKinds.IndexOf(rule.Becomes).ToString();
+            var code = TerrainKinds.MapCodeFor(rule.Becomes!);
             var nextMap = map with
             {
                 Terrain = FullMapRuntime.ReplaceMapCode(map.Terrain, idx.Value, code),
