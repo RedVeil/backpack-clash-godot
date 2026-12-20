@@ -19,4 +19,23 @@ public static class TerrainKinds
     }
 
     public static bool IsKind(string? kind) => kind is not null && IndexOf(kind) >= 0;
+
+    public static bool TryFromMapCode(char code, out string kind)
+    {
+        var idx = code - '0';
+        if (idx >= 0 && idx < All.Count)
+        {
+            kind = All[idx];
+            return true;
+        }
+        kind = "";
+        return false;
+    }
+
+    public static char MapCodeFor(string kind)
+    {
+        var idx = IndexOf(kind);
+        if (idx < 0) throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a terrain kind.");
+        return (char)('0' + idx);
+    }
 }
