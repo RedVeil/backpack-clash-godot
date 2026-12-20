@@ -18,7 +18,7 @@ public static class FullMapGenerator
     public static string StartingTerritoryStream(string runSeed) =>
         Mulberry32Rng.DeriveSeed(runSeed, "territory:start");
 
-    /// <summary>Fixture and headless regression entry point: RNG is the run seed string directly.</summary>
+    /// <summary>Terrain fixture export: RNG is the run seed string directly.</summary>
     public static FullMapGenerationResult GenerateForRunSeed(
         FullMapTerritoryConfig config,
         StartingTerritoryConfig starting,
@@ -26,6 +26,21 @@ public static class FullMapGenerator
         TerritoryLimitsConfig limits,
         string runSeed) =>
         GenerateFullMap(new Mulberry32Rng(runSeed), config, starting, buildableTerrains, limits, runSeed);
+
+    /// <summary>Land/run fixture export and live run start: derived <c>territory:start</c> stream, original run seed on the map.</summary>
+    public static FullMapGenerationResult GenerateForRunStart(
+        FullMapTerritoryConfig config,
+        StartingTerritoryConfig starting,
+        IReadOnlyList<string> buildableTerrains,
+        TerritoryLimitsConfig limits,
+        string runSeed) =>
+        GenerateFullMap(
+            new Mulberry32Rng(StartingTerritoryStream(runSeed)),
+            config,
+            starting,
+            buildableTerrains,
+            limits,
+            runSeed);
 
     public static FullMapGenerationResult GenerateFullMap(
         Mulberry32Rng rng,

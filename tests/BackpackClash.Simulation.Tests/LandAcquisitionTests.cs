@@ -12,19 +12,15 @@ public sealed class LandAcquisitionTests
 {
     private static string RepoRoot => GodotFixturePaths.ResolveRepositoryRoot();
 
-    private static (PreparedProceduralTerritory Prepared, TerritoryState Territory, double Gold) Scenario(string runSeed, double startGold)
+    private static (PreparedProceduralTerritory Prepared, GameConfigRoot Config, ProceduralRunStartCity City) RunStart(
+        string runSeed)
     {
         var manifest = GodotFixtureLoader.LoadManifest(RepoRoot);
         var config = ConfigDocument.LoadConfig(manifest.ConfigDocument.GetProperty("config"));
         var procedural = Assert.IsType<TerritoryConfig.Procedural>(config.Config.Territory)!.Details;
         var prepared = ProceduralTerritoryRules.Prepare(procedural, config.Config.Buildings);
-        var generated = FullMapGenerator.GenerateForRunSeed(
-            prepared.Procedural.FullMap,
-            prepared.Starting,
-            prepared.BuildableTerrains,
-            prepared.Limits,
-            runSeed);
-        return (prepared, generated.Territory, startGold);
+        var city = ProceduralRunStart.CreateCity(config.Config, prepared, runSeed);
+        return (prepared, config.Config, city);
     }
 
     [Fact]
@@ -37,65 +33,91 @@ public sealed class LandAcquisitionTests
         var startGold = fixture.Input.GetProperty("startGold").GetDouble();
         var expected = fixture.Expected;
 
-        var (prepared, territory, gold) = Scenario(seed, startGold);
+        var (prepared, config, city) = RunStart(seed);
+        Assert.Equal(startGold, city.StartGold);
         var procedural = prepared.Procedural;
-        var map = territory.Map!;
+        var map = city.Territory.Map!;
+        Assert.Equal(seed, map.Seed);
 
-        var before = expected.GetProperty("priceBefore");
-        var quote = TileLand.LandPrice(territory, procedural.FullMap.Pricing, 0);
-        Assert.Equal(before.GetProperty("acquired").GetInt32(), quote.Acquired);
-        Assert.Equal(before.GetProperty("price").GetInt32(), quote.Price);
-        Assert.Equal(before.GetProperty("remaining").GetInt32(), quote.Remaining);
+        var frontierCount = FullMapRuntime.MapTiles(map)
+            .Count(t => FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(t.X, t.Y)));
+        Assert.Equal(expected.GetProperty("frontierCount").GetInt32(), frontierCount);
 
         var grass = expected.GetProperty("grassFrontier");
-        var grassCell = new GridCoord(grass.GetProperty("x").GetInt32(), grass.GetProperty("y").GetInt32());
-        var purchaseCell = FullMapRuntime.IsPurchaseFrontier(map, grassCell)
-            ? grassCell
-            : FullMapRuntime.MapTiles(map)
-                .Where(t => FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(t.X, t.Y)))
-                .Select(t => new GridCoord(t.X, t.Y))
-                .First();
-        var beforeTerrain = map.Terrain;
-        var beforeOwnership = map.Ownership;
-        var outcome = TileLand.BuyTile(
-            territory, gold, 0, procedural.FullMap.Pricing,
-            new BuyTileCommand(purchaseCell.X, purchaseCell.Y, quote.Price));
-        var ok = Assert.IsType<BuyTileOutcome.Ok>(outcome);
+        var gx = grass.GetProperty("x").GetInt32();
+        var gy = grass.GetProperty("y").GetInt32();
+        var grassTile = FullMapRuntime.MapTileAt(map, new GridCoord(gx, gy))
+                        ?? throw new InvalidOperationException("Grass frontier tile is missing.");
+        Assert.Equal(grass.GetProperty("terrain").GetString(), grassTile.Terrain);
+        Assert.Equal(MapTileStateKind.Locked, grassTile.State);
+        Assert.True(FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(gx, gy)));
 
-        Assert.Equal(1, ok.Territory.Map!.Acquired);
-        Assert.Equal(gold - quote.Price, ok.Gold);
-        Assert.Equal(beforeTerrain, ok.Territory.Map.Terrain);
-        Assert.NotEqual(beforeOwnership, ok.Territory.Map.Ownership);
-        Assert.Same(territory.Map, map);
-        Assert.Equal('2', ok.Territory.Map.Ownership[purchaseCell.Y * map.Width + purchaseCell.X]);
+        var priceBefore = expected.GetProperty("priceBefore");
+        var quote = TileLand.LandPrice(city.Territory, procedural.FullMap.Pricing, 0);
+        Assert.Equal(priceBefore.GetProperty("acquired").GetInt32(), quote.Acquired);
+        Assert.Equal(priceBefore.GetProperty("price").GetInt32(), quote.Price);
+        Assert.Equal(priceBefore.GetProperty("remaining").GetInt32(), quote.Remaining);
+        Assert.Equal(priceBefore.GetProperty("freeUnlocks").GetInt32(), quote.FreeUnlocks);
 
-        var nextQuote = TileLand.LandPrice(ok.Territory, procedural.FullMap.Pricing, ok.FreeLandUnlocks);
-        Assert.Equal(quote.Price, nextQuote.Price);
-        Assert.Equal(quote.Remaining - 1, nextQuote.Remaining);
-
-        var stale = TileLand.BuyTile(
-            territory, gold, 0, procedural.FullMap.Pricing,
-            new BuyTileCommand(purchaseCell.X, purchaseCell.Y, quote.Price + 1));
-        Assert.Equal("stale-price", Assert.IsType<BuyTileOutcome.Fail>(stale).Code);
+        var lockedPlacement = expected.GetProperty("rejectedLockedPlacement");
+        var lockedPreview = ProceduralPlacement.EvaluatePlaceBuilding(
+            city.Buildings, city.Territory, "wall", gx, gy, 0, prepared, config);
+        Assert.Equal(lockedPlacement.GetProperty("legal").GetBoolean(), lockedPreview.Legal);
+        Assert.Equal(lockedPlacement.GetProperty("code").GetString(), lockedPreview.Code);
 
         var lockedInterior = FullMapRuntime.MapTiles(map)
-            .First(t => t is { State: MapTileStateKind.Locked }
+            .First(t => t.State == MapTileStateKind.Locked
                         && !FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(t.X, t.Y)));
-        var nonAdjacent = TileLand.BuyTile(
-            territory, gold, 0, procedural.FullMap.Pricing,
+        var rejectedFar = TileLand.BuyTile(
+            city.Territory, city.StartGold, 0, procedural.FullMap.Pricing,
             new BuyTileCommand(lockedInterior.X, lockedInterior.Y, quote.Price));
-        Assert.Equal("not-adjacent", Assert.IsType<BuyTileOutcome.Fail>(nonAdjacent).Code);
+        var nonAdjacent = expected.GetProperty("rejectedNonAdjacentPurchase");
+        Assert.Equal(nonAdjacent.GetProperty("ok").GetBoolean(), rejectedFar is BuyTileOutcome.Ok);
+        if (rejectedFar is BuyTileOutcome.Fail farFail)
+            Assert.Equal(nonAdjacent.GetProperty("code").GetString(), farFail.Code);
+
+        var stale = TileLand.BuyTile(
+            city.Territory, city.StartGold, 0, procedural.FullMap.Pricing,
+            new BuyTileCommand(gx, gy, quote.Price + 1));
+        var staleExpected = expected.GetProperty("rejectedStalePrice");
+        Assert.Equal(staleExpected.GetProperty("ok").GetBoolean(), stale is BuyTileOutcome.Ok);
+        if (stale is BuyTileOutcome.Fail staleFail)
+            Assert.Equal(staleExpected.GetProperty("code").GetString(), staleFail.Code);
+
+        var bought = TileLand.BuyTile(
+            city.Territory, city.StartGold, 0, procedural.FullMap.Pricing,
+            new BuyTileCommand(gx, gy, quote.Price));
+        var ok = Assert.IsType<BuyTileOutcome.Ok>(bought);
+        var purchase = expected.GetProperty("purchase");
+        Assert.Equal(purchase.GetProperty("gold").GetDouble(), ok.Gold);
+        Assert.Equal(purchase.GetProperty("acquired").GetInt32(), ok.Territory.Map!.Acquired);
+        Assert.Equal(purchase.GetProperty("ownership").GetString(), ok.Territory.Map.Ownership);
+
+        var nextExpected = purchase.GetProperty("nextPrice");
+        var nextQuote = TileLand.LandPrice(ok.Territory, procedural.FullMap.Pricing, ok.FreeLandUnlocks);
+        Assert.Equal(nextExpected.GetProperty("acquired").GetInt32(), nextQuote.Acquired);
+        Assert.Equal(nextExpected.GetProperty("price").GetInt32(), nextQuote.Price);
+        Assert.Equal(nextExpected.GetProperty("remaining").GetInt32(), nextQuote.Remaining);
+        Assert.Equal(nextExpected.GetProperty("freeUnlocks").GetInt32(), nextQuote.FreeUnlocks);
+
+        var withWall = ProceduralPlacement.AppendPlacement(
+            city.Buildings, ok.Territory, "wall-2", "wall", gx, gy, 0, prepared, config);
+        var overlap = ProceduralPlacement.EvaluatePlaceBuilding(
+            withWall, ok.Territory, "wall", gx, gy, 0, prepared, config);
+        var overlapExpected = expected.GetProperty("rejectedOverlap");
+        Assert.Equal(overlapExpected.GetProperty("legal").GetBoolean(), overlap.Legal);
+        Assert.Equal(overlapExpected.GetProperty("code").GetString(), overlap.Code);
     }
 
     [Fact]
     public void LandPrice_EscalatesWithAcquisitions()
     {
-        var (prepared, territory, gold) = Scenario("mulberry32-1:3", 10_000);
+        var (prepared, _, city) = RunStart("mulberry32-1:3");
         var procedural = prepared.Procedural;
         var pricing = procedural.FullMap.Pricing;
-        var first = TileLand.LandPrice(territory, pricing, 0).Price;
-        var current = territory;
-        var g = gold;
+        var first = TileLand.LandPrice(city.Territory, pricing, 0).Price;
+        var current = city.Territory;
+        var g = city.StartGold;
         for (var i = 0; i < pricing.PriceIncreaseInterval; i++)
         {
             var frontier = FullMapRuntime.MapTiles(current.Map!)
@@ -113,9 +135,9 @@ public sealed class LandAcquisitionTests
     [Fact]
     public void FreeUnlock_ReducesPriceToZero()
     {
-        var (prepared, territory, _) = Scenario("mulberry32-1:5", 100);
+        var (prepared, _, city) = RunStart("mulberry32-1:5");
         var procedural = prepared.Procedural;
-        var quote = TileLand.LandPrice(territory, procedural.FullMap.Pricing, 2);
+        var quote = TileLand.LandPrice(city.Territory, procedural.FullMap.Pricing, 2);
         Assert.Equal(0, quote.Price);
         Assert.Equal(2, quote.FreeUnlocks);
     }
