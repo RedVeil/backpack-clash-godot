@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G04 status
+
+G04 ports terrain runtime from `src/terrain/` (construction, clearing, movement, ranged, footprint profile) on top of the immutable G02 terrain table. Parcel occupancy and `TerrainState` support construction validation and forest clearing. Headless tests include `TerrainTests` (ported from `terrain.test.ts`) plus manifest terrain checks.
+
 ## G03 status
 
 G03 completes `footprint.ts` geometry (rotation, placement, overlap, adjacency, influence) and placement helpers from `placement.ts`. Building footprints come from the materialized G02 catalogue (`fixtures/godot/manifest.json`, revised grid). Headless tests include `FootprintTests` against `fixtures/godot/footprints/revised-catalogue-rotations.json`.
