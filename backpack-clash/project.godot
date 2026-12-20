@@ -11,8 +11,14 @@ config_version=5
 [application]
 
 config/name="Backpack-Clash"
-config/features=PackedStringArray("4.6", "GL Compatibility")
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[dotnet]
+
+project/assembly_name="BackpackClash"
+project/solution_directory="../"
 
 [physics]
 
