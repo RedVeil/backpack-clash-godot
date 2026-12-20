@@ -180,6 +180,56 @@
         ]
       },
       "canonical": "{\"a\":[2,{\"c\":true,\"d\":1}],\"b\":1}"
+    },
+    {
+      "name": "threshold_pos_1em6",
+      "input": 0.000001,
+      "canonical": "0.000001"
+    },
+    {
+      "name": "threshold_neg_1em6",
+      "input": -0.000001,
+      "canonical": "-0.000001"
+    },
+    {
+      "name": "threshold_pos_1em5",
+      "input": 0.00001,
+      "canonical": "0.00001"
+    },
+    {
+      "name": "threshold_neg_1em5",
+      "input": -0.00001,
+      "canonical": "-0.00001"
+    },
+    {
+      "name": "threshold_pos_1e17",
+      "input": 100000000000000000,
+      "canonical": "100000000000000000"
+    },
+    {
+      "name": "threshold_neg_1e17",
+      "input": -100000000000000000,
+      "canonical": "-100000000000000000"
+    },
+    {
+      "name": "threshold_pos_1e20",
+      "input": 100000000000000000000,
+      "canonical": "100000000000000000000"
+    },
+    {
+      "name": "threshold_neg_1e20",
+      "input": -100000000000000000000,
+      "canonical": "-100000000000000000000"
+    },
+    {
+      "name": "threshold_pos_1e21",
+      "input": 1e+21,
+      "canonical": "1e+21"
+    },
+    {
+      "name": "threshold_neg_1e21",
+      "input": -1e+21,
+      "canonical": "-1e+21"
     }
   ]
 }

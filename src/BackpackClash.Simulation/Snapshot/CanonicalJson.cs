@@ -9,6 +9,9 @@ public static class CanonicalJson
 {
     private const int MaxDepth = 40;
     private const long MaxSafeInteger = 9_007_199_254_740_991L;
+    /// <summary>|value| in [<see cref="MinDecimalMagnitude"/>, <see cref="MaxDecimalMagnitude"/>) uses decimal notation in JSON.stringify.</summary>
+    private const double MinDecimalMagnitude = 1e-6;
+    private const double MaxDecimalMagnitude = 1e21;
 
     public static string Encode(JsonElement value) => EncodeValue(value, 0);
 
@@ -138,22 +141,55 @@ public static class CanonicalJson
     private static bool IsSafeIntegerRange(double value) =>
         value >= -MaxSafeInteger && value <= MaxSafeInteger;
 
-    /// <summary>Shortest UTF-8-decodable decimal/scientific form aligned with V8 <c>JSON.stringify</c>.</summary>
+    /// <summary>Decimal or scientific form aligned with V8 <c>JSON.stringify</c> magnitude thresholds.</summary>
     private static string FormatDoubleLikeJavaScript(double value)
     {
-        var formatted = value.ToString("R", CultureInfo.InvariantCulture);
-        if (formatted.Contains('E', StringComparison.Ordinal))
-            return NormalizeScientific(formatted);
+        var abs = Math.Abs(value);
+        if (abs >= MinDecimalMagnitude && abs < MaxDecimalMagnitude)
+            return FormatDecimalNotation(value);
 
-        if (double.TryParse(formatted, NumberStyles.Float, CultureInfo.InvariantCulture, out var roundTrip)
-            && BitConverter.DoubleToInt64Bits(roundTrip) == BitConverter.DoubleToInt64Bits(value))
-            return formatted;
+        return FormatScientificNotation(value);
+    }
+
+    private static string FormatScientificNotation(double value)
+    {
+        var formatted = value.ToString("R", CultureInfo.InvariantCulture);
+        if (formatted.Contains('E', StringComparison.OrdinalIgnoreCase))
+            return NormalizeScientific(formatted.Replace('e', 'E'));
 
         formatted = value.ToString("G17", CultureInfo.InvariantCulture);
-        if (!formatted.Contains('E', StringComparison.Ordinal))
+        if (!formatted.Contains('E', StringComparison.OrdinalIgnoreCase))
             return formatted;
 
-        return NormalizeScientific(formatted);
+        return NormalizeScientific(formatted.Replace('e', 'E'));
+    }
+
+    private static string FormatDecimalNotation(double value)
+    {
+        if (value == Math.Truncate(value))
+            return value.ToString("0", CultureInfo.InvariantCulture);
+
+        var abs = Math.Abs(value);
+        if (abs < 1)
+        {
+            var text = value.ToString("F15", CultureInfo.InvariantCulture);
+            return TrimFractionalTrailingZeros(text);
+        }
+
+        var round = value.ToString("R", CultureInfo.InvariantCulture);
+        if (!round.Contains('E', StringComparison.OrdinalIgnoreCase))
+            return round;
+
+        return value.ToString("0", CultureInfo.InvariantCulture);
+    }
+
+    private static string TrimFractionalTrailingZeros(string text)
+    {
+        var dot = text.IndexOf('.', StringComparison.Ordinal);
+        if (dot < 0)
+            return text;
+        var trimmed = text.TrimEnd('0');
+        return trimmed.Length == dot + 1 ? trimmed + "0" : trimmed;
     }
 
     private static string NormalizeScientific(string text)
