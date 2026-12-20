@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G03 status
+
+G03 completes `footprint.ts` geometry (rotation, placement, overlap, adjacency, influence) and placement helpers from `placement.ts`. Building footprints come from the materialized G02 catalogue (`fixtures/godot/manifest.json`, revised grid). Headless tests include `FootprintTests` against `fixtures/godot/footprints/revised-catalogue-rotations.json`.
+
 ## G02 status
 
 G02 ports full schema 2 config validation (`validate.ts` / `validateTerritory.ts`), envelope load (`document.ts`), footprint helpers, territory generation parameter checks, and manifest config validation. Headless tests include `ConfigValidationTests` against the shipped balance and `fixtures/godot/manifest.json`.

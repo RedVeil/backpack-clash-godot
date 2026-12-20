@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using BackpackClash.Simulation.Territory;
 
@@ -31,9 +32,23 @@ public static class FootprintGeometry
 {
     public const int MaxDimension = 16;
     public const int MaxTiles = 128;
+    public const int InfluenceRadiusLimit = 32;
     public const int OutputAnchorLimit = MaxDimension;
 
     private static readonly (int dx, int dy)[] Deltas = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+    private static readonly Dictionary<Footprint, Footprint[]> RotatedCache = new(ReferenceEqualityComparer.Instance);
+
+    public enum DistanceMetric
+    {
+        Chebyshev,
+        Manhattan,
+    }
+
+    public readonly record struct ExposedEdge(int X, int Y, int Facing);
+
+    public static int Quadrant(int value) => ((value % 4) + 4) % 4;
+
+    public static (int dx, int dy) FacingDelta(int facing) => Deltas[Quadrant(facing)];
 
     public static Footprint RectFootprint(int w, int h, OutputAnchor? output = null)
     {
@@ -77,6 +92,168 @@ public static class FootprintGeometry
         return a.Output.Value.X == b.Output!.Value.X
                && a.Output.Value.Y == b.Output.Value.Y
                && a.Output.Value.Facing == b.Output.Value.Facing;
+    }
+
+    public static Footprint RotateFootprint(Footprint footprint, int rot)
+    {
+        var turns = Quadrant(rot);
+        if (turns == 0) return footprint;
+        if (!RotatedCache.TryGetValue(footprint, out var cache))
+        {
+            cache = new Footprint[4];
+            RotatedCache[footprint] = cache;
+        }
+        var known = cache[turns];
+        if (known is not null) return known;
+
+        var cells = footprint.Cells.Select(c => new FootprintCell(c.X, c.Y)).ToList();
+        OutputAnchor? output = footprint.Output;
+        for (var i = 0; i < turns; i++)
+        {
+            cells = cells.Select(c => new FootprintCell(-c.Y, c.X)).ToList();
+            if (output is { } anchor)
+                output = new OutputAnchor(-anchor.Y, anchor.X, Quadrant(anchor.Facing + 1));
+        }
+        var coords = cells.Select(c => new Coord(c.X, c.Y)).ToList();
+        var rect = TerritoryGeometry.BoundingRect(coords).GetValueOrDefault();
+        var normalized = cells.Select(c => new FootprintCell(c.X - rect.X, c.Y - rect.Y))
+            .OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
+        OutputAnchor? shifted = output is null
+            ? null
+            : new OutputAnchor(output.Value.X - rect.X, output.Value.Y - rect.Y, output.Value.Facing);
+        var rotated = FreezeFootprint(normalized, shifted);
+        cache[turns] = rotated;
+        return rotated;
+    }
+
+    public static Rect FootprintBounds(IReadOnlyList<FootprintCell> cells)
+    {
+        var coords = cells.Select(c => new Coord(c.X, c.Y)).ToList();
+        var rect = TerritoryGeometry.BoundingRect(coords)
+                   ?? throw new InvalidOperationException("A footprint needs at least one cell.");
+        return rect;
+    }
+
+    public static List<FootprintCell> PlaceCells(IReadOnlyList<FootprintCell> cells, int originX, int originY) =>
+        cells.Select(c => new FootprintCell(originX + c.X, originY + c.Y)).ToList();
+
+    public static List<FootprintCell> OccupiedCells(Footprint footprint, int rot, int originX, int originY) =>
+        PlaceCells(RotateFootprint(footprint, rot).Cells, originX, originY);
+
+    public static (FootprintCell Cell, int Facing)? PlacedOutput(
+        Footprint footprint,
+        int rot,
+        int originX,
+        int originY)
+    {
+        var output = RotateFootprint(footprint, rot).Output;
+        if (output is null) return null;
+        return (new FootprintCell(originX + output.Value.X, originY + output.Value.Y), output.Value.Facing);
+    }
+
+    public static List<ExposedEdge> ExposedEdges(IReadOnlyList<FootprintCell> cells)
+    {
+        var occupied = new HashSet<string>();
+        foreach (var cell in cells) occupied.Add(TerritoryGeometry.CoordKey(cell.X, cell.Y));
+        var edges = new List<ExposedEdge>();
+        foreach (var cell in cells)
+        {
+            for (var facing = 0; facing < 4; facing++)
+            {
+                var (dx, dy) = Deltas[facing];
+                if (!occupied.Contains(TerritoryGeometry.CoordKey(cell.X + dx, cell.Y + dy)))
+                    edges.Add(new ExposedEdge(cell.X, cell.Y, facing));
+            }
+        }
+        return edges;
+    }
+
+    public static bool CellsIntersect(IReadOnlyList<FootprintCell> a, IReadOnlyList<FootprintCell> b)
+    {
+        var small = a.Count <= b.Count ? a : b;
+        var large = ReferenceEquals(small, a) ? b : a;
+        var set = new HashSet<string>();
+        foreach (var cell in small) set.Add(TerritoryGeometry.CoordKey(cell.X, cell.Y));
+        foreach (var cell in large)
+        {
+            if (set.Contains(TerritoryGeometry.CoordKey(cell.X, cell.Y))) return true;
+        }
+        return false;
+    }
+
+    public static double FootprintDistance(
+        IReadOnlyList<FootprintCell> a,
+        IReadOnlyList<FootprintCell> b,
+        DistanceMetric metric = DistanceMetric.Chebyshev)
+    {
+        var best = double.PositiveInfinity;
+        foreach (var p in a)
+        {
+            foreach (var q in b)
+            {
+                var dx = Math.Abs(p.X - q.X);
+                var dy = Math.Abs(p.Y - q.Y);
+                var d = metric == DistanceMetric.Chebyshev ? Math.Max(dx, dy) : dx + dy;
+                if (d < best)
+                {
+                    best = d;
+                    if (best == 0) return 0;
+                }
+            }
+        }
+        return best;
+    }
+
+    public static bool FootprintsAdjacent(IReadOnlyList<FootprintCell> a, IReadOnlyList<FootprintCell> b) =>
+        !CellsIntersect(a, b) && FootprintDistance(a, b, DistanceMetric.Manhattan) == 1;
+
+    public static List<FootprintCell> InfluenceArea(IReadOnlyList<FootprintCell> cells, int radius)
+    {
+        if (radius < 0 || radius > InfluenceRadiusLimit)
+            throw new ArgumentOutOfRangeException(nameof(radius),
+                $"Influence radius must be an integer from 0 to {InfluenceRadiusLimit}.");
+        var seen = new Dictionary<string, FootprintCell>(StringComparer.Ordinal);
+        foreach (var cell in cells)
+        {
+            for (var y = cell.Y - radius; y <= cell.Y + radius; y++)
+            {
+                for (var x = cell.X - radius; x <= cell.X + radius; x++)
+                {
+                    var key = TerritoryGeometry.CoordKey(x, y);
+                    if (!seen.ContainsKey(key)) seen[key] = new FootprintCell(x, y);
+                }
+            }
+        }
+        return seen.Values.OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
+    }
+
+    public static bool Influences(IReadOnlyList<FootprintCell> source, int radius, IReadOnlyList<FootprintCell> target)
+    {
+        if (radius < 0)
+            throw new ArgumentOutOfRangeException(nameof(radius), "Influence radius must be a non-negative integer.");
+        return FootprintDistance(source, target, DistanceMetric.Chebyshev) <= radius;
+    }
+
+    public static IReadOnlyList<int> DistinctRotations(Footprint footprint)
+    {
+        var rotations = new List<int>();
+        var found = new List<Footprint>();
+        for (var rot = 0; rot < 4; rot++)
+        {
+            var candidate = RotateFootprint(footprint, rot);
+            if (found.Any(entry => SameFootprint(entry, candidate))) continue;
+            found.Add(candidate);
+            rotations.Add(rot);
+        }
+        return rotations;
+    }
+
+    public static int NextRotation(Footprint footprint, int rot)
+    {
+        var count = DistinctRotations(footprint).Count;
+        if (count == 1) return rot;
+        if (count == 2) return rot % 2 == 0 ? 1 : 0;
+        return Quadrant(rot + 1);
     }
 
     public sealed record FootprintProblem(string Code, string Message);
@@ -172,5 +349,12 @@ public static class FootprintGeometry
             }
         }
         return visited.Count;
+    }
+
+    private sealed class ReferenceEqualityComparer : IEqualityComparer<Footprint>
+    {
+        public static readonly ReferenceEqualityComparer Instance = new();
+        public bool Equals(Footprint? x, Footprint? y) => ReferenceEquals(x, y);
+        public int GetHashCode(Footprint obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }
