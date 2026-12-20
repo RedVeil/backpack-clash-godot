@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Fixtures;
@@ -57,7 +58,33 @@ public sealed class FootprintTests
         }
     }
 
-  [Fact]
+    [Fact]
+    public void RotateFootprint_ConcurrentCalls_MatchSingleThreadedGeometry()
+    {
+        var fp = FootprintGeometry.CellsFootprint(Draw("#.", "#.", "##"), new OutputAnchor(1, 0, 0));
+        var expected = Enumerable.Range(0, 4)
+            .Select(rot => FootprintGeometry.RotateFootprint(fp, rot))
+            .ToArray();
+
+        var violations = new ConcurrentBag<string>();
+        Parallel.For(0, 48, _ =>
+        {
+            for (var rot = 0; rot < 4; rot++)
+            {
+                var turned = FootprintGeometry.RotateFootprint(fp, rot);
+                if (!FootprintGeometry.SameFootprint(expected[rot], turned))
+                    violations.Add($"rot {rot}");
+            }
+        });
+        Assert.Empty(violations);
+
+        var references = new ConcurrentBag<Footprint>();
+        Parallel.For(0, 48, _ => references.Add(FootprintGeometry.RotateFootprint(fp, 2)));
+        Assert.Single(references.Distinct());
+        Assert.True(FootprintGeometry.SameFootprint(expected[2], references.First()));
+    }
+
+    [Fact]
     public void FourQuarterTurns_RestoreEveryReferenceShape()
     {
         var shapes = new Dictionary<string, string[]>

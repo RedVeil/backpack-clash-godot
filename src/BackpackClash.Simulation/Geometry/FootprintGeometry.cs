@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading;
 using BackpackClash.Simulation.Territory;
 
 namespace BackpackClash.Simulation.Geometry;
@@ -36,7 +37,7 @@ public static class FootprintGeometry
     public const int OutputAnchorLimit = MaxDimension;
 
     private static readonly (int dx, int dy)[] Deltas = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-    private static readonly Dictionary<Footprint, Footprint[]> RotatedCache = new(ReferenceEqualityComparer.Instance);
+    private static readonly ConditionalWeakTable<Footprint, RotatedFootprintCache> RotatedCache = new();
 
     public enum DistanceMetric
     {
@@ -98,14 +99,12 @@ public static class FootprintGeometry
     {
         var turns = Quadrant(rot);
         if (turns == 0) return footprint;
-        if (!RotatedCache.TryGetValue(footprint, out var cache))
-        {
-            cache = new Footprint[4];
-            RotatedCache[footprint] = cache;
-        }
-        var known = cache[turns];
-        if (known is not null) return known;
+        var cache = RotatedCache.GetOrCreateValue(footprint);
+        return cache.GetOrAdd(turns, () => ComputeRotatedFootprint(footprint, turns));
+    }
 
+    private static Footprint ComputeRotatedFootprint(Footprint footprint, int turns)
+    {
         var cells = footprint.Cells.Select(c => new FootprintCell(c.X, c.Y)).ToList();
         OutputAnchor? output = footprint.Output;
         for (var i = 0; i < turns; i++)
@@ -121,9 +120,7 @@ public static class FootprintGeometry
         OutputAnchor? shifted = output is null
             ? null
             : new OutputAnchor(output.Value.X - rect.X, output.Value.Y - rect.Y, output.Value.Facing);
-        var rotated = FreezeFootprint(normalized, shifted);
-        cache[turns] = rotated;
-        return rotated;
+        return FreezeFootprint(normalized, shifted);
     }
 
     public static Rect FootprintBounds(IReadOnlyList<FootprintCell> cells)
@@ -351,10 +348,17 @@ public static class FootprintGeometry
         return visited.Count;
     }
 
-    private sealed class ReferenceEqualityComparer : IEqualityComparer<Footprint>
+    private sealed class RotatedFootprintCache
     {
-        public static readonly ReferenceEqualityComparer Instance = new();
-        public bool Equals(Footprint? x, Footprint? y) => ReferenceEquals(x, y);
-        public int GetHashCode(Footprint obj) => RuntimeHelpers.GetHashCode(obj);
+        private readonly Footprint?[] _slots = new Footprint?[4];
+
+        public Footprint GetOrAdd(int turns, Func<Footprint> factory)
+        {
+            var existing = Volatile.Read(ref _slots[turns]);
+            if (existing is not null) return existing;
+            var created = factory();
+            var published = Interlocked.CompareExchange(ref _slots[turns], created, null);
+            return published ?? created;
+        }
     }
 }
