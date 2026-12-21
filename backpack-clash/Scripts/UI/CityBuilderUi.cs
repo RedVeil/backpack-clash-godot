@@ -30,12 +30,15 @@ public partial class CityBuilderUi : CanvasLayer
     private PanelContainer _debugPanel = null!;
     private PanelContainer _legendPanel = null!;
     private LineEdit _seedInput = null!;
+    private CheckBox _mirrorMatchCheck = null!;
+    private Label _previewFeedback = null!;
     private readonly Dictionary<ShopToolbarCategory, Button> _categoryButtons = new();
     private IsoMapController? _subscribedMap;
     private bool _uiBound;
 
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
     [Signal] public delegate void ResetCameraRequestedEventHandler();
+    [Signal] public delegate void PreviewBattlefieldRequestedEventHandler(bool mirrorMatch);
 
     public bool IsBound => _uiBound;
 
@@ -112,6 +115,21 @@ public partial class CityBuilderUi : CanvasLayer
     {
         _statusLine.Text = "";
         _selectionTitle.Text = "";
+        ClearPreviewFeedback();
+    }
+
+    public void ShowPreviewFailure(string message)
+    {
+        _previewFeedback.Text = message;
+        _previewFeedback.Visible = true;
+        _statusLine.Text = message.Replace('\n', ' ');
+    }
+
+    public void ClearPreviewFeedback()
+    {
+        if (_previewFeedback is null) return;
+        _previewFeedback.Text = "";
+        _previewFeedback.Visible = false;
     }
 
     private void OnInteractionChanged()
@@ -665,7 +683,7 @@ public partial class CityBuilderUi : CanvasLayer
             Visible = false,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
-        CityBuilderUiLayout.ApplyTopLeftInset(_debugPanel, CityBuilderUiLayout.HudHeightPx + 36, new Vector2(300, 260));
+        CityBuilderUiLayout.ApplyTopLeftInset(_debugPanel, CityBuilderUiLayout.HudHeightPx + 36, new Vector2(320, 420));
         _debugPanel.AddToGroup("map_ui");
         var v = new VBoxContainer();
         _debugPanel.AddChild(v);
@@ -703,6 +721,30 @@ public partial class CityBuilderUi : CanvasLayer
         var own = new CheckBox { Text = "Ownership overlays", ButtonPressed = true };
         own.Toggled += on => { if (_map is not null) _map.Terrain.ShowOwnershipOverlay = on; };
         v.AddChild(own);
+        _mirrorMatchCheck = new CheckBox
+        {
+            Name = "MirrorMatchCheck",
+            Text = "Mirror match (player city both sides)",
+        };
+        v.AddChild(_mirrorMatchCheck);
+        var previewBattlefield = new Button
+        {
+            Name = "PreviewBattlefieldButton",
+            Text = "Preview Battlefield",
+        };
+        previewBattlefield.Pressed += () =>
+            EmitSignal(SignalName.PreviewBattlefieldRequested, _mirrorMatchCheck.ButtonPressed);
+        v.AddChild(previewBattlefield);
+        _previewFeedback = new Label
+        {
+            Name = "PreviewFeedback",
+            Text = "",
+            Visible = false,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        _previewFeedback.AddThemeFontSizeOverride("font_size", 11);
+        v.AddChild(_previewFeedback);
 
         toggle.Pressed += () => _debugPanel.Visible = !_debugPanel.Visible;
         var wrap = new Control

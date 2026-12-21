@@ -1,3 +1,4 @@
+using BackpackClash.Battlefield;
 using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.UI;
@@ -9,8 +10,17 @@ public partial class Main : Node2D
 {
     private IsoMapController _map = null!;
     private CityBuilderUi _ui = null!;
+    private BattlefieldPreviewController _previewController = null!;
+    private BattlefieldPreviewUi _previewUi = null!;
+    private readonly BattlefieldPreviewState _previewState = new();
     private CityBuilderInteraction? _interaction;
     private MapSession? _session;
+    private bool _inBattlefieldPreview;
+    private Vector2 _savedCityCameraPosition;
+    private Vector2 _savedCityCameraZoom = Vector2.One;
+
+    public MapSession? CitySession => _session;
+    public bool IsBattlefieldPreviewActive => _inBattlefieldPreview;
 
     public override void _Ready()
     {
@@ -19,11 +29,31 @@ public partial class Main : Node2D
         _map = new IsoMapController { Name = "Map" };
         AddChild(_map);
 
+        _previewController = new BattlefieldPreviewController
+        {
+            Name = "BattlefieldPreview",
+            Visible = false,
+            ProcessMode = ProcessModeEnum.Disabled,
+        };
+        AddChild(_previewController);
+
         _ui = new CityBuilderUi { Name = "UI" };
         AddChild(_ui);
 
+        _previewUi = new BattlefieldPreviewUi
+        {
+            Name = "BattlefieldPreviewUI",
+            Visible = false,
+            ProcessMode = ProcessModeEnum.Disabled,
+        };
+        AddChild(_previewUi);
+        _previewUi.Bind(_previewController);
+
         _ui.RegenerateRequested += OnRegenerate;
         _ui.ResetCameraRequested += OnResetCamera;
+        _ui.PreviewBattlefieldRequested += OnPreviewBattlefieldRequested;
+        _previewUi.ExitRequested += OnExitBattlefieldPreview;
+        _previewUi.ResetCameraRequested += OnResetPreviewCamera;
         _map.TileHovered += OnTileHovered;
 
         GetViewport().SizeChanged += OnViewportResized;
@@ -33,7 +63,9 @@ public partial class Main : Node2D
 
     private void OnViewportResized()
     {
-        if (_session is not null)
+        if (_inBattlefieldPreview)
+            _previewController.RefreshFrame(GetViewportRect().Size);
+        else if (_session is not null)
             _map.RefreshFrame(_session, GetViewportRect().Size);
     }
 
@@ -58,8 +90,67 @@ public partial class Main : Node2D
 
     private void OnResetCamera()
     {
-        if (_session is null) return;
+        if (_inBattlefieldPreview || _session is null) return;
         _map.RefreshFrame(_session, GetViewportRect().Size);
+    }
+
+    private void OnPreviewBattlefieldRequested(bool mirrorMatch)
+    {
+        if (_inBattlefieldPreview || _session is null) return;
+        var result = _previewState.Enter(_session.Run, mirrorMatch);
+        if (result is BattlefieldPreviewPrepareResult.Fail fail)
+        {
+            var message = fail.ToReadableMessage();
+            _ui.ShowPreviewFailure(message);
+            GD.PrintErr(message);
+            return;
+        }
+
+        var session = ((BattlefieldPreviewPrepareResult.Ok)result).Session;
+        _ui.ClearPreviewFeedback();
+        _savedCityCameraPosition = _map.Camera.Position;
+        _savedCityCameraZoom = _map.Camera.Zoom;
+        _inBattlefieldPreview = true;
+
+        _map.Visible = false;
+        _map.ProcessMode = ProcessModeEnum.Disabled;
+        _ui.Visible = false;
+        _ui.ProcessMode = ProcessModeEnum.Disabled;
+
+        _previewController.Visible = true;
+        _previewController.ProcessMode = ProcessModeEnum.Inherit;
+        _previewUi.Visible = true;
+        _previewUi.ProcessMode = ProcessModeEnum.Inherit;
+        _previewUi.Bind(_previewController);
+        _previewController.LoadPreview(session, GetViewportRect().Size);
+        _previewUi.ShowForSession(session);
+        GD.Print(
+            $"G07a battlefield preview loaded width={session.Battlefield.Width} height={session.Battlefield.Height} buildings={session.AliveBuildingCount}");
+    }
+
+    private void OnExitBattlefieldPreview()
+    {
+        if (!_inBattlefieldPreview) return;
+        _previewState.Exit();
+        _inBattlefieldPreview = false;
+
+        _previewUi.Visible = false;
+        _previewUi.ProcessMode = ProcessModeEnum.Disabled;
+        _previewController.Visible = false;
+        _previewController.ProcessMode = ProcessModeEnum.Disabled;
+
+        _map.Visible = true;
+        _map.ProcessMode = ProcessModeEnum.Inherit;
+        _ui.Visible = true;
+        _ui.ProcessMode = ProcessModeEnum.Inherit;
+        _map.RestoreCamera(_savedCityCameraPosition, _savedCityCameraZoom);
+        _map.Camera.MakeCurrent();
+    }
+
+    private void OnResetPreviewCamera()
+    {
+        if (!_inBattlefieldPreview) return;
+        _previewController.RefreshFrame(GetViewportRect().Size);
     }
 
     private void OnTileHovered(bool onMap, int x, int y) { }

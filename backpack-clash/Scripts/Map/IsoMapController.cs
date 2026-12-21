@@ -194,6 +194,16 @@ public partial class IsoMapController : Node2D
         UpdateHoverFromPointerState();
     }
 
+    public void RestoreCamera(Vector2 position, Vector2 zoom)
+    {
+        if (_camera is null) return;
+        _camera.CancelMiddleDrag();
+        _camera.Position = position;
+        _camera.Zoom = zoom;
+        SyncCameraCache();
+        UpdateHoverFromPointerState();
+    }
+
     private void OnCameraViewChanged() => UpdateHoverFromPointerState();
 
     private void UpdateHoverFromPointerState()

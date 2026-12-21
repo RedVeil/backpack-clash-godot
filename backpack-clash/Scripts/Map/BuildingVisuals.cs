@@ -27,12 +27,19 @@ public static class BuildingVisuals
         float outlineWidth)
     {
         foreach (var cell in cells)
-        {
-            var poly = grid.DiamondCorners(cell.X, cell.Y).Select(c => new Vector2(c.X, c.Y)).ToArray();
-            target.DrawColoredPolygon(poly, fill);
-            var line = grid.ClosedDiamondOutline(cell.X, cell.Y).Select(c => new Vector2(c.X, c.Y)).ToArray();
-            target.DrawPolyline(line, outline, outlineWidth);
-        }
+            DrawFootprintCell(grid, target, cell.X, cell.Y, fill, outline, outlineWidth);
+    }
+
+    public static void DrawFootprintFill(
+        IsometricGrid grid,
+        CanvasItem target,
+        IReadOnlyList<GridCoord> cells,
+        Color fill,
+        Color outline,
+        float outlineWidth)
+    {
+        foreach (var cell in cells)
+            DrawFootprintCell(grid, target, cell.X, cell.Y, fill, outline, outlineWidth);
     }
 
     public static void DrawCategorySilhouette(
@@ -53,9 +60,58 @@ public static class BuildingVisuals
         DrawFootprintFill(grid, target, building.Cells, fill with { A = fill.A * 0.55f }, outline, outlineWidth);
         var bounds = BuildingPlacement.FootprintBounds(building.Cells);
         var center = ToGodot(grid.GridToWorldCenter(bounds.X + bounds.W / 2, bounds.Y + bounds.H / 2));
+        DrawCategoryGlyph(target, center, building.Kind, def, fill);
+    }
+
+    /// <summary>Draw a prepared battlefield building from its world-space cells without re-projecting.</summary>
+    public static void DrawCategorySilhouette(
+        IsometricGrid grid,
+        CanvasItem target,
+        IReadOnlyList<GridCoord> cells,
+        string kind,
+        GameConfigRoot config,
+        Color fill,
+        Color outline,
+        float outlineWidth)
+    {
+        var footprintCells = cells.Select(cell => new FootprintCell(cell.X, cell.Y)).ToList();
+        if (!config.Buildings.TryGetValue(kind, out var def))
+        {
+            DrawFootprintFill(grid, target, cells, fill, outline, outlineWidth);
+            return;
+        }
+
+        DrawFootprintFill(grid, target, cells, fill with { A = fill.A * 0.55f }, outline, outlineWidth);
+        var bounds = BuildingPlacement.FootprintBounds(footprintCells);
+        var center = ToGodot(grid.GridToWorldCenter(bounds.X + bounds.W / 2, bounds.Y + bounds.H / 2));
+        DrawCategoryGlyph(target, center, kind, def, fill);
+    }
+
+    private static void DrawFootprintCell(
+        IsometricGrid grid,
+        CanvasItem target,
+        int x,
+        int y,
+        Color fill,
+        Color outline,
+        float outlineWidth)
+    {
+        var poly = grid.DiamondCorners(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
+        target.DrawColoredPolygon(poly, fill);
+        var line = grid.ClosedDiamondOutline(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
+        target.DrawPolyline(line, outline, outlineWidth);
+    }
+
+    private static void DrawCategoryGlyph(
+        CanvasItem target,
+        Vector2 center,
+        string kind,
+        BuildingDefinition def,
+        Color fill)
+    {
         if (def.IsMilitary)
             DrawBarracksGlyph(target, center, fill);
-        else if (def.IsTower || building.Kind == "wall")
+        else if (def.IsTower || kind == "wall")
             DrawTowerGlyph(target, center, fill);
         else if (def.IsEco)
             DrawEcoGlyph(target, center, fill);

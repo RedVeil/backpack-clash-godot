@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-Status: G07 battlefield assembly and battle preparation. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+Status: G07 battlefield assembly and battle preparation; G07a interactive battlefield preview and navigation mask visualization. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Status: G07 battlefield assembly and battle preparation. Each row is a **separat
 | **G06** | Shared build commands | G05 | Land/placement fixtures |
 | G06a | Interactive isometric city builder (Godot) | G06 | Interaction tests; Godot smoke |
 | **G07** | Battlefield assembly + `prepareBattle` | G06 | Navigation/prepared mask fixtures |
+| G07a | Interactive isometric battlefield viewer + navigation mask visualization (Godot) | G07 | Preview scene smoke; overlay/inspection/removal/reset tests; 1280×720 and 1920×1080 layout |
 | G08 | Sand movement resolver | G07 | Movement fixtures |
 | G09 | Sand combat + fight loop | G08 | Targeting, lanes, battle fixtures |
 | G10 | Godot territory/build presentation | G09 | UI smoke; no new mechanics |
