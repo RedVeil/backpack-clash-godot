@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-Status: G07a battlefield viewer and navigation mask overlays. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+Status: G08 simultaneous sand movement resolver implemented. G09 combat planning and the fight loop are next. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Status: G07a battlefield viewer and navigation mask overlays. Each row is a **se
 | G06a | Interactive isometric city builder (Godot) | G06 | Interaction tests; Godot smoke |
 | **G07** | Battlefield assembly + `prepareBattle` | G06 | Navigation/prepared mask fixtures |
 | G07a | Interactive battlefield viewer + mask overlays (Godot) | G07 | `BattlefieldPreviewTests`; Godot layout smoke |
-| G08 | Sand movement resolver | G07 | Movement fixtures |
+| **G08** | [Simultaneous sand movement resolver](G08_SAND_MOVEMENT.md) | G07 | Movement fixtures, atomic execution, G07 mask integration, deterministic stress tests |
 | G09 | Sand combat + fight loop | G08 | Targeting, lanes, battle fixtures |
 | G10 | Godot territory/build presentation | G09 | UI smoke; no new mechanics |
 
