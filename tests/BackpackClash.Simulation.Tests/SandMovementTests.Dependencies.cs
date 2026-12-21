@@ -8,6 +8,65 @@ namespace BackpackClash.Simulation.Tests;
 public sealed partial class SandMovementTests
 {
     [Theory]
+    [InlineData(false, 120)]
+    [InlineData(true, 5040)]
+    public void PermanentBlockOverridesDeferral_InEverySubmissionOrder(bool multiLevel, int permutations)
+    {
+        var escape = Single("escape", 5, 3, new(4, 3), new(5, 4));
+        escape = escape with { Candidates = [escape.Candidates[0], new([new(5, 4)], 0.75)] };
+        var backup = East("backup", 4) with { Candidates = [new([new(5, 1)], 0.5)] };
+        var wide = Ranked("wide", [new(6, 1), new(6, 2), new(6, 3)], [[new(5, 1), new(5, 2), new(5, 3)]]);
+        var blocked = West("blocked", 5, 2);
+        SandMovementIntention[] units = multiLevel
+            ? [escape, blocked, wide, backup, Ranked("wall", [new(3, 2), new(3, 3), new(4, 3)]),
+                West("link", 4, 2), West("follower", 7, 1)]
+            : [escape, blocked, wide, backup, Ranked("wall", [new(4, 2), new(4, 3)])];
+
+        SandResolvedMove[] expected =
+        [
+            new(escape.Id, 1, escape.OccupiedCells, escape.Candidates[1].DestinationCells, 0.75),
+            new(backup.Id, 0, backup.OccupiedCells, backup.Candidates[0].DestinationCells, 0.5),
+        ];
+        var occupancy = ProjectOccupancy(units, expected);
+        var checkedOrders = 0;
+        CheckOrders(0);
+        Assert.Equal(permutations, checkedOrders);
+
+        void CheckOrders(int start)
+        {
+            if (start == units.Length)
+            {
+                // Both the permanent block and its effect on the follower must settle in wave one.
+                var first = Resolve(units, options: new(MaxPasses: 1));
+                Assert.Equal(expected[1], Assert.Single(first.Accepted));
+                var failures = multiLevel ? 5 : 3;
+                Assert.Equal(new SandResolutionCounts(1, failures, failures, 0), first.Counts);
+
+                var result = Resolve(units);
+                Assert.Equal(expected, result.Accepted);
+                var state = new SandExecutionState(units);
+                Assert.Equal(expected, state.ExecuteSandMovements(result.Accepted));
+                Assert.Equal(occupancy, ProjectOccupancy(units, result.Accepted));
+                foreach (var (cell, owner) in occupancy) Assert.Contains(cell, state.OccupiedByUnit[owner]);
+                foreach (var unit in units)
+                {
+                    var cost = unit.Id == escape.Id ? 0.75 : unit.Id == backup.Id ? 0.5 : 0;
+                    Assert.Equal(unit.MovementBudget - cost, state.Budgets[unit.Id]);
+                }
+                checkedOrders++;
+                return;
+            }
+
+            for (var i = start; i < units.Length; i++)
+            {
+                (units[start], units[i]) = (units[i], units[start]);
+                CheckOrders(start + 1);
+                (units[start], units[i]) = (units[i], units[start]);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void LongChain_SettlesInOneWaveInEitherDirection(bool east)

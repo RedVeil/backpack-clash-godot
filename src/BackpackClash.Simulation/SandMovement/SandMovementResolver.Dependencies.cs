@@ -131,9 +131,11 @@ public sealed partial class SandMovementResolver
             foreach (var edge in _reverse.AsSpan(_units[v].Dependents))
             {
                 ref var dependent = ref _units[edge.Unit];
-                if (dependent.Tag != Tag.Ready) continue;
+                // Deferral is provisional until every permanent block has propagated.
+                if (dependent.Tag is not (Tag.Ready or Tag.Deferred)) continue;
                 if (LaterVacates(v, edge.Cell))
                 {
+                    if (dependent.Tag == Tag.Deferred) continue;
                     dependent.Tag = Tag.Deferred;
                     _deferred.Enqueue(edge.Unit);
                 }
@@ -148,6 +150,7 @@ public sealed partial class SandMovementResolver
         }
         while (_deferred.TryDequeue(out var v))
         {
+            if (_units[v].Tag != Tag.Deferred) continue; // Superseded by a permanent block.
             foreach (var edge in _reverse.AsSpan(_units[v].Dependents))
             {
                 ref var dependent = ref _units[edge.Unit];

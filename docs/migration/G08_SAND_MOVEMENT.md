@@ -22,6 +22,12 @@ Create one `SandMovementResolver` per simulation and reuse it for sequential tic
 5. The resolver labels viable claims and wakes rivals and dependents as labels settle. Higher-priority deferred claims reserve their cells. A failed dependency can release a claim to another mover in the same wave. Accepted destinations remain claimed, including retained cells. A stalled wave promotes every deferred unit once. The default limit is 64 waves.
 6. The final sweep counts any movers dropped to avoid overlap. `ProjectOccupancy` and `PlacementOverlaps` use `GridCoord` keys. The latter reports shared cells even when a unit remains stationary.
 
+## Intentional correction to the frozen resolver
+
+The frozen TypeScript cascade skips subsequent dependencies once a candidate becomes deferred. A temporary block processed first can therefore hide a permanent block and reserve an otherwise free cell. G08 continues checking deferred candidates as permanent blocks propagate through the reverse edges. Any required cell whose stuck occupant has no later escape makes the candidate fail in the current wave. Only surviving deferrals propagate to followers. This preserves priority for viable claims and releases impossible claims regardless of submission order.
+
+The regression covers all 120 orders of the five-unit case and all 5,040 orders with an extra dependency and follower. Both frozen movement fixtures remain unchanged.
+
 ## Counts and execution
 
 A completed resolution includes aggregate counts. Empty submissions, nonpositive field dimensions and invalid inputs omit counts. The pass count includes the final check for open units when the cap permits it. Rejections count candidate attempts. A contest increments the contest count only when another mover claims the first acquired cell. A stationary decision from the optional callback counts as a rejection and skips the contest and alternative records. Stalled promotions produce no rejection. Enable `SandResolverOptions.Diagnostics` to collect detailed traces.
