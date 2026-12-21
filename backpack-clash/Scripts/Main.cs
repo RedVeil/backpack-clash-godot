@@ -57,30 +57,16 @@ public partial class Main : Node2D
 
     private void OnTileHovered(bool onMap, int x, int y)
     {
-        if (IsUiHovered())
+        if (MapInputGuards.IsPointerOverMapUi(GetViewport()) || !onMap)
         {
-            _map.Overlay.SetHover(null, null);
             _ui.UpdateTileInfo(_session, 0, 0, false);
             return;
         }
 
-        _ui.UpdateTileInfo(_session, x, y, onMap);
+        _ui.UpdateTileInfo(_session, x, y, true);
     }
 
     private void OnTileSelected(int x, int y) => _ui.UpdateTileInfo(_session, x, y, true);
-
-    private bool IsUiHovered() => IsMapUiControl(GetViewport().GuiGetHoveredControl());
-
-    private static bool IsMapUiControl(Control? control)
-    {
-        while (control is not null)
-        {
-            if (control.IsInGroup("map_ui")) return true;
-            control = control.GetParent() as Control;
-        }
-
-        return false;
-    }
 
     private static string FindRepoRoot()
     {

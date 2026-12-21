@@ -34,7 +34,7 @@ public partial class IsoMapCamera : Camera2D
         var zoom = Mathf.Clamp(Mathf.Min(zoomX, zoomY), MinZoom, MaxZoom);
         Zoom = new Vector2(zoom, zoom);
         Position = centre;
-        _dragging = false;
+        CancelMiddleDrag();
         EmitSignal(SignalName.ViewChanged);
     }
 
@@ -44,6 +44,8 @@ public partial class IsoMapCamera : Camera2D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (MapInputGuards.IsPointerOverMapUi(GetViewport())) return;
+
         if (@event is InputEventMouseButton mb)
         {
             if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed)
@@ -68,8 +70,23 @@ public partial class IsoMapCamera : Camera2D
         }
     }
 
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: false })
+            CancelMiddleDrag();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut || what == NotificationWMMouseExit)
+            CancelMiddleDrag();
+    }
+
     public override void _Process(double delta)
     {
+        if (_dragging && !Input.IsMouseButtonPressed(MouseButton.Middle))
+            CancelMiddleDrag();
+
         if (MapInputGuards.IsMapUiTextInputFocused(GetViewport())) return;
 
         var dir = Vector2.Zero;

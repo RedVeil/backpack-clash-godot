@@ -21,7 +21,7 @@ Headless **G05** map data (`ProceduralRunStart.CreateCity` via manifest developm
 | **Ownership overlays** | Toggle ownership tints |
 | **Grid lines** | Toggle diamond outlines |
 
-UI panels use `mouse_filter = stop`; hovering or clicking them does not pan the camera or pick tiles. Hover highlights clear while the pointer is over UI.
+UI panels use `mouse_filter = stop`; hovering or clicking them does not pan, zoom, or pick tiles. Each frame polls `GuiGetHoveredControl()` so tile highlights clear over UI even when no map input events fire. Middle-mouse drag and wheel zoom do not start over UI; drag cancels on button release, focus loss, or mouse leaving the window.
 
 ## Implementation notes
 

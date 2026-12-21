@@ -42,7 +42,7 @@ public partial class IsoMapController : Node2D
         ClearPointerState();
         _camera!.FrameMap(session, viewportSize);
         SyncCameraCache();
-        RefreshHoverAtMouse();
+        UpdateHoverFromPointerState();
     }
 
     public void ClearPointerState()
@@ -50,12 +50,6 @@ public partial class IsoMapController : Node2D
         _overlay!.SetHover(null, null);
         _overlay.SetSelection(null, null);
         EmitSignal(SignalName.TileHovered, false, -1, -1);
-    }
-
-    public override void _Input(InputEvent @event)
-    {
-        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: false })
-            _camera?.CancelMiddleDrag();
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -82,12 +76,10 @@ public partial class IsoMapController : Node2D
     {
         if (_camera is null) return;
 
-        var moved = _camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom;
-        if (moved)
-        {
+        if (_camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom)
             SyncCameraCache();
-            RefreshHoverAtMouse();
-        }
+
+        UpdateHoverFromPointerState();
     }
 
     public override void _Notification(int what)
@@ -95,23 +87,37 @@ public partial class IsoMapController : Node2D
         if (what == NotificationWMMouseExit)
         {
             _pointerInsideWindow = false;
+            _camera?.CancelMiddleDrag();
             ClearHoverOnly();
         }
         else if (what == NotificationWMMouseEnter)
             _pointerInsideWindow = true;
+        else if (what == NotificationApplicationFocusOut)
+        {
+            _camera?.CancelMiddleDrag();
+            ClearHoverOnly();
+        }
     }
 
     public void RefreshFrame(MapSession session, Vector2 viewportSize)
     {
         _camera?.FrameMap(session, viewportSize);
         SyncCameraCache();
-        RefreshHoverAtMouse();
+        UpdateHoverFromPointerState();
     }
 
-    private void OnCameraViewChanged() => RefreshHoverAtMouse();
+    private void OnCameraViewChanged() => UpdateHoverFromPointerState();
 
-    private void RefreshHoverAtMouse() =>
+    private void UpdateHoverFromPointerState()
+    {
+        if (ShouldBlockMapInteraction())
+        {
+            ClearHoverOnly();
+            return;
+        }
+
         RefreshHover(GetViewport().GetMousePosition());
+    }
 
     private void RefreshHover(Vector2 screenPos)
     {
