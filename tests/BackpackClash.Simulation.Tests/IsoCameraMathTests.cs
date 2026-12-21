@@ -37,4 +37,30 @@ public sealed class IsoCameraMathTests
         Assert.Equal(expected.X, result.X, 3);
         Assert.Equal(expected.Y, result.Y, 3);
     }
+
+    [Fact]
+    public void FrameFitToBounds_AsymmetricRightInset_ShiftsCameraRightOfMapCentre()
+    {
+        var worldMin = new Vector2(-500f, -200f);
+        var worldMax = new Vector2(500f, 200f);
+        var viewport = new Vector2(1280f, 720f);
+        var symmetric = IsoCameraMath.FrameFitToBounds(
+            worldMin,
+            worldMax,
+            viewport,
+            ViewportInsets.Uniform(48f),
+            minZoom: 0.1f,
+            maxZoom: 10f);
+        var panelAware = IsoCameraMath.FrameFitToBounds(
+            worldMin,
+            worldMax,
+            viewport,
+            new ViewportInsets(48f, 48f, 336f, 48f),
+            minZoom: 0.1f,
+            maxZoom: 10f);
+
+        Assert.Equal(0f, symmetric.CameraPosition.X, 3);
+        Assert.True(panelAware.CameraPosition.X > symmetric.CameraPosition.X);
+        Assert.True(panelAware.Zoom <= symmetric.Zoom);
+    }
 }

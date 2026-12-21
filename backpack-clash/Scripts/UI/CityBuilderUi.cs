@@ -29,6 +29,11 @@ public partial class CityBuilderUi : CanvasLayer
     private Label _cursorTooltipLabel = null!;
     private PanelContainer _debugPanel = null!;
     private PanelContainer _legendPanel = null!;
+    private Control _chromeColumn = null!;
+    private Control _debugDock = null!;
+    private BattlefieldPreviewPanel? _battlefieldPanel;
+    private Button? _battlefieldPanelToggle;
+    private CheckBox? _mirrorMatchCheck;
     private LineEdit _seedInput = null!;
     private readonly Dictionary<ShopToolbarCategory, Button> _categoryButtons = new();
     private IsoMapController? _subscribedMap;
@@ -36,6 +41,8 @@ public partial class CityBuilderUi : CanvasLayer
 
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
     [Signal] public delegate void ResetCameraRequestedEventHandler();
+    [Signal] public delegate void BattlefieldPreviewRequestedEventHandler(bool mirrorMatch);
+    [Signal] public delegate void ExitBattlefieldPreviewRequestedEventHandler();
 
     public bool IsBound => _uiBound;
 
@@ -67,15 +74,16 @@ public partial class CityBuilderUi : CanvasLayer
         CityBuilderUiLayout.ApplyFullRect(root);
         AddChild(root);
 
-        var column = new VBoxContainer
+        _chromeColumn = new VBoxContainer
         {
             Name = "ChromeColumn",
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        CityBuilderUiLayout.ApplyFullRect(column);
-        root.AddChild(column);
+        CityBuilderUiLayout.ApplyFullRect(_chromeColumn);
+        root.AddChild(_chromeColumn);
+        var column = _chromeColumn;
 
         column.AddChild(BuildTopBar());
         column.AddChild(new Control
@@ -88,7 +96,77 @@ public partial class CityBuilderUi : CanvasLayer
         column.AddChild(BuildBottomToolbar());
 
         root.AddChild(BuildDebugDock());
+        root.AddChild(BuildBattlefieldPreviewChrome());
         root.AddChild(BuildCursorTooltip());
+    }
+
+    public void EnterBattlefieldPreviewMode(Battlefield.BattlefieldPreviewSession session)
+    {
+        _chromeColumn.Visible = false;
+        _debugDock.Visible = false;
+        _cursorTooltip.Visible = false;
+        if (_battlefieldPanel is null && _map is not null)
+        {
+            _battlefieldPanel = new BattlefieldPreviewPanel { Name = "BattlefieldPreviewPanel", Visible = true };
+            _battlefieldPanel.Bind(_map);
+            _battlefieldPanel.ExitPreviewRequested += () => EmitSignal(SignalName.ExitBattlefieldPreviewRequested);
+            _battlefieldPanel.ResetPreviewRequested += OnResetBattlefieldPreviewDestruction;
+            AddChild(_battlefieldPanel);
+        }
+
+        _battlefieldPanel?.SetSession(session);
+        if (_battlefieldPanel is not null)
+            _battlefieldPanel.Visible = true;
+        if (_battlefieldPanelToggle is not null)
+            _battlefieldPanelToggle.Visible = true;
+        _statusLine.Text = "Battlefield preview — run state unchanged";
+    }
+
+    public void ExitBattlefieldPreviewMode()
+    {
+        _chromeColumn.Visible = true;
+        _debugDock.Visible = true;
+        _battlefieldPanel?.ClearSession();
+        if (_battlefieldPanel is not null)
+            _battlefieldPanel.Visible = false;
+        if (_battlefieldPanelToggle is not null)
+            _battlefieldPanelToggle.Visible = false;
+        _statusLine.Text = "";
+        UpdateCursorTooltip(GetViewport().GetMousePosition());
+    }
+
+    public void NotifyBattlefieldPreviewRefreshed()
+    {
+        if (_map?.Battlefield is { } session)
+            _battlefieldPanel?.SetSession(session);
+    }
+
+    public void SetBattlefieldStatus(string message) => _statusLine.Text = message;
+
+    private void OnResetBattlefieldPreviewDestruction()
+    {
+        _map?.Battlefield?.ResetPreviewDestruction();
+        _map?.RefreshBattlefieldPreview();
+        NotifyBattlefieldPreviewRefreshed();
+    }
+
+    private Control BuildBattlefieldPreviewChrome()
+    {
+        _battlefieldPanelToggle = new Button
+        {
+            Name = "BattlefieldPanelToggle",
+            Text = "BF debug",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        CityBuilderUiLayout.ApplyTopRightInset(_battlefieldPanelToggle, CityBuilderUiLayout.HudHeightPx + 4, new Vector2(88, 28));
+        _battlefieldPanelToggle.AddToGroup("map_ui");
+        _battlefieldPanelToggle.Pressed += () =>
+        {
+            if (_battlefieldPanel is not null)
+                _battlefieldPanel.Visible = !_battlefieldPanel.Visible;
+        };
+        return _battlefieldPanelToggle;
     }
 
     public override void _Process(double delta)
@@ -704,6 +782,16 @@ public partial class CityBuilderUi : CanvasLayer
         own.Toggled += on => { if (_map is not null) _map.Terrain.ShowOwnershipOverlay = on; };
         v.AddChild(own);
 
+        _mirrorMatchCheck = new CheckBox { Text = "Mirror match (same city both sides)" };
+        v.AddChild(_mirrorMatchCheck);
+        var preview = new Button { Text = "Preview battlefield" };
+        preview.Pressed += () =>
+        {
+            var mirror = _mirrorMatchCheck?.ButtonPressed ?? false;
+            EmitSignal(SignalName.BattlefieldPreviewRequested, mirror);
+        };
+        v.AddChild(preview);
+
         toggle.Pressed += () => _debugPanel.Visible = !_debugPanel.Visible;
         var wrap = new Control
         {
@@ -713,6 +801,7 @@ public partial class CityBuilderUi : CanvasLayer
         CityBuilderUiLayout.ApplyFullRect(wrap);
         wrap.AddChild(toggle);
         wrap.AddChild(_debugPanel);
+        _debugDock = wrap;
         return wrap;
     }
 

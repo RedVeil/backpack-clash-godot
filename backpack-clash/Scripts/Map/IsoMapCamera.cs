@@ -16,29 +16,37 @@ public partial class IsoMapCamera : Camera2D
 
     [Signal] public delegate void ViewChangedEventHandler();
 
-    public void FrameMap(MapSession session, Vector2 viewportSize)
+    public void FrameMap(MapSession session, Vector2 viewportSize) =>
+        FrameExtent(session.Map.Width, session.Map.Height, session.Map.NeutralWidth, viewportSize, ViewportInsets.Uniform(48f));
+
+    public void FrameBattlefield(int width, int height, Vector2 viewportSize, ViewportInsets insets) =>
+        FrameExtent(width, height, neutralWidth: 0, viewportSize, insets);
+
+    public void ResetView(MapSession session, Vector2 viewportSize) => FrameMap(session, viewportSize);
+
+    public void FrameExtent(
+        int cityWidth,
+        int mapHeight,
+        int neutralWidth,
+        Vector2 viewportSize,
+        ViewportInsets insets)
     {
-        _grid.MapWorldBounds(
-            session.Map.Width,
-            session.Map.Height,
-            session.Map.NeutralWidth,
-            out var min,
-            out var max);
-        var worldMin = new Vector2(min.X, min.Y);
-        var worldMax = new Vector2(max.X, max.Y);
-        var size = worldMax - worldMin;
-        var centre = (worldMin + worldMax) * 0.5f;
-        var margin = 48f;
-        var zoomX = (viewportSize.X - margin * 2f) / Math.Max(size.X, 1f);
-        var zoomY = (viewportSize.Y - margin * 2f) / Math.Max(size.Y, 1f);
-        var zoom = Mathf.Clamp(Mathf.Min(zoomX, zoomY), MinZoom, MaxZoom);
+        _grid.MapWorldBounds(cityWidth, mapHeight, neutralWidth, out var min, out var max);
+        var worldMin = new System.Numerics.Vector2(min.X, min.Y);
+        var worldMax = new System.Numerics.Vector2(max.X, max.Y);
+        var viewport = new System.Numerics.Vector2(viewportSize.X, viewportSize.Y);
+        var (position, zoom) = IsoCameraMath.FrameFitToBounds(
+            worldMin,
+            worldMax,
+            viewport,
+            insets,
+            MinZoom,
+            MaxZoom);
         Zoom = new Vector2(zoom, zoom);
-        Position = centre;
+        Position = new Vector2(position.X, position.Y);
         CancelMiddleDrag();
         EmitSignal(SignalName.ViewChanged);
     }
-
-    public void ResetView(MapSession session, Vector2 viewportSize) => FrameMap(session, viewportSize);
 
     public void CancelMiddleDrag() => _dragging = false;
 
