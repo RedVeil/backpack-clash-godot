@@ -156,17 +156,13 @@ public sealed class BuildCommandRegressionTests
             if (tile.State != MapTileStateKind.Owned) continue;
             for (var rot = 0; rot < 4; rot++)
             {
-                for (var facing = 0; facing < 4; facing++)
+                var preview = GameplayCommands.Evaluate(
+                    run, new PlaceBuildingCommand("barracks", tile.X, tile.Y, rot));
+                if (preview.Code is "output-blocked" or "output-out-of-bounds" or "output-impassable")
                 {
-                    var preview = GameplayCommands.Evaluate(
-                        run, new PlaceBuildingCommand("barracks", tile.X, tile.Y, rot, facing));
-                    if (preview.Code is "output-blocked" or "output-out-of-bounds" or "output-impassable")
-                    {
-                        code = preview.Code;
-                        break;
-                    }
+                    code = preview.Code;
+                    break;
                 }
-                if (code is not null) break;
             }
             if (code is not null) break;
         }

@@ -76,6 +76,7 @@ public sealed class ConfigMaterializationTests
         var keep = doc.Config.Buildings["keep"];
         Assert.True(keep.Footprint.W >= 4);
         Assert.True(keep.Footprint.Cells.Length >= 1);
+        Assert.NotNull(doc.Config.Buildings["archery"].Footprint.Output);
     }
 
     [Fact]

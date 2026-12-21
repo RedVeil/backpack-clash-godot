@@ -37,13 +37,15 @@ public sealed class FootprintTests
             StrictJsonParser.Parse(File.ReadAllText(fixturePath)));
         Assert.Equal("revisedGridCatalogue", fixture.Input.GetProperty("catalogue").GetString());
 
-        var config = ConfigDocument.LoadConfig(GodotFixtureLoader.LoadManifest(RepoRoot).ConfigDocument.GetProperty("config"));
+        var manifest = GodotFixtureLoader.LoadManifest(RepoRoot);
+        var config = ConfigDocument.LoadConfig(manifest.ConfigDocument.GetProperty("config"));
+        var buildingSpecs = manifest.ConfigDocument.GetProperty("config").GetProperty("buildings");
         Assert.Equal(6, config.Config.Buildings["keep"].Footprint.W);
 
         foreach (var building in fixture.Expected.GetProperty("buildings").EnumerateArray())
         {
             var kind = building.GetProperty("kind").GetString()!;
-            var footprint = config.Config.Buildings[kind].Footprint;
+            var footprint = FootprintLoader.ReadAuthored(buildingSpecs.GetProperty(kind), schema2: true);
             foreach (var rotation in building.GetProperty("rotations").EnumerateArray())
             {
                 var rot = rotation.GetProperty("rot").GetInt32();

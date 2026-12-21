@@ -68,20 +68,35 @@ public sealed class CityBuilderInteractionTests
     }
 
     [Fact]
-    public void SelectCategory_CancelsPlacement()
+    public void ToggleCategory_SwitchingExpandedCategory_CancelsPlacement()
     {
         var session = FreshInteraction();
+        session.ToggleCategory(ShopToolbarCategory.Economy);
         session.BeginPlace("farm");
-        session.SelectCategory(ShopToolbarCategory.Military);
+        session.ToggleCategory(ShopToolbarCategory.Military);
         Assert.Equal(CityInteractionMode.Idle, session.Mode);
+        Assert.Equal(ShopToolbarCategory.Military, session.ExpandedCategory);
     }
 
     [Fact]
-    public void SelectCategory_ToLand_CancelsPlacement()
+    public void ToggleCategory_Collapse_CancelsPlacementInThatCategory()
     {
         var session = FreshInteraction();
+        session.ToggleCategory(ShopToolbarCategory.Economy);
         session.BeginPlace("farm");
-        session.SelectCategory(ShopToolbarCategory.Land);
+        session.ToggleCategory(ShopToolbarCategory.Economy);
+        Assert.Equal(CityInteractionMode.Idle, session.Mode);
+        Assert.Null(session.ExpandedCategory);
+    }
+
+    [Fact]
+    public void TogglePlace_ActiveKindAgain_CancelsPlacement()
+    {
+        var session = FreshInteraction();
+        session.ToggleCategory(ShopToolbarCategory.Economy);
+        session.TogglePlace("farm");
+        Assert.Equal(CityInteractionMode.PlaceBuilding, session.Mode);
+        session.TogglePlace("farm");
         Assert.Equal(CityInteractionMode.Idle, session.Mode);
     }
 
@@ -139,10 +154,10 @@ public sealed class CityBuilderInteractionTests
     public void Rotate_IncrementsPlacementRotation()
     {
         var session = FreshInteraction();
-        session.BeginPlace("farm");
+        session.BeginPlace("barracks");
         Assert.Equal(0, session.PlacementRotation);
         session.RotatePlacement();
-        Assert.Equal(1, session.PlacementRotation);
+        Assert.NotEqual(0, session.PlacementRotation);
     }
 
     [Fact]
@@ -193,18 +208,6 @@ public sealed class CityBuilderInteractionTests
     }
 
     [Fact]
-    public void SetOutputFacing_NotAvailableDuringMoveMode()
-    {
-        var session = FreshInteraction();
-        session.BeginPlace("farm");
-        Assert.True(session.TryExecuteAt(0, 4, keepModeAfterSuccess: false));
-        var farm = session.Run.City.Buildings.First(b => b.Kind == "farm");
-        session.BeginMove(farm.Id);
-        Assert.Equal(CityInteractionMode.MoveBuilding, session.Mode);
-        Assert.False(session.SetOutputFacing(2));
-    }
-
-    [Fact]
     public void MovePreviewFacing_UsesProposedRotation()
     {
         var baseRun = RunBootstrap.CreateProceduralRun(LoadConfig(), LoadPrepared(), "mulberry32-1:17");
@@ -234,6 +237,33 @@ public sealed class CityBuilderInteractionTests
         var facingRotated = session.MovePreviewOutputFacing();
         Assert.NotNull(facingInitial);
         Assert.NotNull(facingRotated);
+        Assert.NotEqual(facingInitial, facingRotated);
+    }
+
+    [Fact]
+    public void RotatePlacement_UsesDistinctRotationCycle_ForMaterializedMilitary()
+    {
+        var session = FreshInteraction();
+        session.ToggleCategory(ShopToolbarCategory.Military);
+        session.BeginPlace("archery");
+        var seen = new HashSet<int> { session.PlacementRotation };
+        for (var i = 0; i < 4; i++)
+        {
+            session.RotatePlacement();
+            seen.Add(session.PlacementRotation);
+        }
+
+        Assert.Equal(4, seen.Count);
+    }
+
+    [Fact]
+    public void SuppressTileHoverDuringPlacement_IsModeDriven()
+    {
+        var session = FreshInteraction();
+        session.BeginPlace("farm");
+        Assert.Equal(CityInteractionMode.PlaceBuilding, session.Mode);
+        session.CancelModes();
+        Assert.Equal(CityInteractionMode.Idle, session.Mode);
     }
 
     [Fact]

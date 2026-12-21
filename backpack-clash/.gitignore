@@ -1,4 +1,5 @@
 .godot/
 .mono/
 /android/
+.layout-screenshots/
 *.csproj.user

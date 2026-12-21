@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Sim;
 
 namespace BackpackClash.Simulation.Config;
 
@@ -63,6 +64,8 @@ internal static class GameConfigMaterializer
             var spec = prop.Value;
             var footprint = ConfigValidatorReading.ReadFootprint(spec, [], $"buildings.{prop.Name}", schema2)
                             ?? throw new InvalidOperationException($"Footprint missing for validated building {prop.Name}.");
+            var isMilitary = JsonPlainObject.HasProperty(spec, "spawns");
+            footprint = MilitaryFootprintMaterializer.EnsureRotationZeroOutput(footprint, isMilitary);
             var shape = spec.GetProperty("shape").GetString() == "cells" ? BuildingShapeKind.Cells : BuildingShapeKind.Rect;
             result[prop.Name] = new BuildingDefinition(
                 prop.Name,

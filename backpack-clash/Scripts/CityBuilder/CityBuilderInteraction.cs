@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sim;
@@ -18,10 +19,10 @@ public sealed class CityBuilderInteraction
     public RunState Run { get; private set; }
     public CityInteractionMode Mode { get; private set; } = CityInteractionMode.Idle;
     public ShopToolbarCategory SelectedCategory { get; private set; } = ShopToolbarCategory.Economy;
+    public ShopToolbarCategory? ExpandedCategory { get; private set; }
     public string? SelectedBuildingId { get; private set; }
     public string? PlacementKind { get; private set; }
     public int PlacementRotation { get; private set; }
-    public int PlacementFacing { get; private set; }
     public int? HoverX { get; private set; }
     public int? HoverY { get; private set; }
     public CommandPreview? ActivePreview { get; private set; }
@@ -40,13 +41,29 @@ public sealed class CityBuilderInteraction
     }
 
 
-    public void SelectCategory(ShopToolbarCategory category)
+    public void ToggleCategory(ShopToolbarCategory category)
     {
-        if (category != SelectedCategory)
+        if (ExpandedCategory == category)
+        {
+            CancelModesForCategory(category);
+            ExpandedCategory = null;
+            InvalidatePreview();
+            return;
+        }
+
+        if (ExpandedCategory is not null && ExpandedCategory != category)
             CancelModes(keepSelection: false);
+        ExpandedCategory = category;
         SelectedCategory = category;
         InvalidatePreview();
     }
+
+    public bool IsCategoryExpanded(ShopToolbarCategory category) => ExpandedCategory == category;
+
+    public bool IsActiveShopKind(string kind) =>
+        Mode == CityInteractionMode.PlaceBuilding && PlacementKind == kind;
+
+    public bool IsActiveLandTool(CityInteractionMode landMode) => Mode == landMode;
 
     public void SelectBuilding(string? buildingId)
     {
@@ -56,13 +73,24 @@ public sealed class CityBuilderInteraction
         InvalidatePreview();
     }
 
+    public void TogglePlace(string kind)
+    {
+        if (!ShopCatalog.IsShopKind(Run.Config, kind)) return;
+        if (Mode == CityInteractionMode.PlaceBuilding && PlacementKind == kind)
+        {
+            CancelModes(keepSelection: false);
+            return;
+        }
+
+        BeginPlace(kind);
+    }
+
     public void BeginPlace(string kind)
     {
         if (!ShopCatalog.IsShopKind(Run.Config, kind)) return;
         SelectedBuildingId = null;
         PlacementKind = kind;
         PlacementRotation = 0;
-        PlacementFacing = 0;
         Mode = CityInteractionMode.PlaceBuilding;
         InvalidatePreview();
     }
@@ -74,9 +102,30 @@ public sealed class CityBuilderInteraction
         SelectedBuildingId = buildingId;
         PlacementKind = building.Kind;
         PlacementRotation = building.Rot;
-        PlacementFacing = building.Facing;
         Mode = CityInteractionMode.MoveBuilding;
         InvalidatePreview();
+    }
+
+    public void ToggleBuyLand()
+    {
+        if (Mode == CityInteractionMode.BuyLand)
+        {
+            CancelModes(keepSelection: false);
+            return;
+        }
+
+        BeginBuyLand();
+    }
+
+    public void ToggleClearTerrain()
+    {
+        if (Mode == CityInteractionMode.ClearTerrain)
+        {
+            CancelModes(keepSelection: false);
+            return;
+        }
+
+        BeginClearTerrain();
     }
 
     public void BeginBuyLand() => EnterLandMode(CityInteractionMode.BuyLand);
@@ -96,7 +145,6 @@ public sealed class CityBuilderInteraction
         Mode = CityInteractionMode.Idle;
         PlacementKind = null;
         PlacementRotation = 0;
-        PlacementFacing = 0;
         if (!keepSelection) SelectedBuildingId = null;
         InvalidatePreview();
     }
@@ -104,52 +152,11 @@ public sealed class CityBuilderInteraction
     public void RotatePlacement()
     {
         if (Mode is not (CityInteractionMode.PlaceBuilding or CityInteractionMode.MoveBuilding)) return;
-        PlacementRotation = (PlacementRotation + 1) % 4;
+        var kind = PlacementKind ?? MoveSourceBuilding?.Kind;
+        if (kind is null || !Run.Config.Buildings.TryGetValue(kind, out _)) return;
+        var footprint = Run.Config.Buildings[kind].Footprint;
+        PlacementRotation = FootprintGeometry.NextRotation(footprint, PlacementRotation);
         ForcePreviewRefresh();
-    }
-
-    public void CycleOutputFacing()
-    {
-        if (Mode != CityInteractionMode.PlaceBuilding) return;
-        if (PlacementKind is null || !CanConfigureOutput(PlacementKind)) return;
-        PlacementFacing = (PlacementFacing + 1) % 4;
-        ForcePreviewRefresh();
-    }
-
-    public bool CanConfigureOutput(string kind) =>
-        BuildingCatalog.IsMilitaryKind(Run.Config, kind)
-        && !BuildingCatalog.HasAuthoredOutput(Run.Config, kind);
-
-    public bool CanConfigureOutputWhileSelected()
-    {
-        if (Mode != CityInteractionMode.Idle || SelectedBuildingId is null) return false;
-        var building = FindBuilding(SelectedBuildingId);
-        return building is not null && CanConfigureOutput(building.Kind);
-    }
-
-    public bool SetOutputFacing(int facing)
-    {
-        if (facing is < 0 or > 3) return false;
-        if (Mode == CityInteractionMode.Idle && SelectedBuildingId is not null)
-        {
-            var building = FindBuilding(SelectedBuildingId);
-            if (building is null || !CanConfigureOutput(building.Kind)) return false;
-            var preview = GameplayCommands.Evaluate(Run, new SetOutputDirectionCommand(building.Id, facing));
-            if (!preview.Legal) return false;
-            Run = ApplySuccess(GameplayCommands.Execute(Run, new SetOutputDirectionCommand(building.Id, facing)));
-            RunRevision++;
-            InvalidatePreview();
-            return true;
-        }
-
-        if (Mode == CityInteractionMode.PlaceBuilding && PlacementKind is not null && CanConfigureOutput(PlacementKind))
-        {
-            PlacementFacing = facing;
-            ForcePreviewRefresh();
-            return true;
-        }
-
-        return false;
     }
 
     public bool SetHover(int? x, int? y)
@@ -249,8 +256,34 @@ public sealed class CityBuilderInteraction
         if (HoverX is not int x || HoverY is not int y) return null;
         var source = FindBuilding(SelectedBuildingId);
         if (source is null || !BuildingCatalog.IsMilitaryKind(Run.Config, source.Kind)) return null;
-        var probe = PlacedBuilding.Make(Run.Config, source.Kind, "preview", x, y, PlacementRotation, source.Facing);
-        return BuildingFacing.ResolvedOutput(probe, Run.Config)?.Facing;
+        return BuildingOutputResolution.PlacedOutput(Run.Config, source.Kind, x, y, PlacementRotation)?.Facing;
+    }
+
+    public string? CursorTooltipText()
+    {
+        if (Mode == CityInteractionMode.Idle && HoverX is null) return null;
+        var parts = new List<string>();
+        var cost = HoverCostSummary();
+        if (cost is not null) parts.Add(cost);
+        if (ActiveRejection is not null) parts.Add(ActiveRejection);
+        return parts.Count == 0 ? null : string.Join("\n", parts);
+    }
+
+    private void CancelModesForCategory(ShopToolbarCategory category)
+    {
+        if (category == ShopToolbarCategory.Land)
+        {
+            if (Mode is CityInteractionMode.BuyLand or CityInteractionMode.ClearTerrain)
+                CancelModes(keepSelection: false);
+            return;
+        }
+
+        if (Mode == CityInteractionMode.PlaceBuilding && PlacementKind is not null)
+        {
+            var def = Run.Config.Buildings[PlacementKind];
+            if (ShopCategories.CategoryFor(def, PlacementKind) == category)
+                CancelModes(keepSelection: false);
+        }
     }
 
     private void InvalidatePreview() => RecalculatePreview();
@@ -293,7 +326,7 @@ public sealed class CityBuilderInteraction
     private CommandPreview? PreviewForTile(int x, int y) => Mode switch
     {
         CityInteractionMode.PlaceBuilding when PlacementKind is not null =>
-            GameplayCommands.Evaluate(Run, new PlaceBuildingCommand(PlacementKind, x, y, PlacementRotation, PlacementFacing)),
+            GameplayCommands.Evaluate(Run, new PlaceBuildingCommand(PlacementKind, x, y, PlacementRotation)),
         CityInteractionMode.MoveBuilding when SelectedBuildingId is not null =>
             GameplayCommands.Evaluate(Run, new MoveBuildingCommand(SelectedBuildingId, x, y, PlacementRotation)),
         CityInteractionMode.BuyLand =>
@@ -306,7 +339,7 @@ public sealed class CityBuilderInteraction
     private GameplayCommand? CommandForTile(int x, int y) => Mode switch
     {
         CityInteractionMode.PlaceBuilding when PlacementKind is not null =>
-            new PlaceBuildingCommand(PlacementKind, x, y, PlacementRotation, PlacementFacing),
+            new PlaceBuildingCommand(PlacementKind, x, y, PlacementRotation),
         CityInteractionMode.MoveBuilding when SelectedBuildingId is not null =>
             new MoveBuildingCommand(SelectedBuildingId, x, y, PlacementRotation),
         CityInteractionMode.BuyLand =>

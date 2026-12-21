@@ -11,6 +11,7 @@ public partial class IsoMapOverlayLayer : Node2D
     private int? _selectedX;
     private int? _selectedY;
     private bool _showGridLines;
+    private bool _suppressSingleTileHover;
 
     public bool ShowGridLines
     {
@@ -25,6 +26,13 @@ public partial class IsoMapOverlayLayer : Node2D
     public void SetSession(MapSession session)
     {
         _session = session;
+        QueueRedraw();
+    }
+
+    public void SetSuppressSingleTileHover(bool suppress)
+    {
+        if (_suppressSingleTileHover == suppress) return;
+        _suppressSingleTileHover = suppress;
         QueueRedraw();
     }
 
@@ -60,7 +68,8 @@ public partial class IsoMapOverlayLayer : Node2D
         if (_selectedX is int sx and >= 0 && _selectedY is int sy and >= 0)
             DrawOutlineDiamond(sx, sy, MapPalette.SelectionOutline, 3f);
 
-        if (_hoverX is int hx and >= 0 && _hoverY is int hy and >= 0
+        if (!_suppressSingleTileHover
+            && _hoverX is int hx and >= 0 && _hoverY is int hy and >= 0
             && (hx != _selectedX || hy != _selectedY))
             DrawOutlineDiamond(hx, hy, MapPalette.HoverOutline, 2f);
     }
