@@ -66,6 +66,15 @@ public static class CityBuilderUiLayout
         control.OffsetBottom = topPx + size.Y;
     }
 
+    public static void ApplyTopRightInset(Control control, float topPx, Vector2 size)
+    {
+        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        control.OffsetRight = 0;
+        control.OffsetTop = topPx;
+        control.OffsetLeft = -size.X;
+        control.OffsetBottom = topPx + size.Y;
+    }
+
     public static void ApplyBottomLeftInset(Control control, float marginFromBottom, Vector2 size)
     {
         control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://g07a-battlefield-layout-check"]
+
+[ext_resource type="Script" path="res://Scripts/UI/BattlefieldPreviewLayoutCheck.cs" id="1"]
+
+[node name="BattlefieldPreviewLayoutCheck" type="Node"]
+script = ExtResource("1")

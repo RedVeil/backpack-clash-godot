@@ -39,6 +39,17 @@ public sealed class IsometricGridTests
     }
 
     [Fact]
+    public void PickTile_WorksOnCombinedBattlefieldWidth()
+    {
+        const int battlefieldWidth = 54;
+        const int height = 21;
+        var center = _grid.GridToWorldCenter(30, 8);
+        Assert.True(_grid.TryPickTile(center.X, center.Y, battlefieldWidth, height, neutralWidth: 0, out var x, out var y));
+        Assert.Equal(30, x);
+        Assert.Equal(8, y);
+    }
+
+    [Fact]
     public void PickTile_CornerBetweenFourTiles_ResolvesToOneValidTile()
     {
         var a = _grid.GridToWorldCenter(2, 2);
