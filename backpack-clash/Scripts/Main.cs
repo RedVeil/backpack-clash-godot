@@ -1,3 +1,4 @@
+using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.UI;
 using Godot;
@@ -7,7 +8,8 @@ namespace BackpackClash;
 public partial class Main : Node2D
 {
     private IsoMapController _map = null!;
-    private MapViewerUi _ui = null!;
+    private CityBuilderUi _ui = null!;
+    private CityBuilderInteraction? _interaction;
     private MapSession? _session;
 
     public override void _Ready()
@@ -17,14 +19,12 @@ public partial class Main : Node2D
         _map = new IsoMapController { Name = "Map" };
         AddChild(_map);
 
-        _ui = new MapViewerUi { Name = "UI" };
+        _ui = new CityBuilderUi { Name = "UI" };
         AddChild(_ui);
-        _ui.Bind(_map);
 
         _ui.RegenerateRequested += OnRegenerate;
         _ui.ResetCameraRequested += OnResetCamera;
         _map.TileHovered += OnTileHovered;
-        _map.TileSelected += OnTileSelected;
 
         GetViewport().SizeChanged += OnViewportResized;
 
@@ -42,11 +42,14 @@ public partial class Main : Node2D
     private void Regenerate(string repoRoot, string seed)
     {
         _session = MapSession.Generate(repoRoot, seed);
+        _interaction = new CityBuilderInteraction(_session.Run);
+        _map.BindInteraction(_interaction);
+        _ui.Bind(_map, _interaction);
         var viewport = GetViewportRect().Size;
         _map.LoadSession(_session, viewport);
         _ui.SetSession(_session);
-        _ui.UpdateTileInfo(_session, 0, 0, false);
-        GD.Print($"G05a map loaded seed={seed} starting={_session.StartingTileCount} frontier={_session.FrontierCount}");
+        GD.Print(
+            $"G06a city builder loaded seed={seed} gold={(int)_session.Gold} frontier={_session.FrontierCount}");
     }
 
     private void OnResetCamera()
@@ -55,18 +58,7 @@ public partial class Main : Node2D
         _map.RefreshFrame(_session, GetViewportRect().Size);
     }
 
-    private void OnTileHovered(bool onMap, int x, int y)
-    {
-        if (MapInputGuards.IsPointerOverMapUi(GetViewport()) || !onMap)
-        {
-            _ui.UpdateTileInfo(_session, 0, 0, false);
-            return;
-        }
-
-        _ui.UpdateTileInfo(_session, x, y, true);
-    }
-
-    private void OnTileSelected(int x, int y) => _ui.UpdateTileInfo(_session, x, y, true);
+    private void OnTileHovered(bool onMap, int x, int y) { }
 
     private static string FindRepoRoot()
     {

@@ -11,6 +11,7 @@ Status: G01 foundation. Each row is a **separate PR** against `main`. Order foll
 | G05 | Full-map generation + `buyTile` | G03–G04 | Terrain/map fixtures |
 | G05a | Isometric map viewer (Godot) | G05 | Headless viewer tests; Godot smoke |
 | **G06** | Shared build commands | G05 | Land/placement fixtures |
+| G06a | Interactive isometric city builder (Godot) | G06 | Interaction tests; Godot smoke |
 | G07 | Battlefield assembly + `prepareBattle` | G06 | Navigation/prepared mask fixtures |
 | G08 | Sand movement resolver | G07 | Movement fixtures |
 | G09 | Sand combat + fight loop | G08 | Targeting, lanes, battle fixtures |
