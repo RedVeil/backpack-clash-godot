@@ -1,0 +1,30 @@
+using BackpackClash.Simulation.Config;
+
+namespace BackpackClash.Simulation.Sim;
+
+public enum GameplayPhase
+{
+    Build,
+    Committed,
+    Battle,
+    Settled,
+}
+
+public sealed record ShopState(IReadOnlyList<string> Kinds);
+
+public sealed record RunState(
+    CityState City,
+    GameConfigRoot Config,
+    PreparedProceduralTerritory Prepared,
+    string Seed,
+    string RunKey,
+    GameplayPhase Phase,
+    bool Over,
+    ShopState Shop,
+    int FreeLandUnlocks,
+    int Round = 1,
+    int Wins = 0,
+    int Losses = 0)
+{
+    public ProceduralTerritoryConfig Procedural => Prepared.Procedural;
+}

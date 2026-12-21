@@ -5,10 +5,7 @@ using BackpackClash.Simulation.Territory.Generate;
 
 namespace BackpackClash.Simulation.Sim;
 
-public sealed record ProceduralRunStartCity(
-    TerritoryState Territory,
-    IReadOnlyList<PlacedFootprintCells> Buildings,
-    double StartGold);
+public sealed record ProceduralRunStartCity(CityState City);
 
 /// <summary>Run bootstrap matching TypeScript <c>createRunWithRules</c> city land + headquarters.</summary>
 public static class ProceduralRunStart
@@ -27,10 +24,11 @@ public static class ProceduralRunStart
         var territory = generated.Territory;
         var keep = PlaceHeadquarters(territory, config, prepared)
                    ?? throw new InvalidOperationException("The generated territory has no place where the headquarters fits.");
-        return new ProceduralRunStartCity(territory, [keep], config.StartGold);
+        var city = new CityState(config.StartGold, [keep], 2, territory);
+        return new ProceduralRunStartCity(city);
     }
 
-    public static PlacedFootprintCells? PlaceHeadquarters(
+    public static PlacedBuilding? PlaceHeadquarters(
         TerritoryState territory,
         GameConfigRoot config,
         PreparedProceduralTerritory prepared)
@@ -45,8 +43,9 @@ public static class ProceduralRunStart
         var centreY2 = 2 * rect.Value.Y + rect.Value.H;
         IReadOnlyList<FootprintCell>? bestCells = null;
         var bestScore = 0;
-        var bestX = 0;
-        var bestY = 0;
+        var bestOriginX = 0;
+        var bestOriginY = 0;
+        var bestRot = 0;
         foreach (var rot in FootprintGeometry.DistinctRotations(shape))
         {
             var turned = FootprintGeometry.RotateFootprint(shape, rot);
@@ -55,8 +54,8 @@ public static class ProceduralRunStart
                 for (var x = rect.Value.X; x + turned.W <= rect.Value.X + rect.Value.W; x++)
                 {
                     var cells = BuildingPlacement.CellsFor(shape, x, y, rot);
-                    var block = ProceduralPlacement.FootprintIssue(
-                        [], cells, territory, ConfigVersion.HeadquartersKind, prepared, config);
+                    var block = PlacementRuntime.FootprintIssue(
+                        [], territory, ConfigVersion.HeadquartersKind, x, y, rot, prepared, config);
                     if (block is not null) continue;
                     if (!cells.All(c =>
                         {
@@ -68,15 +67,25 @@ public static class ProceduralRunStart
                     var dy = 2 * y + turned.H - centreY2;
                     var score = dx * dx + dy * dy;
                     var better = bestCells is null || score < bestScore
-                                 || (score == bestScore && (y < bestY || (y == bestY && x < bestX)));
+                                 || (score == bestScore && (y < bestOriginY || (y == bestOriginY && x < bestOriginX)));
                     if (!better) continue;
                     bestCells = cells;
                     bestScore = score;
-                    bestX = x;
-                    bestY = y;
+                    bestOriginX = x;
+                    bestOriginY = y;
+                    bestRot = rot;
                 }
             }
         }
-        return bestCells is null ? null : new PlacedFootprintCells("keep-1", bestCells);
+        return bestCells is null
+            ? null
+            : PlacedBuilding.Make(
+                config,
+                ConfigVersion.HeadquartersKind,
+                "keep-1",
+                bestOriginX,
+                bestOriginY,
+                bestRot,
+                locked: true);
     }
 }

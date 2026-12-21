@@ -1,41 +1,25 @@
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
-using BackpackClash.Simulation.Terrain;
 using BackpackClash.Simulation.Territory;
 
 namespace BackpackClash.Simulation.Sim;
 
+/// <summary>Thin compatibility helpers for tests and map tooling. Prefer <see cref="PlacementRuntime"/> and commands.</summary>
 public static class ProceduralPlacement
 {
-    /// <summary>Procedural footprint gate order from TypeScript <c>footprintIssue</c>: land, then overlap.</summary>
     public static string? FootprintIssue(
-        IReadOnlyList<PlacedFootprintCells> buildings,
+        IReadOnlyList<PlacedBuilding> buildings,
         IReadOnlyList<FootprintCell> cells,
         TerritoryState territory,
         string buildingKind,
         PreparedProceduralTerritory prepared,
         GameConfigRoot config,
-        string? ignoreId = null)
-    {
-        var index = TerritoryParcelGeometry.BuildOccupancyIndex(territory);
-        var footprint = config.Buildings[buildingKind].Footprint;
-        var origin = cells.Count > 0 ? cells[0] : new FootprintCell(0, 0);
-        var rot = InferRotation(footprint, cells, origin);
-        var check = BuildingTerrainPlacement.CheckPlacementForBuilding(
-            index, footprint, origin.X, origin.Y, rot, buildingKind, prepared.Procedural);
-        if (check is ConstructionCheck.Fail fail)
-            return LandBlockCode(fail);
-        foreach (var other in buildings)
-        {
-            if (other.Id == ignoreId) continue;
-            if (BuildingPlacement.CellsOverlap(cells, other.Cells))
-                return "overlap";
-        }
-        return null;
-    }
+        string? ignoreId = null) =>
+        PlacementRuntime.FootprintIssueCells(
+            buildings, territory, buildingKind, cells, prepared, config, ignoreId);
 
     public static (bool Legal, string Code) EvaluatePlaceBuilding(
-        IReadOnlyList<PlacedFootprintCells> buildings,
+        IReadOnlyList<PlacedBuilding> buildings,
         TerritoryState territory,
         string buildingKind,
         int x,
@@ -44,14 +28,13 @@ public static class ProceduralPlacement
         PreparedProceduralTerritory prepared,
         GameConfigRoot config)
     {
-        var footprint = config.Buildings[buildingKind].Footprint;
-        var cells = BuildingPlacement.CellsFor(footprint, x, y, rot);
-        var blocked = FootprintIssue(buildings, cells, territory, buildingKind, prepared, config);
+        var blocked = PlacementRuntime.FootprintIssue(
+            buildings, territory, buildingKind, x, y, rot, prepared, config);
         return blocked is null ? (true, "") : (false, blocked);
     }
 
-    public static IReadOnlyList<PlacedFootprintCells> AppendPlacement(
-        IReadOnlyList<PlacedFootprintCells> buildings,
+    public static IReadOnlyList<PlacedBuilding> AppendPlacement(
+        IReadOnlyList<PlacedBuilding> buildings,
         TerritoryState territory,
         string buildingId,
         string buildingKind,
@@ -61,34 +44,11 @@ public static class ProceduralPlacement
         PreparedProceduralTerritory prepared,
         GameConfigRoot config)
     {
-        var footprint = config.Buildings[buildingKind].Footprint;
-        var cells = BuildingPlacement.CellsFor(footprint, x, y, rot);
-        if (FootprintIssue(buildings, cells, territory, buildingKind, prepared, config) is not null)
+        var blocked = PlacementRuntime.FootprintIssue(
+            buildings, territory, buildingKind, x, y, rot, prepared, config);
+        if (blocked is not null)
             throw new InvalidOperationException($"Cannot place {buildingKind} at {x},{y}.");
-        return buildings.Concat([new PlacedFootprintCells(buildingId, cells)]).ToList();
+        var placed = PlacedBuilding.Make(config, buildingKind, buildingId, x, y, rot);
+        return buildings.Append(placed).ToList();
     }
-
-    private static string LandBlockCode(ConstructionCheck.Fail fail) => fail.Code switch
-    {
-        ConstructionIssueCode.NotOwned => "not-owned",
-        ConstructionIssueCode.TerrainBlocked when fail.Reason == TerrainBlockReasonKind.RequiresClearing => "needs-clearing",
-        ConstructionIssueCode.TerrainBlocked when fail.Reason == TerrainBlockReasonKind.NotAllowed => "terrain-not-allowed",
-        ConstructionIssueCode.TerrainBlocked => "terrain-blocked",
-        ConstructionIssueCode.InsufficientMineral => "terrain-not-allowed",
-        _ => "terrain-blocked",
-    };
-
-    private static int InferRotation(Footprint footprint, IReadOnlyList<FootprintCell> cells, FootprintCell origin)
-    {
-        foreach (var rot in FootprintGeometry.DistinctRotations(footprint))
-        {
-            var candidate = BuildingPlacement.CellsFor(footprint, origin.X, origin.Y, rot);
-            if (CellKeys(candidate) == CellKeys(cells))
-                return rot;
-        }
-        return 0;
-    }
-
-    private static string CellKeys(IReadOnlyList<FootprintCell> cells) =>
-        string.Join("|", cells.OrderBy(c => c.Y).ThenBy(c => c.X).Select(c => $"{c.X},{c.Y}"));
 }

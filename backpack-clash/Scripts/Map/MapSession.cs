@@ -19,16 +19,16 @@ public sealed class MapSession
         RunSeed = runSeed;
         Config = config;
         Prepared = prepared;
-        Territory = city.Territory;
-        Buildings = city.Buildings;
-        Map = city.Territory.Map ?? throw new InvalidOperationException("Run start city has no full map.");
+        Territory = city.City.Territory;
+        Buildings = city.City.Buildings;
+        Map = city.City.Territory.Map ?? throw new InvalidOperationException("Run start city has no full map.");
     }
 
     public string RunSeed { get; }
     public GameConfigRoot Config { get; }
     public PreparedProceduralTerritory Prepared { get; }
     public TerritoryState Territory { get; }
-    public IReadOnlyList<PlacedFootprintCells> Buildings { get; }
+    public IReadOnlyList<PlacedBuilding> Buildings { get; }
     public FullMap Map { get; }
 
     public int StartingTileCount => Territory.StartingTileCount;
