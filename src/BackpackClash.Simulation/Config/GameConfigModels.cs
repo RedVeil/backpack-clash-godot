@@ -135,6 +135,8 @@ public sealed class GameConfigRoot
     public ShopConfig Shop { get; }
     public CombatConfig Fight { get; }
     public ImmutableDictionary<string, BuildingDefinition> Buildings { get; }
+    /// <summary>Building ids in config document key order (TypeScript <c>Object.keys(config.buildings)</c>).</summary>
+    public ImmutableArray<string> BuildingKindOrder { get; }
     public ImmutableDictionary<string, UnitDefinition> Units { get; }
     public ImmutableDictionary<string, ImmutableArray<UpgradeOption>> Upgrades { get; }
     public TerritoryConfig? Territory { get; }
@@ -150,6 +152,7 @@ public sealed class GameConfigRoot
         KeepOrigin keepOrigin,
         ShopConfig shop,
         CombatConfig fight,
+        ImmutableArray<string> buildingKindOrder,
         ImmutableDictionary<string, BuildingDefinition> buildings,
         ImmutableDictionary<string, UnitDefinition> units,
         ImmutableDictionary<string, ImmutableArray<UpgradeOption>> upgrades,
@@ -165,6 +168,7 @@ public sealed class GameConfigRoot
         KeepOrigin = keepOrigin;
         Shop = shop;
         Fight = fight;
+        BuildingKindOrder = buildingKindOrder;
         Buildings = buildings;
         Units = units;
         Upgrades = upgrades;

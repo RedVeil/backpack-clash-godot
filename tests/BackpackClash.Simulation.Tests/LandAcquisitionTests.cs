@@ -79,7 +79,8 @@ public sealed class LandAcquisitionTests
 
         var stale = GameplayCommands.Execute(run, new GameplayBuyTileCommand(gx, gy, quote.Price + 1));
         var staleExpected = expected.GetProperty("rejectedStalePrice");
-        Assert.IsType<CommandResult.Rejection>(stale);
+        var staleReject = Assert.IsType<CommandResult.Rejection>(stale);
+        Assert.Equal(staleExpected.GetProperty("code").GetString(), staleReject.Code);
 
         var buyOk = GameplayCommands.Execute(run, new GameplayBuyTileCommand(gx, gy, quote.Price));
         var purchase = expected.GetProperty("purchase");

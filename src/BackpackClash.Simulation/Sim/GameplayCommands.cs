@@ -213,7 +213,7 @@ public static class GameplayCommands
             return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
         var option = BuildingUpgrade.UpgradeOptions(run.Config, current.Kind)
             .FirstOrDefault(row => row.Into == command.Into);
-        var output = BuildingFacing.BuildingOutput(current, run.Config);
+        var output = MilitaryOutputCells(run, current.Kind, current.Cells, current.Rot, current.Facing);
         if (option is null)
             return Rejection("unknown-upgrade", "That building cannot specialize into that kind.", new CommandQuote
             {
@@ -228,8 +228,7 @@ public static class GameplayCommands
             Footprint = current.Cells,
             Output = output,
         };
-        var origin = BuildingPlacement.FootprintBounds(current.Cells);
-        var intoCells = PlacementRuntime.CellsFor(run.Config, option.Into, origin.X, origin.Y, current.Rot);
+        var intoCells = PlacementRuntime.CellsFor(run.Config, option.Into, current.X, current.Y, current.Rot);
         var sameFootprint = SameCells(intoCells, current.Cells)
                             && BuildingPlacement.FacingAt(
                                 run.Config.Buildings[option.Into].Footprint, current.Rot, current.Facing)
@@ -301,6 +300,20 @@ public static class GameplayCommands
     {
         if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
         return BuildingFacing.BuildingOutput(PreviewBuilding(run, kind, originX, originY, rot, facing), run.Config);
+    }
+
+    private static FootprintCell? MilitaryOutputCells(
+        RunState run,
+        string kind,
+        IReadOnlyList<FootprintCell> cells,
+        int rot,
+        int facing)
+    {
+        if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
+        var box = BuildingPlacement.FootprintBounds(cells);
+        var probe = new PlacedBuilding(
+            "preview", kind, box.X, box.Y, box.W, box.H, rot, facing, cells, false, false);
+        return BuildingFacing.BuildingOutput(probe, run.Config);
     }
 
     private static PlacedBuilding PreviewBuilding(
