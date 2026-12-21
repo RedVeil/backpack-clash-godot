@@ -6,8 +6,8 @@ Status: implemented in `BackpackClash.Simulation`.
 
 - Full-map v2 battlefield assembly from two procedural city states: 21×21 city, 6-column neutral half, 54×21 combined field. Dimensions come from the configured maps.
 - Local/world conversion, opponent mirroring, terrain, ownership, building identity, headquarters, and military outputs.
-- `BattlePreparation.PrepareBattle` for the active full-map procedural rules: seed check, map compatibility, footprint projection, deployment validation, permanent route checks, and tactical deployment diagnostics.
-- Directional navigation masks and a manager that rebuilds masks after one or more building removals.
+- `BattlePreparation.PrepareBattle` for the active full-map procedural rules: seed check, complete-map territory validation (terrain, ownership, seed, acquired tiles, structure, limits, configured dimensions) before assembly, footprint projection, deployment validation, permanent route checks, and tactical deployment diagnostics.
+- Directional navigation masks and a manager that rebuilds masks after one or more building removals. The manager owns cumulative building alive state; callers may pass the original preparation building list on every regeneration without reviving earlier removals.
 
 G06a.2 rigid output rotation is preserved. Preparation resolves each military output from the materialized footprint and rotation, then transforms occupied cells, output cell, and output facing together. Independent facing selection is not used.
 
@@ -21,7 +21,8 @@ G06a.2 rigid output rotation is preserved. Preparation resolves each military ou
 - `BattlefieldAssemblyTests` — dimensions, regions, terrain copy, mirroring, coordinate round trips, immutability, rejection.
 - `BattlePreparationTests` — determinism, ownership, resolved outputs, missing headquarters.
 - `BattlefieldOutputRotationTests` — asymmetric footprints, off-center outputs, mirrored rotated buildings, materialized rectangular outputs.
-- `NavigationMaskTests` — enclosed pockets, dead ends, friendly vs enemy buildings, army symmetry, batched regeneration.
+- `NavigationMaskTests` — enclosed pockets, dead ends, friendly vs enemy buildings, army symmetry, batched regeneration, cumulative destruction lifecycle.
+- `BattlePreparationTests` — malformed complete-map rejection on both sides before assembly.
 - Fixture parity: `fixtures/godot/navigation/prepared-masks-seed-23.json` and the preparation/mask portions of `fixtures/godot/destruction/mask-regeneration-seed-33.json`.
 
 ## Validation

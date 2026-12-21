@@ -49,19 +49,8 @@ public static class BattlePreparation
         var battlefieldConfig = prepared.Procedural.Battlefield;
         for (var side = 0; side < 2; side++)
         {
-            var map = cities[side].Territory.Map;
-            if (map is null
-                || map.Width != fullMap.Width
-                || map.Height != fullMap.Height
-                || map.NeutralWidth != fullMap.NeutralWidth
-                || map.Version != fullMap.Version)
-            {
-                const string message = "The city map does not match the configured complete-map rules.";
-                return new BattlePreparationResult.Fail(
-                    "assembly-failed",
-                    message,
-                    AssemblyCause: new BattlefieldAssemblyResult.Fail("incompatible-maps", message));
-            }
+            if (!TerritoryValidation.IsCompleteMapCityValid(cities[side].Territory, prepared.Limits, fullMap))
+                return IncompatibleMaps();
         }
 
         var assembled = BattlefieldAssembly.AssembleFullMapBattlefield(
@@ -191,6 +180,15 @@ public static class BattlePreparation
             }
         }
         return buildings;
+    }
+
+    private static BattlePreparationResult.Fail IncompatibleMaps()
+    {
+        const string message = "The city map does not match the configured complete-map rules.";
+        return new BattlePreparationResult.Fail(
+            "assembly-failed",
+            message,
+            AssemblyCause: new BattlefieldAssemblyResult.Fail("incompatible-maps", message));
     }
 
     public static CityState CloneCity(CityState city) => city with

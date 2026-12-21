@@ -160,6 +160,87 @@ public sealed class NavigationMaskTests
     }
 
     [Fact]
+    public void CumulativeRemovals_StayDeadWhenCallerPassesOriginalBuildingList()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(12, 8, 2, (_, _) => "grass");
+        var playerBlock = battlefield.IndexOf(3, 4)!.Value;
+        var playerAlley = battlefield.IndexOf(4, 4)!.Value;
+        var enemyBlock = battlefield.IndexOf(battlefield.Width - 4, 4)!.Value;
+        var buildingA = new NavigationBuilding(BattleSide.Player, [playerBlock]);
+        var buildingB = new NavigationBuilding(BattleSide.Player, [playerAlley]);
+        var buildingC = new NavigationBuilding(BattleSide.Enemy, [enemyBlock]);
+        var original = new[] { buildingA, buildingB, buildingC };
+
+        var manager = new NavigationMaskManager(battlefield, Table);
+        manager.Initialize(original);
+        manager.RegenerateAfterRemovals(original, [0], 2);
+        manager.RegenerateAfterRemovals(original, [1], 3);
+
+        Assert.False(manager.Buildings[0].Alive);
+        Assert.False(manager.Buildings[1].Alive);
+        Assert.True(manager.Buildings[2].Alive);
+        Assert.Equal(0, manager.Masks!.Sides[0].FriendlyBuildingBlocked[enemyBlock]);
+        Assert.Equal(1, manager.Masks.Sides[1].FriendlyBuildingBlocked[enemyBlock]);
+
+        var aliveOnly = new[] { buildingC with { Alive = true } };
+        var expected = NavigationMaskGenerator.Generate(battlefield, Table, aliveOnly, 3);
+        AssertMaskLayersEqual(expected, manager.Masks);
+    }
+
+    [Fact]
+    public void BatchRemoval_MatchesSequentialRemovals()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(12, 8, 2, (_, _) => "grass");
+        var buildingA = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(3, 4)!.Value]);
+        var buildingB = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(4, 4)!.Value]);
+        var buildingC = new NavigationBuilding(BattleSide.Enemy, [battlefield.IndexOf(battlefield.Width - 4, 4)!.Value]);
+        var original = new[] { buildingA, buildingB, buildingC };
+
+        var sequential = new NavigationMaskManager(battlefield, Table);
+        sequential.Initialize(original);
+        sequential.RegenerateAfterRemovals(original, [0], 2);
+        var sequentialMasks = sequential.RegenerateAfterRemovals(original, [1], 3);
+
+        var batched = new NavigationMaskManager(battlefield, Table);
+        batched.Initialize(original);
+        var batchedMasks = batched.RegenerateAfterRemovals(original, [0, 1], 2);
+
+        AssertMaskLayersEqual(sequentialMasks, batchedMasks);
+        Assert.Equal(2, batchedMasks.Revision);
+    }
+
+    [Fact]
+    public void RepeatedRemoval_IsIdempotent()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(10, 6, 2, (_, _) => "grass");
+        var wall = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(4, 3)!.Value]);
+        var original = new[] { wall };
+        var manager = new NavigationMaskManager(battlefield, Table);
+        manager.Initialize(original);
+        var first = manager.RegenerateAfterRemovals(original, [0], 2);
+        var second = manager.RegenerateAfterRemovals(original, [0], 3);
+        AssertMaskLayersEqual(first, second);
+        Assert.False(manager.Buildings[0].Alive);
+    }
+
+    [Fact]
+    public void NewManager_DoesNotInheritRemovalHistory()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(10, 6, 2, (_, _) => "grass");
+        var wall = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(4, 3)!.Value]);
+        var original = new[] { wall };
+        var firstBattle = new NavigationMaskManager(battlefield, Table);
+        firstBattle.Initialize(original);
+        firstBattle.RegenerateAfterRemovals(original, [0], 2);
+
+        var secondBattle = new NavigationMaskManager(battlefield, Table);
+        var masks = secondBattle.Initialize(original);
+        Assert.True(secondBattle.Buildings[0].Alive);
+        Assert.Equal(1, masks.Revision);
+        Assert.Equal(1, masks.Sides[0].FriendlyBuildingBlocked[wall.Cells[0]]);
+    }
+
+    [Fact]
     public void DestructionFixture_RegeneratesMasksAfterRemovingTheNamedBuilding()
     {
         var fixture = G07TestSupport.LoadFixture("destruction/mask-regeneration-seed-33.json");
@@ -192,6 +273,25 @@ public sealed class NavigationMaskTests
         Assert.NotEqual(
             fixture.Expected.GetProperty("before").GetProperty("digest").GetString(),
             fixture.Expected.GetProperty("after").GetProperty("digest").GetString());
+    }
+
+    private static void AssertMaskLayersEqual(NavigationMaskLayers expected, NavigationMaskLayers actual)
+    {
+        Assert.Equal(expected.Width, actual.Width);
+        Assert.Equal(expected.Height, actual.Height);
+        Assert.Equal(expected.PhysicalBlocked, actual.PhysicalBlocked);
+        Assert.Equal(expected.Enclosed, actual.Enclosed);
+        Assert.Equal(expected.GeneralStrategicExclusion, actual.GeneralStrategicExclusion);
+        Assert.Equal(expected.GeneralNavigable, actual.GeneralNavigable);
+        for (var side = 0; side < 2; side++)
+        {
+            Assert.Equal(expected.Sides[side].Navigable, actual.Sides[side].Navigable);
+            Assert.Equal(expected.Sides[side].FriendlyBuildingBlocked, actual.Sides[side].FriendlyBuildingBlocked);
+            Assert.Equal(expected.Sides[side].DirectionalExclusion, actual.Sides[side].DirectionalExclusion);
+            Assert.Equal(expected.Sides[side].AdvancePermitted, actual.Sides[side].AdvancePermitted);
+            Assert.Equal(expected.Sides[side].OpeningDistanceUp, actual.Sides[side].OpeningDistanceUp);
+            Assert.Equal(expected.Sides[side].OpeningDistanceDown, actual.Sides[side].OpeningDistanceDown);
+        }
     }
 
     private static void AssertAdvancePermitted(System.Text.Json.JsonElement expected, NavigationMaskLayers masks)
