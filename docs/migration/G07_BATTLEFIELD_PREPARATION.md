@@ -13,8 +13,7 @@ G06a.2 rigid output rotation is preserved. Preparation resolves each military ou
 
 ## Out of scope (later slices)
 
-- Battlefield preview presentation is implemented separately in G07a (`G07a_BATTLEFIELD_PREVIEW.md`).
-- Unit movement, aggro, combat, spawning, playback, and production battlefield artwork.
+- Unit movement, aggro, combat, spawning, playback, and battlefield rendering.
 - Historical parcel assembly, variable neutral generation, flow-field search, and sand-movement v1/v2.
 
 ## Tests

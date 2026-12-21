@@ -1,0 +1,205 @@
+using BackpackClash.Battlefield;
+using BackpackClash.Map;
+using BackpackClash.Simulation.Sides;
+using Godot;
+
+namespace BackpackClash.UI;
+
+/// <summary>Collapsible battlefield debug UI: overlays, inspection, destruction toggles.</summary>
+public partial class BattlefieldPreviewPanel : PanelContainer
+{
+    private IsoMapController? _map;
+    private BattlefieldPreviewSession? _session;
+    private BattleSide _maskSide = BattleSide.Player;
+    private OptionButton? _overlaySelect;
+    private OptionButton? _sideSelect;
+    private Label? _legendLabel;
+    private Label? _tileInfo;
+    private CheckBox? _destructionToggle;
+    private int? _hoverX;
+    private int? _hoverY;
+
+    [Signal] public delegate void ExitPreviewRequestedEventHandler();
+    [Signal] public delegate void ResetPreviewRequestedEventHandler();
+
+    public void Bind(IsoMapController map)
+    {
+        _map = map;
+        map.BattlefieldTileHovered += OnTileHovered;
+    }
+
+    public void SetSession(BattlefieldPreviewSession session)
+    {
+        _session = session;
+        RefreshLegend();
+        RefreshTileInfo();
+    }
+
+    public void ClearSession()
+    {
+        _session = null;
+        _hoverX = _hoverY = null;
+        if (_tileInfo is not null)
+            _tileInfo.Text = "";
+    }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        AddToGroup("map_ui");
+        CityBuilderUiLayout.ApplyCenterRightPanel(this, 300f, CityBuilderUiLayout.HudHeightPx + 8f, 12f);
+
+        var root = new VBoxContainer();
+        AddChild(root);
+
+        var header = new HBoxContainer();
+        root.AddChild(header);
+        var title = new Label { Text = "Battlefield preview", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        header.AddChild(title);
+        var collapse = new Button { Text = "−" };
+        collapse.Pressed += () => Visible = false;
+        header.AddChild(collapse);
+
+        var back = new Button { Text = "Back to city builder" };
+        back.Pressed += () => EmitSignal(SignalName.ExitPreviewRequested);
+        root.AddChild(back);
+
+        _overlaySelect = new OptionButton();
+        foreach (BattlefieldOverlayKind kind in Enum.GetValues(typeof(BattlefieldOverlayKind)))
+            _overlaySelect.AddItem(BattlefieldMaskPalette.OverlayLabel(kind), (int)kind);
+        _overlaySelect.ItemSelected += idx => ApplyOverlay((BattlefieldOverlayKind)(int)idx);
+        root.AddChild(_overlaySelect);
+
+        _sideSelect = new OptionButton();
+        _sideSelect.AddItem("Player", (int)BattleSide.Player);
+        _sideSelect.AddItem("Enemy", (int)BattleSide.Enemy);
+        _sideSelect.ItemSelected += idx =>
+        {
+            _maskSide = (BattleSide)(int)idx;
+            ApplyOverlay(CurrentOverlay());
+            RefreshTileInfo();
+        };
+        root.AddChild(_sideSelect);
+
+        _legendLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        root.AddChild(_legendLabel);
+
+        _destructionToggle = new CheckBox { Text = "Simulate building destruction (click tiles)" };
+        _destructionToggle.Toggled += on =>
+        {
+            if (_map is not null)
+                _map.BattlefieldDestructionEnabled = on;
+        };
+        root.AddChild(_destructionToggle);
+
+        var resetBtn = new Button { Text = "Reset preview destruction" };
+        resetBtn.Pressed += () => EmitSignal(SignalName.ResetPreviewRequested);
+        root.AddChild(resetBtn);
+
+        var resetCam = new Button { Text = "Reset camera" };
+        resetCam.Pressed += () =>
+        {
+            if (_map?.Battlefield is not null)
+                _map.FrameBattlefieldPreview(GetViewport().GetVisibleRect().Size, BattlefieldPreviewUiMargins.FrameInsets);
+        };
+        root.AddChild(resetCam);
+
+        var grid = new CheckBox { Text = "Grid lines" };
+        grid.Toggled += on =>
+        {
+            if (_map is not null)
+                _map.BattleOverlay.ShowGridLines = on;
+        };
+        root.AddChild(grid);
+
+        root.AddChild(new Label { Text = "Hovered tile" });
+        _tileInfo = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(0, 160),
+        };
+        root.AddChild(_tileInfo);
+    }
+
+    private void OnTileHovered(bool onMap, int x, int y)
+    {
+        if (!onMap)
+            _hoverX = _hoverY = null;
+        else
+        {
+            _hoverX = x;
+            _hoverY = y;
+        }
+
+        RefreshTileInfo();
+    }
+
+    private void RefreshTileInfo()
+    {
+        if (_tileInfo is null) return;
+        if (_session is null || _hoverX is not int hx || _hoverY is not int hy)
+        {
+            _tileInfo.Text = "";
+            return;
+        }
+
+        _tileInfo.Text = _session.ProbeTile(hx, hy, _maskSide).Format(_maskSide);
+    }
+
+    private BattlefieldOverlayKind CurrentOverlay() =>
+        (BattlefieldOverlayKind)(_overlaySelect?.GetSelectedId() ?? 0);
+
+    private void ApplyOverlay(BattlefieldOverlayKind kind)
+    {
+        if (_map is null) return;
+        _map.BattleMask.Overlay = kind;
+        var usesSide = BattlefieldMaskPalette.OverlayUsesSide(kind);
+        if (_sideSelect is not null)
+            _sideSelect.Visible = usesSide;
+        if (usesSide)
+            _map.BattleMask.MaskSide = _maskSide;
+        _map.BattleMask.RefreshOverlay();
+        RefreshLegend();
+    }
+
+    private void RefreshLegend()
+    {
+        if (_legendLabel is null) return;
+        var kind = CurrentOverlay();
+        if (kind == BattlefieldOverlayKind.None)
+        {
+            _legendLabel.Text = "Overlay: none";
+            return;
+        }
+
+        var color = kind switch
+        {
+            BattlefieldOverlayKind.PhysicalBlocked => BattlefieldMaskPalette.PhysicalBlocked,
+            BattlefieldOverlayKind.Enclosed => BattlefieldMaskPalette.Enclosed,
+            BattlefieldOverlayKind.GeneralStrategicExclusion => BattlefieldMaskPalette.GeneralStrategicExclusion,
+            BattlefieldOverlayKind.GeneralNavigable => BattlefieldMaskPalette.GeneralNavigable,
+            BattlefieldOverlayKind.FriendlyBuildingBlocked => BattlefieldMaskPalette.FriendlyBuildingBlocked,
+            BattlefieldOverlayKind.DirectionalExclusion => BattlefieldMaskPalette.DirectionalExclusion,
+            BattlefieldOverlayKind.AdvancePermitted => BattlefieldMaskPalette.AdvancePermitted,
+            BattlefieldOverlayKind.OpeningDistanceUp or BattlefieldOverlayKind.OpeningDistanceDown
+                => BattlefieldMaskPalette.OpeningDistance(4, 8),
+            _ => Colors.White,
+        };
+        _legendLabel.Text =
+            $"{BattlefieldMaskPalette.OverlayLabel(kind)}{(BattlefieldMaskPalette.OverlayUsesSide(kind) ? $" ({_maskSide})" : "")}\n" +
+            $"RGBA {(int)(color.R * 255)},{(int)(color.G * 255)},{(int)(color.B * 255)},{color.A:0.00}";
+    }
+}
+
+public static class BattlefieldPreviewUiMargins
+{
+    public const float RightPanel = 320f;
+    private const float EdgeMargin = 48f;
+    private const float PanelPadding = 16f;
+
+    public static ViewportInsets FrameInsets { get; } = new(
+        EdgeMargin,
+        EdgeMargin,
+        RightPanel + PanelPadding,
+        EdgeMargin);
+}

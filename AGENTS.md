@@ -46,17 +46,17 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
-## G07 status
-
-G07 ports full-map battlefield assembly, `prepareBattle`, directional navigation masks, and batched mask regeneration. Headless tests include `fixtures/godot/navigation/prepared-masks-seed-23.json` and the preparation/mask portions of `fixtures/godot/destruction/mask-regeneration-seed-33.json`. Military outputs keep the G06a.2 rigid rotation contract. See `docs/migration/G07_BATTLEFIELD_PREPARATION.md`.
-
-## G07a status
-
-G07a adds the Godot presentation/debugging slice for prepared battlefields: an isometric preview entered from the city builder Debug panel, deterministic/mirror opponent setup, full prepared-coordinate rendering, G07 navigation mask overlays, compact tile inspection, collapsible debug UI, and preview-only building destruction with mask regeneration/reset. It never mutates the live run. Headless tests include `BattlefieldPreviewTests` and `BattlefieldPreviewUiLayoutTests`; the Godot scene check is `scenes/BattlefieldPreviewLayoutCheck.tscn`. See `docs/migration/G07a_BATTLEFIELD_PREVIEW.md`.
-
 ## G06 status
 
 G06 ports shared build commands and authoritative city state: `CityState`, `RunState`, `GameplayCommands.Evaluate` / `Execute`, placement with explicit origin/rotation, military output checks, upgrades, `buyTile`, and `clearTerrain` integrated with G05 run bootstrap. Headless tests include full `fixtures/godot/land/acquire-and-place-seed-1.json` parity (`LandAcquisitionTests`) and `BuildCommandsTests`. See `docs/migration/G06_BUILD_COMMANDS.md`.
+
+## G07a status
+
+G07a adds a Godot battlefield preview from the city builder debug dock: `BattlefieldPreviewSession` wraps `BattlePreparation` and `NavigationMaskManager` without touching `RunState`. Dedicated isometric layers render the prepared 54×21 field, mask overlays, hover probes, and preview-only building removal. Headless tests include `BattlefieldPreviewTests`. See `docs/migration/G07a_BATTLEFIELD_VIEWER.md`.
+
+## G07 status
+
+G07 ports full-map battlefield assembly, `prepareBattle`, directional navigation masks, and batched mask regeneration. Headless tests include `fixtures/godot/navigation/prepared-masks-seed-23.json` and the preparation/mask portions of `fixtures/godot/destruction/mask-regeneration-seed-33.json`. Military outputs keep the G06a.2 rigid rotation contract. See `docs/migration/G07_BATTLEFIELD_PREPARATION.md`.
 
 ## G06a status
 

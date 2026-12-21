@@ -16,37 +16,30 @@ public partial class IsoMapCamera : Camera2D
 
     [Signal] public delegate void ViewChangedEventHandler();
 
-    public void FrameMap(MapSession session, Vector2 viewportSize)
-    {
-        _grid.MapWorldBounds(
-            session.Map.Width,
-            session.Map.Height,
-            session.Map.NeutralWidth,
-            out var min,
-            out var max);
-        FrameWorldBounds(
-            new Vector2(min.X, min.Y),
-            new Vector2(max.X, max.Y),
-            viewportSize,
-            new Vector2(48f, 48f),
-            new Vector2(48f, 48f));
-    }
+    public void FrameMap(MapSession session, Vector2 viewportSize) =>
+        FrameExtent(session.Map.Width, session.Map.Height, session.Map.NeutralWidth, viewportSize, ViewportInsets.Uniform(48f));
 
-    public void FrameWorldBounds(
-        Vector2 worldMin,
-        Vector2 worldMax,
+    public void FrameBattlefield(int width, int height, Vector2 viewportSize, ViewportInsets insets) =>
+        FrameExtent(width, height, neutralWidth: 0, viewportSize, insets);
+
+    public void ResetView(MapSession session, Vector2 viewportSize) => FrameMap(session, viewportSize);
+
+    public void FrameExtent(
+        int cityWidth,
+        int mapHeight,
+        int neutralWidth,
         Vector2 viewportSize,
-        Vector2 marginStart,
-        Vector2 marginEnd)
+        ViewportInsets insets)
     {
-        var (position, zoom) = IsoCameraMath.FitBounds(
-            new System.Numerics.Vector2(worldMin.X, worldMin.Y),
-            new System.Numerics.Vector2(worldMax.X, worldMax.Y),
-            new System.Numerics.Vector2(viewportSize.X, viewportSize.Y),
-            marginStart.X,
-            marginStart.Y,
-            marginEnd.X,
-            marginEnd.Y,
+        _grid.MapWorldBounds(cityWidth, mapHeight, neutralWidth, out var min, out var max);
+        var worldMin = new System.Numerics.Vector2(min.X, min.Y);
+        var worldMax = new System.Numerics.Vector2(max.X, max.Y);
+        var viewport = new System.Numerics.Vector2(viewportSize.X, viewportSize.Y);
+        var (position, zoom) = IsoCameraMath.FrameFitToBounds(
+            worldMin,
+            worldMax,
+            viewport,
+            insets,
             MinZoom,
             MaxZoom);
         Zoom = new Vector2(zoom, zoom);
@@ -54,8 +47,6 @@ public partial class IsoMapCamera : Camera2D
         CancelMiddleDrag();
         EmitSignal(SignalName.ViewChanged);
     }
-
-    public void ResetView(MapSession session, Vector2 viewportSize) => FrameMap(session, viewportSize);
 
     public void CancelMiddleDrag() => _dragging = false;
 
