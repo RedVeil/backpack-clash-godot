@@ -1,6 +1,7 @@
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sim;
+using BackpackClash.Simulation.Territory;
 using Godot;
 using SysVector2 = System.Numerics.Vector2;
 
@@ -73,16 +74,45 @@ public static class BuildingVisuals
         var fill = blocked ? MapPalette.PreviewInvalid : MapPalette.OutputMarker;
         var poly = grid.DiamondCorners(outputCell.X, outputCell.Y).Select(c => new Vector2(c.X, c.Y)).ToArray();
         target.DrawColoredPolygon(poly, fill with { A = 0.5f });
-        DrawFacingArrow(target, center, facing, blocked ? MapPalette.PreviewOutlineInvalid : Colors.White);
+        DrawFacingArrow(
+            grid, target, outputCell.X, outputCell.Y, facing,
+            blocked ? MapPalette.PreviewOutlineInvalid : Colors.White);
+    }
+
+    public static bool IsMilitaryOutputBlocked(
+        PlacedBuilding building,
+        CityState city,
+        PreparedProceduralTerritory prepared,
+        GameConfigRoot config)
+    {
+        if (!BuildingCatalog.IsMilitaryKind(config, building.Kind)) return false;
+        var resolved = BuildingFacing.ResolvedOutput(building, config);
+        if (resolved is null) return true;
+        return BuildingFacing.FacingIssue(city, building, resolved.Value.Facing, prepared, config) is not null;
+    }
+
+    public static SysVector2 FacingScreenDirection(IsometricGrid grid, int cellX, int cellY, int facing)
+    {
+        var (dx, dy) = FootprintGeometry.FacingDelta(facing);
+        var from = grid.GridToWorldCenter(cellX, cellY);
+        var to = grid.GridToWorldCenter(cellX + dx, cellY + dy);
+        var delta = to - from;
+        var len = delta.Length();
+        return len < 0.001f ? new SysVector2(0, 1) : delta / len;
     }
 
     private static Vector2 ToGodot(SysVector2 v) => new(v.X, v.Y);
 
-    public static void DrawFacingArrow(CanvasItem target, Vector2 center, int facing, Color color)
+    public static void DrawFacingArrow(
+        IsometricGrid grid,
+        CanvasItem target,
+        int cellX,
+        int cellY,
+        int facing,
+        Color color)
     {
-        var (dx, dy) = FootprintGeometry.FacingDelta(facing);
-        var dir = new Vector2(dx, dy * 0.5f).Normalized();
-        if (dir.LengthSquared() < 0.01f) dir = Vector2.Down;
+        var center = ToGodot(grid.GridToWorldCenter(cellX, cellY));
+        var dir = ToGodot(FacingScreenDirection(grid, cellX, cellY, facing));
         var tip = center + dir * 14f;
         var side = new Vector2(-dir.Y, dir.X) * 5f;
         target.DrawLine(center, tip, color, 2.5f);

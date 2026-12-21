@@ -58,6 +58,8 @@ public partial class IsoMapBuildingLayer : Node2D
         if (!BuildingCatalog.IsMilitaryKind(_session.Config, building.Kind)) return;
         var resolved = BuildingFacing.ResolvedOutput(building, _session.Config);
         if (resolved is null) return;
-        BuildingVisuals.DrawMilitaryOutput(_grid, this, resolved.Value.Cell, resolved.Value.Facing, blocked: false);
+        var blocked = BuildingVisuals.IsMilitaryOutputBlocked(
+            building, _session.Run.City, _session.Prepared, _session.Config);
+        BuildingVisuals.DrawMilitaryOutput(_grid, this, resolved.Value.Cell, resolved.Value.Facing, blocked);
     }
 }

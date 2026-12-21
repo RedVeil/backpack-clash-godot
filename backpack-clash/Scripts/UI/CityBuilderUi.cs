@@ -154,6 +154,7 @@ public partial class CityBuilderUi : CanvasLayer
             }
 
             RebuildUpgradeButtons(selected);
+            ClearFacingButtons();
             RebuildFacingButtons();
             UpdateMoveButton(selected);
         }
@@ -541,11 +542,18 @@ public partial class CityBuilderUi : CanvasLayer
         }
     }
 
-    private void RebuildFacingButtons()
+    private void ClearFacingButtons()
     {
-        if (_facingRow is null || _interaction is null || !_interaction.CanConfigureOutputWhileSelected()) return;
+        if (_facingRow is null) return;
         foreach (var child in _facingRow.GetChildren())
             child.QueueFree();
+    }
+
+    private void RebuildFacingButtons()
+    {
+        if (_facingRow is null || _interaction is null) return;
+        ClearFacingButtons();
+        if (!_interaction.CanConfigureOutputWhileSelected()) return;
         for (var facing = 0; facing < 4; facing++)
         {
             var local = facing;
