@@ -57,18 +57,12 @@ public partial class IsoMapTerrainLayer : Node2D
             }
         }
 
-        foreach (var building in _session.Buildings)
-        {
-            foreach (var cell in building.Cells)
-                DrawHeadquartersCell(cell.X, cell.Y);
-        }
     }
 
-    private void DrawHeadquartersCell(int x, int y)
+    public void RefreshTerritoryView(MapSession session)
     {
-        DrawColoredPolygon(DiamondPoints(x, y), MapPalette.HeadquartersFill);
-        var outline = _grid.ClosedDiamondOutline(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
-        DrawPolyline(outline, MapPalette.HeadquartersOutline, 2f);
+        _session = session;
+        QueueRedraw();
     }
 
     private void DrawDiamond(int x, int y, Color color)

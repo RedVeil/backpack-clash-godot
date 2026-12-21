@@ -50,6 +50,10 @@ Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `re
 
 G06 ports shared build commands and authoritative city state: `CityState`, `RunState`, `GameplayCommands.Evaluate` / `Execute`, placement with explicit origin/rotation, military output checks, upgrades, `buyTile`, and `clearTerrain` integrated with G05 run bootstrap. Headless tests include full `fixtures/godot/land/acquire-and-place-seed-1.json` parity (`LandAcquisitionTests`) and `BuildCommandsTests`. See `docs/migration/G06_BUILD_COMMANDS.md`.
 
+## G06a status
+
+G06a turns the G05a viewer into an interactive build-phase UI: `CityBuilderInteraction` drives previews and execution through `GameplayCommands`; `RunState` is authoritative after each successful command. Godot layers separate terrain, buildings, and previews; toolbar categories (economy / military / defense / land) populate from the shop catalogue. Headless tests include `CityBuilderInteractionTests`. See `docs/migration/G06a_CITY_BUILDER.md`.
+
 ## G05 status
 
 G05 ports `generateFullMap` (full-map:v2), `FullMapRuntime` validation, purchase frontiers, and `TileLand` acquisition. Terrain fixtures match via `GenerateForRunSeed` with prepared manifest config (direct run-seed RNG, as exported). Land tests cover pricing, purchase, rejections, and escalation.

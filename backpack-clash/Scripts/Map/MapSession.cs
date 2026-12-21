@@ -10,26 +10,28 @@ namespace BackpackClash.Map;
 
 public sealed class MapSession
 {
-    public MapSession(
-        string runSeed,
-        GameConfigRoot config,
-        PreparedProceduralTerritory prepared,
-        ProceduralRunStartCity city)
+    public MapSession(RunState run)
     {
-        RunSeed = runSeed;
-        Config = config;
-        Prepared = prepared;
-        Territory = city.City.Territory;
-        Buildings = city.City.Buildings;
-        Map = city.City.Territory.Map ?? throw new InvalidOperationException("Run start city has no full map.");
+        Run = run;
+        Map = run.City.Territory.Map ?? throw new InvalidOperationException("Run start city has no full map.");
     }
 
-    public string RunSeed { get; }
-    public GameConfigRoot Config { get; }
-    public PreparedProceduralTerritory Prepared { get; }
-    public TerritoryState Territory { get; }
-    public IReadOnlyList<PlacedBuilding> Buildings { get; }
+    public RunState Run { get; }
+    public string RunSeed => Run.Seed;
+    public GameConfigRoot Config => Run.Config;
+    public PreparedProceduralTerritory Prepared => Run.Prepared;
+    public TerritoryState Territory => Run.City.Territory;
+    public IReadOnlyList<PlacedBuilding> Buildings => Run.City.Buildings;
     public FullMap Map { get; }
+
+    public double Gold => Run.City.Gold;
+    public int Round => Run.Round;
+    public int FreeLandUnlocks => Run.FreeLandUnlocks;
+
+    public LandPriceQuote LandPrice =>
+        TileLand.LandPrice(Territory, Run.Procedural.FullMap.Pricing, Run.FreeLandUnlocks);
+
+    public MapSession WithRun(RunState run) => new(run);
 
     public int StartingTileCount => Territory.StartingTileCount;
 
@@ -54,8 +56,8 @@ public sealed class MapSession
         var procedural = config.Config.Territory as TerritoryConfig.Procedural
                          ?? throw new InvalidOperationException("Development config must use procedural territory.");
         var prepared = ProceduralTerritoryRules.Prepare(procedural.Details, config.Config.Buildings);
-        var city = ProceduralRunStart.CreateCity(config.Config, prepared, runSeed);
-        return new MapSession(runSeed, config.Config, prepared, city);
+        var run = RunBootstrap.CreateProceduralRun(config.Config, prepared, runSeed);
+        return new MapSession(run);
     }
 
     public static string NormalizeSeedInput(string text)
