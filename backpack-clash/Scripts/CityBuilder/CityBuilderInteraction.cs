@@ -39,6 +39,7 @@ public sealed class CityBuilderInteraction
         CancelModes(keepSelection: false);
     }
 
+
     public void SelectCategory(ShopToolbarCategory category)
     {
         if (category != SelectedCategory)
@@ -241,6 +242,16 @@ public sealed class CityBuilderInteraction
     public bool IsOutputBlocked(CommandPreview? preview) =>
         preview is { Legal: false, Code: not null } p
         && p.Code.StartsWith("output", StringComparison.Ordinal);
+
+    public int? MovePreviewOutputFacing()
+    {
+        if (Mode != CityInteractionMode.MoveBuilding || SelectedBuildingId is null) return null;
+        if (HoverX is not int x || HoverY is not int y) return null;
+        var source = FindBuilding(SelectedBuildingId);
+        if (source is null || !BuildingCatalog.IsMilitaryKind(Run.Config, source.Kind)) return null;
+        var probe = PlacedBuilding.Make(Run.Config, source.Kind, "preview", x, y, PlacementRotation, source.Facing);
+        return BuildingFacing.ResolvedOutput(probe, Run.Config)?.Facing;
+    }
 
     private void InvalidatePreview() => RecalculatePreview();
 

@@ -19,6 +19,7 @@ public partial class IsoMapController : Node2D
     private bool _pointerInsideWindow = true;
     private int? _lastHoverX;
     private int? _lastHoverY;
+    private bool _pointerWasOverUi;
 
     [Signal] public delegate void InteractionChangedEventHandler();
     [Signal] public delegate void PreviewChangedEventHandler();
@@ -66,11 +67,20 @@ public partial class IsoMapController : Node2D
     public void RefreshAfterCommand()
     {
         if (_session is null || _interaction is null) return;
+        var before = _session;
         _session = _session.WithRun(_interaction.Run);
-        _terrain!.RefreshOwnershipOnly();
+        if (TerritoryChanged(before, _session))
+            _terrain!.RefreshTerritoryView(_session);
         _buildings!.SetSession(_session, _interaction.SelectedBuildingId);
         _preview!.Bind(_session, _interaction, forceRedraw: true);
         EmitSignal(SignalName.InteractionChanged);
+    }
+
+    private static bool TerritoryChanged(MapSession before, MapSession after)
+    {
+        if (before.Map.Acquired != after.Map.Acquired) return true;
+        if (before.Territory.Map?.Terrain != after.Territory.Map?.Terrain) return true;
+        return !before.Map.Ownership.AsSpan().SequenceEqual(after.Map.Ownership);
     }
 
     public void RefreshSelectionOnly()
@@ -159,6 +169,11 @@ public partial class IsoMapController : Node2D
         if (_camera is null) return;
         if (_camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom)
             SyncCameraCache();
+
+        var overUi = ShouldBlockMapInteraction();
+        if (overUi && !_pointerWasOverUi)
+            ClearHoverOnly();
+        _pointerWasOverUi = overUi;
     }
 
     public override void _Notification(int what)

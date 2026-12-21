@@ -108,8 +108,8 @@ public partial class IsoMapPreviewLayer : Node2D
             return BuildingPlacement.FacingAt(fp, _interaction.PlacementRotation, _interaction.PlacementFacing);
         }
 
-        if (_interaction.MoveSourceBuilding is { } source)
-            return source.Facing;
+        if (_interaction.Mode == CityInteractionMode.MoveBuilding)
+            return _interaction.MovePreviewOutputFacing();
         return null;
     }
 

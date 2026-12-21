@@ -115,7 +115,29 @@ public partial class CityBuilderUi : CanvasLayer
 
         var builder = new System.Text.StringBuilder();
         var selected = _interaction.SelectedBuilding;
-        if (selected is not null)
+        if (_interaction.Mode == CityInteractionMode.MoveBuilding)
+        {
+            ClearUpgradeAndFacing();
+            var source = _interaction.MoveSourceBuilding;
+            if (source is not null)
+            {
+                var def = _session.Config.Buildings[source.Kind];
+                builder.AppendLine($"Moving {def.Label}");
+                builder.AppendLine($"Move fee: {CityBuilderInteraction.DisplayedMoveFee(source, _session.Config)} gold");
+                if (BuildingCatalog.IsMilitaryKind(_session.Config, source.Kind)
+                    && _interaction.ActivePreview?.Output is { } outCell)
+                {
+                    var facing = _interaction.MovePreviewOutputFacing();
+                    builder.AppendLine(
+                        $"Preview output: ({outCell.X}, {outCell.Y}){(facing is not null ? $" facing {facing}" : "")}");
+                }
+            }
+
+            builder.AppendLine("Click destination on the map");
+            builder.AppendLine("R: rotate   Esc / RMB: cancel");
+            _moveButton!.Disabled = true;
+        }
+        else if (selected is not null)
         {
             var def = _session.Config.Buildings[selected.Kind];
             builder.AppendLine(def.Label);
@@ -145,20 +167,6 @@ public partial class CityBuilderUi : CanvasLayer
             builder.AppendLine("Shift+click: place repeatedly");
             if (_interaction.CanConfigureOutput(kind))
                 RebuildPlacementFacingButtons();
-            _moveButton!.Disabled = true;
-        }
-        else if (_interaction.Mode == CityInteractionMode.MoveBuilding)
-        {
-            ClearUpgradeAndFacing();
-            var source = _interaction.MoveSourceBuilding;
-            if (source is not null)
-            {
-                var fee = CityBuilderInteraction.DisplayedMoveFee(source, _session.Config);
-                builder.AppendLine($"Move fee: {fee} gold");
-            }
-
-            builder.AppendLine("Move building — click destination");
-            builder.AppendLine("R: rotate   Esc / RMB: cancel");
             _moveButton!.Disabled = true;
         }
         else if (_interaction.Mode == CityInteractionMode.BuyLand)
@@ -310,13 +318,13 @@ public partial class CityBuilderUi : CanvasLayer
             AddShopAction("Purchase land", () =>
             {
                 _interaction.BeginBuyLand();
-                _map?.RefreshAfterCommand();
+                _map?.NotifyInteractionChanged();
                 OnInteractionChanged();
             });
             AddShopAction("Clear terrain", () =>
             {
                 _interaction.BeginClearTerrain();
-                _map?.RefreshAfterCommand();
+                _map?.NotifyInteractionChanged();
                 OnInteractionChanged();
             });
             return;
@@ -327,18 +335,30 @@ public partial class CityBuilderUi : CanvasLayer
         {
             var def = _session.Config.Buildings[kind];
             var affordable = _session.Gold >= def.Cost;
+            var caption = $"{def.Label}\n{def.Cost}g";
             var btn = new Button
             {
                 Disabled = !affordable,
                 TooltipText = $"{def.Label} ({kind})",
+                CustomMinimumSize = new Vector2(132, 52),
             };
-            var row = new HBoxContainer();
+            var row = new HBoxContainer
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            };
             row.AddChild(new ColorRect
             {
                 CustomMinimumSize = new Vector2(28, 28),
                 Color = BuildingVisuals.IconColor(kind, _session.Config),
+                MouseFilter = Control.MouseFilterEnum.Ignore,
             });
-            row.AddChild(new Label { Text = $"{def.Label}\n{def.Cost}g" });
+            row.AddChild(new Label
+            {
+                Text = caption,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            });
             btn.AddChild(row);
             btn.Pressed += () =>
             {
@@ -351,7 +371,11 @@ public partial class CityBuilderUi : CanvasLayer
 
     private void AddShopAction(string text, Action onPressed)
     {
-        var btn = new Button { Text = text };
+        var btn = new Button
+        {
+            Text = text,
+            CustomMinimumSize = new Vector2(140, 44),
+        };
         btn.Pressed += onPressed.Invoke;
         _shopRow.AddChild(btn);
     }

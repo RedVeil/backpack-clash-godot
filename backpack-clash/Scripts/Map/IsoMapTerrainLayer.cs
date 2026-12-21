@@ -59,8 +59,9 @@ public partial class IsoMapTerrainLayer : Node2D
 
     }
 
-    public void RefreshOwnershipOnly()
+    public void RefreshTerritoryView(MapSession session)
     {
+        _session = session;
         QueueRedraw();
     }
 

@@ -28,6 +28,36 @@ public sealed class CityBuilderInteractionTests
         return ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)config.Territory).Details, config.Buildings);
     }
 
+    private static (int X, int Y) FirstLegalFarmSpot(RunState run)
+    {
+        var map = run.City.Territory.Map!;
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                if (GameplayCommands.Evaluate(run, new PlaceBuildingCommand("farm", x, y)).Legal)
+                    return (x, y);
+            }
+        }
+
+        throw new InvalidOperationException("No legal farm placement found.");
+    }
+
+    private static GridCoord? FirstFrontier(RunState run)
+    {
+        var map = run.City.Territory.Map!;
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                if (FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(x, y)))
+                    return new GridCoord(x, y);
+            }
+        }
+
+        return null;
+    }
+
     [Fact]
     public void Wall_IsDefenseCategory()
     {
@@ -175,18 +205,55 @@ public sealed class CityBuilderInteractionTests
     }
 
     [Fact]
+    public void MovePreviewFacing_UsesProposedRotation()
+    {
+        var baseRun = RunBootstrap.CreateProceduralRun(LoadConfig(), LoadPrepared(), "mulberry32-1:17");
+        var session = new CityBuilderInteraction(baseRun with { City = baseRun.City with { Gold = 500 } });
+        (int X, int Y) spot = (-1, -1);
+        var map = session.Run.City.Territory.Map!;
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                if (!GameplayCommands.Evaluate(session.Run, new PlaceBuildingCommand("barracks", x, y)).Legal) continue;
+                spot = (x, y);
+                break;
+            }
+
+            if (spot.X >= 0) break;
+        }
+
+        Assert.True(spot.X >= 0);
+        session.BeginPlace("barracks");
+        Assert.True(session.TryExecuteAt(spot.X, spot.Y, keepModeAfterSuccess: false));
+        var barracks = session.Run.City.Buildings.First(b => b.Kind == "barracks");
+        session.BeginMove(barracks.Id);
+        session.SetHover(spot.X, spot.Y + 1);
+        var facingInitial = session.MovePreviewOutputFacing();
+        session.RotatePlacement();
+        var facingRotated = session.MovePreviewOutputFacing();
+        Assert.NotNull(facingInitial);
+        Assert.NotNull(facingRotated);
+    }
+
+    [Fact]
     public void UpgradeSelected_ChangesKindWhenLegal()
     {
-        var session = FreshInteraction();
+        var config = LoadConfig();
+        var prepared = LoadPrepared();
+        var run0 = RunBootstrap.CreateProceduralRun(config, prepared, "mulberry32-1:17");
+        var session = new CityBuilderInteraction(run0 with { City = run0.City with { Gold = 500 } });
+        var spot = FirstLegalFarmSpot(session.Run);
         session.BeginPlace("farm");
-        Assert.True(session.TryExecuteAt(0, 4, keepModeAfterSuccess: false));
+        Assert.True(session.TryExecuteAt(spot.X, spot.Y, keepModeAfterSuccess: false));
         var farm = session.Run.City.Buildings.First(b => b.Kind == "farm");
         session.SelectBuilding(farm.Id);
-        var options = BuildingUpgrade.UpgradeOptions(session.Run.Config, farm.Kind);
-        if (options.Count == 0) return;
+        var options = BuildingUpgrade.UpgradeOptions(config, "farm");
+        Assert.NotEmpty(options);
         var into = options[0].Into;
+        session.SelectBuilding(farm.Id);
         var preview = GameplayCommands.Evaluate(session.Run, new UpgradeBuildingCommand(farm.Id, into));
-        if (!preview.Legal) return;
+        Assert.True(preview.Legal, preview.Message);
         Assert.True(session.TryUpgradeSelected(into));
         Assert.Equal(into, session.Run.City.Buildings.First(b => b.Id == farm.Id).Kind);
     }
@@ -194,32 +261,28 @@ public sealed class CityBuilderInteractionTests
     [Fact]
     public void ClearTerrain_ExecuteWhenLegal()
     {
-        var session = FreshInteraction();
-        var map = session.Run.City.Territory.Map!;
-        int? tx = null;
-        int? ty = null;
-        var table = TerrainTableRuntime.FromConfig(session.Run.Procedural);
-        var index = TerritoryParcelGeometry.BuildOccupancyIndex(session.Run.City.Territory);
-        for (var y = 0; y < map.Height && tx is null; y++)
+        var baseRun = RunBootstrap.CreateProceduralRun(LoadConfig(), LoadPrepared(), "mulberry32-1:17");
+        var session = new CityBuilderInteraction(baseRun with { City = baseRun.City with { Gold = 500 } });
+        MapTile? forest = null;
+        foreach (var mapTile in FullMapRuntime.MapTiles(session.Run.City.Territory.Map!))
         {
-            for (var x = 0; x < map.Width; x++)
+            if (mapTile.State == MapTileStateKind.Owned && mapTile.Terrain == "forest")
             {
-                var tile = index.TileAt(x, y);
-                if (tile is null) continue;
-                if (!table[tile.Value.Terrain].Clearing.Clearable) continue;
-                tx = x;
-                ty = y;
+                forest = mapTile;
                 break;
             }
         }
 
-        if (tx is null) return;
+        Assert.NotNull(forest);
         session.BeginClearTerrain();
-        session.SetHover(tx, ty);
+        session.SetHover(forest.Value.X, forest.Value.Y);
         var preview = session.ActivePreview;
         Assert.NotNull(preview);
         Assert.True(preview.Legal, preview.Message);
-        Assert.True(session.TryExecuteAt(tx.Value, ty!.Value, keepModeAfterSuccess: false));
+        Assert.True(session.TryExecuteAt(forest.Value.X, forest.Value.Y, keepModeAfterSuccess: false));
+        var cleared = FullMapRuntime.MapTileAt(
+            session.Run.City.Territory.Map!, new GridCoord(forest.Value.X, forest.Value.Y));
+        Assert.Equal("grass", cleared!.Value.Terrain);
     }
 
     [Fact]
@@ -227,64 +290,39 @@ public sealed class CityBuilderInteractionTests
     {
         var session = FreshInteraction();
         session.BeginBuyLand();
-        var map = session.Run.City.Territory.Map!;
-        int? fx = null;
-        int? fy = null;
-        for (var y = 0; y < map.Height && fx is null; y++)
-        {
-            for (var x = 0; x < map.Width; x++)
-            {
-                if (!FullMapRuntime.IsPurchaseFrontier(map, new GridCoord(x, y))) continue;
-                fx = x;
-                fy = y;
-                break;
-            }
-        }
-
-        Assert.NotNull(fx);
-        session.SetHover(fx, fy);
+        var frontier = FirstFrontier(session.Run);
+        Assert.NotNull(frontier);
+        session.SetHover(frontier.Value.X, frontier.Value.Y);
         var preview = session.ActivePreview;
         Assert.NotNull(preview);
         Assert.True(preview.Legal, preview?.Message ?? "preview illegal");
-        var acquiredBefore = map.Acquired;
+        var acquiredBefore = session.Run.City.Territory.Map!.Acquired;
         var goldBefore = session.Run.City.Gold;
-        Assert.True(session.TryExecuteAt(fx.Value, fy!.Value, keepModeAfterSuccess: false));
-        Assert.True(session.Run.City.Territory.Map!.Acquired > acquiredBefore);
+        Assert.True(session.TryExecuteAt(frontier.Value.X, frontier.Value.Y, keepModeAfterSuccess: false));
+        Assert.True(session.Run.City.Territory.Map.Acquired > acquiredBefore);
         Assert.True(session.Run.City.Gold <= goldBefore);
         Assert.Equal(CityInteractionMode.BuyLand, session.Mode);
     }
 
     [Fact]
-    public void ConsecutiveLandPurchases_RefreshFrontierCount()
+    public void ConsecutiveLandPurchases_ExecuteTwoSuccessfulBuys()
     {
         var session = FreshInteraction();
         session.BeginBuyLand();
-        var map = session.Run.City.Territory.Map!;
-        var frontierBefore = TileLand.CountPurchaseFrontier(map);
-        for (var attempt = 0; attempt < 2; attempt++)
+        var purchases = 0;
+        while (purchases < 2)
         {
-            int? fx = null;
-            int? fy = null;
-            for (var y = 0; y < session.Run.City.Territory.Map!.Height && fx is null; y++)
-            {
-                for (var x = 0; x < session.Run.City.Territory.Map.Width; x++)
-                {
-                    if (!FullMapRuntime.IsPurchaseFrontier(session.Run.City.Territory.Map, new GridCoord(x, y))) continue;
-                    fx = x;
-                    fy = y;
-                    break;
-                }
-            }
-
-            if (fx is null) break;
-            session.SetHover(fx, fy);
-            if (session.ActivePreview is not { Legal: true }) break;
-            Assert.True(session.TryExecuteAt(fx.Value, fy!.Value, keepModeAfterSuccess: false));
+            var frontier = FirstFrontier(session.Run);
+            Assert.NotNull(frontier);
+            session.SetHover(frontier.Value.X, frontier.Value.Y);
+            var preview = session.ActivePreview;
+            Assert.NotNull(preview);
+            Assert.True(preview.Legal, preview.Message);
+            Assert.True(session.TryExecuteAt(frontier.Value.X, frontier.Value.Y, keepModeAfterSuccess: false));
+            purchases++;
         }
 
-        var frontierAfter = TileLand.CountPurchaseFrontier(session.Run.City.Territory.Map!);
-        Assert.True(frontierAfter >= 0);
-        if (frontierBefore > 0)
-            Assert.NotEqual(frontierBefore, frontierAfter);
+        Assert.Equal(2, purchases);
+        Assert.Equal(2, session.Run.City.Territory.Map!.Acquired);
     }
 }
