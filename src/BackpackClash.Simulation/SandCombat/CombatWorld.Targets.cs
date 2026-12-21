@@ -1,5 +1,6 @@
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Sides;
 
 namespace BackpackClash.Simulation.SandCombat;
 
@@ -13,7 +14,7 @@ internal sealed partial class CombatWorld
     {
         UnitOrderKind.Hunt => 1,
         UnitOrderKind.Siege => u.Spec.PeelToUnits ? 1 : 0,
-        UnitOrderKind.Loot => _lootIds.Contains(b.Id) ? 0 : 2,
+        UnitOrderKind.Loot => b.LootTarget ? 0 : 2,
         _ => Field.IndexOf(Shift(u.Cell, u.Forward, 0)) is int i && _buildingAt[i] == b ? 1 : 2
     };
 
@@ -120,10 +121,15 @@ internal sealed partial class CombatWorld
     private void PruneMemory()
     {
         _livingKeys.Clear();
-        foreach (var b in Buildings) if (b.Alive) _livingKeys.Add(b.Key);
-        foreach (var u in Units) _livingKeys.Add(u.Key);
+        foreach (var b in Buildings) if (b.Alive) _livingKeys.Add((b.Side, b.Key));
+        foreach (var u in Units) _livingKeys.Add((u.Side, u.Key));
         foreach (var u in Units)
+        {
+            // Pursuit and quiet keys are local to one fighter and always refer
+            // to its opponent. Keep the portable b:<id> trace format.
+            var enemy = u.Side == BattleSide.Player ? BattleSide.Enemy : BattleSide.Player;
             foreach (var (key, quiet) in u.Memory.Quiet)
-                if (Tick >= quiet.Until || !_livingKeys.Contains(key)) u.Memory.Quiet.Remove(key);
+                if (Tick >= quiet.Until || !_livingKeys.Contains((enemy, key))) u.Memory.Quiet.Remove(key);
+        }
     }
 }

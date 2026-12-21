@@ -60,22 +60,80 @@ public class CombatBattleFixtureTests
     [Theory]
     [InlineData(Mixed)]
     [InlineData(Ranged)]
-    public void FrozenPreparedCombatMatchesEveryFrame(string path)
+    public void PreparedCombatMatchesFrozenContractWithDocumentedIdentityCorrection(string path)
     {
         var fixture = G07TestSupport.LoadFixture(path);
         var battle = path == Ranged ? FrozenRangedProjection(fixture) : G07TestSupport.PrepareFixture(fixture);
-        var session = new BattleSession(battle, new(true, true, fixture.Input.GetProperty("duration").GetDouble()));
+        var session = new BattleSession(battle, new(true, true, fixture.Input.GetProperty("duration").GetDouble(), CollectDecisions: path == Mixed));
         var r = session.RunToCompletion();
         var frames = session.Frames.Select(SerializeFrame).ToArray();
         var samples = new[] { 0, 40, 80, 200, r.Ticks }.Concat(r.Deaths.Select(d => d.Tick))
             .Where(i => i <= r.Ticks).Distinct().Order().Select(i => frames[i]);
         var frameDigest = Sha256Hex.Hash(CanonicalJson.Encode(frames));
-        Match(fixture.Expected, new
+        var actual = new
         {
             r.Outcome, r.EndReason, r.Duration, r.PlayerKeepDestroyedAt, r.EnemyKeepDestroyedAt,
             r.PlayerSpawned, r.EnemySpawned, r.PlayerDestroyedIds, r.EnemyDestroyedIds,
             r.PlayerEndGold, r.Loot, r.Deaths, r.Diagnostics!.Sand, frameDigest, samples
-        });
+        };
+        if (path == Ranged) Match(fixture.Expected, actual);
+        else CheckMixed(fixture.Expected, JsonSerializer.SerializeToElement(actual, Json), frames, session.Frames);
+    }
+
+    private static void CheckMixed(JsonElement frozen, JsonElement corrected, object[] frames,
+        IReadOnlyList<BattleFrame> replay)
+    {
+        // SHA-256 of serializeFrame indices 0..990 from frozen TS builtPair(mixed, military, 41, 42, 43).
+        Assert.Equal("2b879be6ee72c29f221315d22cffa905a842e01c21816fca6054e0953d9c3a6f",
+            Sha256Hex.Hash(CanonicalJson.Encode(frames.Take(991).ToArray())));
+        Assert.True(replay[61].Decisions.Single(d => d.Id == 1).LaneObjectiveSuppresses);
+        Assert.False(replay[989].Decisions.Single(d => d.Id == 22).HqAttractionEligible);
+        var guard = replay[991].Decisions.Single(d => d.Id == 22);
+        Assert.True(guard.LaneObjectiveSuppresses);
+        Assert.Equal(new GridCoord(33, 13), guard.Origin);
+        Assert.Equal(new GridCoord(34, 13), guard.Accepted);
+
+        // Account for every changed field explicitly. Both sides of each delta
+        // are pinned, and every other field still compares directly.
+        var changes = new Dictionary<string, (string Frozen, string Corrected)>
+        {
+            ["frameDigest"] = ("f9ac63e1a1dded43571505ac1652f6015fd561e23644cfc53b3e68ecfcf03ea2",
+                "4556621fc0b2bbd6318a4a4a4d545233b84c2dcd8367d4cccdca50ad07fc8f6c"),
+            ["sand.successfulSteps"] = ("1290", "1297"),
+            ["sand.rejectedIntentions"] = ("275", "283"),
+            ["sand.stationaryBlockers"] = ("237", "245"),
+            ["sand.alternativeMovements"] = ("106", "112"),
+            ["sand.resolverPasses"] = ("1949", "1958"),
+            ["sand.targetDeprioritizations"] = ("1", "2"),
+            ["samples[6].player.units[8].x"] = ("45.5", "50.5"),
+            ["samples[6].player.units[8].y"] = ("8.5", "13.5"),
+            ["samples[6].player.units[8].targetX"] = ("46", "50"),
+            ["samples[6].player.units[8].targetY"] = ("8", "12"),
+            ["samples[6].player.units[9].x"] = ("41.5", "46.5"),
+            ["samples[6].player.units[9].y"] = ("8.5", "14.5"),
+            ["samples[6].player.units[9].targetY"] = ("8", "12")
+        };
+        Compare("", frozen, corrected);
+        Assert.Empty(changes);
+
+        void Compare(string path, JsonElement before, JsonElement after)
+        {
+            Assert.Equal(before.ValueKind, after.ValueKind);
+            if (before.ValueKind == JsonValueKind.Object)
+            {
+                Assert.Equal(before.EnumerateObject().Count(), after.EnumerateObject().Count());
+                foreach (var prop in before.EnumerateObject())
+                    Compare(path.Length == 0 ? prop.Name : $"{path}.{prop.Name}", prop.Value, after.GetProperty(prop.Name));
+            }
+            else if (before.ValueKind == JsonValueKind.Array)
+            {
+                Assert.Equal(before.GetArrayLength(), after.GetArrayLength());
+                for (int i = 0; i < before.GetArrayLength(); i++) Compare($"{path}[{i}]", before[i], after[i]);
+            }
+            else if (changes.Remove(path, out var delta))
+                Assert.Equal(delta, (before.ToString(), after.ToString()));
+            else Assert.True(CanonicalJson.CanonicalEqual(before, after), $"Unexpected difference at {path}");
+        }
     }
 
     [Fact]

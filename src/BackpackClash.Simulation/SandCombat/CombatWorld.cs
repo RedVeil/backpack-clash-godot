@@ -26,14 +26,12 @@ internal sealed partial class CombatWorld
     private readonly Structure?[] _buildingAt;
     private readonly Fighter?[] _unitAt;
     private readonly Dictionary<SandUnitId, Fighter> _byId = [];
-    private readonly HashSet<string> _livingKeys = [];
+    private readonly HashSet<(BattleSide Side, string Key)> _livingKeys = [];
     private readonly int[] _travel;
     private readonly int _scale;
     private readonly SandMovementResolver _resolver = new();
     private readonly List<SandMovementIntention> _intentions = [];
     private readonly List<(GridCoord Cell, Fighter? Unit, Structure? Building)>[] _rows;
-    private readonly HashSet<string> _lootIds = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Structure> _firstBuilding = new(StringComparer.Ordinal);
     private readonly HashSet<Structure> _nearby = [];
     private readonly HashSet<Fighter> _opponents = [];
 
@@ -51,11 +49,6 @@ internal sealed partial class CombatWorld
         }
         Dt = fight.Tick;
         Buildings = buildings;
-        foreach (var b in buildings)
-        {
-            _firstBuilding.TryAdd(b.Id, b);
-            if (b.LootTarget) _lootIds.Add(b.Id);
-        }
         Bands = OpposingBands(buildings);
         Stats = diagnostics ? new() : null;
         _buildingAt = new Structure[field.Size];

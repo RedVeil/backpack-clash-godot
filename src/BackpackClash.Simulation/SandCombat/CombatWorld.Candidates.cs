@@ -49,10 +49,7 @@ internal sealed partial class CombatWorld
         {
             if ((c.X - u.Cell.X) * u.Forward <= 0) continue;
             if (other != null && other.Side != u.Side && TargetsUnits(u)) return true;
-            // laneObjectives.buildingById uses the first match across both cities.
-            // Physical occupancy and damage still distinguish side-local IDs.
-            if (b != null && u.Spec.AttackBuildings && _firstBuilding[b.Id] is { Alive: true } first &&
-                first.Side != u.Side) return true;
+            if (b is { Alive: true } && b.Side != u.Side && u.Spec.AttackBuildings) return true;
         }
         return false;
     }

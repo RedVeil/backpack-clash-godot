@@ -436,4 +436,78 @@ public class CombatRegressionTests
         Assert.Equal(0, b.Queue);
         Assert.Equal(city.Gold - b.Spec.Upkeep, s.Current.Resources.PlayerGold);
     }
+
+    [Theory]
+    [InlineData(Player, false)]
+    [InlineData(Player, true)]
+    [InlineData(Enemy, false)]
+    [InlineData(Enemy, true)]
+    public void MirroredIdsSuppressAttractionForEitherArmy(BattleSide side, bool reverse)
+    {
+        Structure[] buildings =
+        [
+            new("keep-1", Player, Config.Buildings["keep"], [new(0, 9)]),
+            new("wall-2", Player, Config.Buildings["wall"], [new(0, 1)]),
+            new("keep-1", Enemy, Config.Buildings["keep"], [new(17, 9)]),
+            new("wall-2", Enemy, Config.Buildings["wall"], [new(17, 1)])
+        ];
+        if (reverse) Array.Reverse(buildings);
+        var world = Field(buildings);
+        var u = Unit(3, side, side == Player ? 10 : 7, 1);
+        world.Add(u);
+        world.Step(1);
+        Assert.True(u.Plan.LaneObjectiveSuppresses);
+        Assert.False(u.Plan.HqAttractionEligible);
+        Assert.Equal(1, u.Cell.Y);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FriendlyFarmCannotMakeEnemyWallLoot(bool reverse)
+    {
+        var farm = new Structure("shared", Player, Config.Buildings["farm"], [new(1, 5)]);
+        var wall = new Structure("shared", Enemy, Config.Buildings["wall"], [new(5, 4)]);
+        var loot = new Structure("other", Enemy, Config.Buildings["farm"], [new(5, 6)]);
+        var world = Field(reverse ? [loot, wall, farm] : [farm, wall, loot]);
+        var raider = Unit(1, Player, 5, 5, "raider");
+        world.Add(raider);
+        world.Step(1);
+        world.ApplyStrikes();
+        Assert.Same(loot, raider.Plan.Aim?.Building);
+        Assert.Equal("other", Assert.Single(world.Attacks).BuildingId);
+    }
+
+    [Fact]
+    public void MirrorDestructionPrunesOnlyOpponentsQuietKeyAndPreservesReplayIds()
+    {
+        var s = new BattleSession(Prepare(), new(true));
+        var pair = s.World.Buildings.Where(b => b.Id == "barracks-2").ToArray();
+        var friendly = pair.Single(b => b.Side == Player);
+        var enemy = pair.Single(b => b.Side == Enemy);
+        var cell = enemy.Cells.Select(c => new GridCoord(c.X - 1, c.Y)).First(c => s.World.Free([c]));
+        var attacker = Unit(100, Player, cell.X, cell.Y);
+        s.World.Add(attacker);
+        enemy.Hp = 1;
+        s.AdvanceTick();
+        var death = Assert.Single(s.Current.BuildingDeaths);
+        Assert.Equal((Enemy, enemy.Id), (death.Side, death.Id));
+        var strike = Assert.Single(s.Current.Attacks);
+        Assert.Equal(Player, strike.Side);
+        Assert.Equal(enemy.Id, strike.BuildingId);
+        Assert.Equal("b:barracks-2", Assert.Single(s.Current.Units).TargetKey);
+        Assert.False(s.World.Free(friendly.Cells.AsSpan()));
+        Assert.True(s.World.Free(enemy.Cells.AsSpan()));
+        var free = Enumerable.Range(0, s.World.Field.Size).Select(i => s.World.Field.CoordinateAt(i)!.Value)
+            .First(c => c.X == 25 && s.World.Free([c]));
+        var defender = Unit(101, Enemy, free.X, free.Y);
+        s.World.Add(defender);
+        attacker.Memory.Quiet[enemy.Key] = new(20, enemy.Cells[0], Access.Temporary);
+        defender.Memory.Quiet[friendly.Key] = new(20, friendly.Cells[0], Access.Temporary);
+        s.AdvanceTick();
+        Assert.Empty(attacker.Memory.Quiet);
+        Assert.True(defender.Memory.Quiet.ContainsKey(friendly.Key));
+        Assert.True(s.Current.Buildings.Single(b => b.Side == Player && b.Id == friendly.Id).Alive);
+        Assert.False(s.Current.Buildings.Single(b => b.Side == Enemy && b.Id == enemy.Id).Alive);
+    }
 }
