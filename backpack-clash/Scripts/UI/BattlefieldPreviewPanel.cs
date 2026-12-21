@@ -100,7 +100,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
         resetCam.Pressed += () =>
         {
             if (_map?.Battlefield is not null)
-                _map.FrameBattlefieldPreview(GetViewport().GetVisibleRect().Size, BattlefieldPreviewUiMargins.RightPanel);
+                _map.FrameBattlefieldPreview(GetViewport().GetVisibleRect().Size, BattlefieldPreviewUiMargins.FrameInsets);
         };
         root.AddChild(resetCam);
 
@@ -194,4 +194,12 @@ public partial class BattlefieldPreviewPanel : PanelContainer
 public static class BattlefieldPreviewUiMargins
 {
     public const float RightPanel = 320f;
+    private const float EdgeMargin = 48f;
+    private const float PanelPadding = 16f;
+
+    public static ViewportInsets FrameInsets { get; } = new(
+        EdgeMargin,
+        EdgeMargin,
+        RightPanel + PanelPadding,
+        EdgeMargin);
 }

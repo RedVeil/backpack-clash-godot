@@ -45,7 +45,7 @@ public partial class Main : Node2D
         {
             _map.FrameBattlefieldPreview(
                 GetViewportRect().Size,
-                BattlefieldPreviewUiMargins.RightPanel);
+                BattlefieldPreviewUiMargins.FrameInsets);
             return;
         }
 
@@ -81,7 +81,7 @@ public partial class Main : Node2D
         {
             _map.FrameBattlefieldPreview(
                 GetViewportRect().Size,
-                BattlefieldPreviewUiMargins.RightPanel);
+                BattlefieldPreviewUiMargins.FrameInsets);
             return;
         }
 
@@ -91,29 +91,40 @@ public partial class Main : Node2D
 
     private void OnBattlefieldPreviewRequested(bool mirrorMatch)
     {
-        if (_session is null) return;
-        var runSnapshot = CaptureRunFingerprint(_session.Run);
+        if (_interaction is null) return;
+        var playerRun = SyncSessionRunFromInteraction();
+        var staleMapSessionBuildings = _session is null ? -1 : _session.Run.City.Buildings.Count;
+        var runSnapshot = CaptureRunFingerprint(playerRun);
         _savedCameraPosition = _map.Camera.Position;
         _savedCameraZoom = _map.Camera.Zoom;
 
-        if (!BattlefieldPreviewSession.TryCreate(_session.Run, mirrorMatch, out var preview, out var error))
+        GD.Print(
+            $"[battlefield-preview] buildings interaction={playerRun.City.Buildings.Count} " +
+            $"mapSession={staleMapSessionBuildings} (session syncs before prepare)");
+
+        if (!BattlefieldPreviewSession.TryCreate(playerRun, mirrorMatch, out var preview, out var error))
         {
             _ui.SetBattlefieldStatus(error ?? "Battle preparation failed.");
             return;
         }
 
+        var prepared = preview!.OriginalBattle.Buildings;
+        GD.Print(
+            $"[battlefield-preview] prepared buildings player={prepared[0].Count} enemy={prepared[1].Count} " +
+            $"aliveRenderable={preview.AliveBuildingCount()}");
+
         _inBattlefieldPreview = true;
         _map.EnterBattlefieldPreview(
-            preview!,
+            preview,
             GetViewportRect().Size,
-            BattlefieldPreviewUiMargins.RightPanel);
-        _ui.EnterBattlefieldPreviewMode(preview!);
+            BattlefieldPreviewUiMargins.FrameInsets);
+        _ui.EnterBattlefieldPreviewMode(preview);
 
-        var after = CaptureRunFingerprint(_session.Run);
+        var after = CaptureRunFingerprint(SyncSessionRunFromInteraction());
         if (!runSnapshot.Equals(after))
             GD.PrintErr("[battlefield-preview] Run state changed unexpectedly during preview entry.");
 
-        GD.Print($"G07a battlefield preview ready {preview!.Width}x{preview.Height} mirror={mirrorMatch}");
+        GD.Print($"G07a battlefield preview ready {preview.Width}x{preview.Height} mirror={mirrorMatch}");
     }
 
     private void OnExitBattlefieldPreview() => LeaveBattlefieldPreview(restoreCamera: true);
@@ -138,6 +149,14 @@ public partial class Main : Node2D
     private void OnBattlefieldPreviewChanged() => _ui.NotifyBattlefieldPreviewRefreshed();
 
     private void OnTileHovered(bool onMap, int x, int y) { }
+
+    private RunState SyncSessionRunFromInteraction()
+    {
+        var run = _interaction!.Run;
+        if (_session is not null)
+            _session = _session.WithRun(run);
+        return run;
+    }
 
     private static RunFingerprint CaptureRunFingerprint(RunState run) =>
         new(run.Seed, (int)run.City.Gold, run.City.Buildings.Count, run.City.Territory.Map?.Acquired);

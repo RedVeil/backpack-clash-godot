@@ -68,7 +68,7 @@ public partial class IsoMapController : Node2D
         _camera.ViewChanged += OnCameraViewChanged;
     }
 
-    public void EnterBattlefieldPreview(BattlefieldPreviewSession session, Vector2 viewportSize, float margin)
+    public void EnterBattlefieldPreview(BattlefieldPreviewSession session, Vector2 viewportSize, ViewportInsets insets)
     {
         _battlefield = session;
         SetCityLayersVisible(false);
@@ -78,7 +78,7 @@ public partial class IsoMapController : Node2D
         _battleMask!.SetSession(session);
         _battleOverlay!.SetSession(session);
         ClearPointerState();
-        _camera!.FrameBattlefield(session.Width, session.Height, viewportSize, margin);
+        _camera!.FrameBattlefield(session.Width, session.Height, viewportSize, insets);
         SyncCameraCache();
         UpdateHoverFromPointerState();
         EmitSignal(SignalName.BattlefieldPreviewChanged);
@@ -103,10 +103,10 @@ public partial class IsoMapController : Node2D
         EmitSignal(SignalName.BattlefieldPreviewChanged);
     }
 
-    public void FrameBattlefieldPreview(Vector2 viewportSize, float margin)
+    public void FrameBattlefieldPreview(Vector2 viewportSize, ViewportInsets insets)
     {
         if (_battlefield is null) return;
-        _camera!.FrameBattlefield(_battlefield.Width, _battlefield.Height, viewportSize, margin);
+        _camera!.FrameBattlefield(_battlefield.Width, _battlefield.Height, viewportSize, insets);
         SyncCameraCache();
         UpdateHoverFromPointerState();
     }
@@ -302,7 +302,7 @@ public partial class IsoMapController : Node2D
     {
         if (IsBattlefieldPreview)
         {
-            FrameBattlefieldPreview(viewportSize, 48f);
+            FrameBattlefieldPreview(viewportSize, BattlefieldPreviewUiMargins.FrameInsets);
             return;
         }
 

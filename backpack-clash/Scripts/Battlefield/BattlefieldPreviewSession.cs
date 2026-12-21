@@ -118,6 +118,22 @@ public sealed class BattlefieldPreviewSession
         return MaskManager.Buildings[navIndex].Alive;
     }
 
+    public int AliveBuildingCount()
+    {
+        var count = 0;
+        for (var side = 0; side < 2; side++)
+        {
+            var list = OriginalBattle.Buildings[side];
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (IsBuildingAlive(side, i))
+                    count++;
+            }
+        }
+
+        return count;
+    }
+
     public bool TryRemoveBuildingAt(int worldX, int worldY, out string? reason)
     {
         reason = null;

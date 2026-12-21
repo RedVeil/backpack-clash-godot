@@ -30,6 +30,7 @@ public partial class CityBuilderUi : CanvasLayer
     private PanelContainer _debugPanel = null!;
     private PanelContainer _legendPanel = null!;
     private Control _chromeColumn = null!;
+    private Control _debugDock = null!;
     private BattlefieldPreviewPanel? _battlefieldPanel;
     private Button? _battlefieldPanelToggle;
     private CheckBox? _mirrorMatchCheck;
@@ -102,6 +103,7 @@ public partial class CityBuilderUi : CanvasLayer
     public void EnterBattlefieldPreviewMode(Battlefield.BattlefieldPreviewSession session)
     {
         _chromeColumn.Visible = false;
+        _debugDock.Visible = false;
         _cursorTooltip.Visible = false;
         if (_battlefieldPanel is null && _map is not null)
         {
@@ -123,6 +125,7 @@ public partial class CityBuilderUi : CanvasLayer
     public void ExitBattlefieldPreviewMode()
     {
         _chromeColumn.Visible = true;
+        _debugDock.Visible = true;
         _battlefieldPanel?.ClearSession();
         if (_battlefieldPanel is not null)
             _battlefieldPanel.Visible = false;
@@ -798,6 +801,7 @@ public partial class CityBuilderUi : CanvasLayer
         CityBuilderUiLayout.ApplyFullRect(wrap);
         wrap.AddChild(toggle);
         wrap.AddChild(_debugPanel);
+        _debugDock = wrap;
         return wrap;
     }
 

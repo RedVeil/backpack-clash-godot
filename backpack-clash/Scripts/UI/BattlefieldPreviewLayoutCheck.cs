@@ -40,18 +40,48 @@ public partial class BattlefieldPreviewLayoutCheck : Node
 
         var session = MapSession.Generate(repoRoot, MapSession.NormalizeSeedInput(""));
         var interaction = new CityBuilderInteraction(session.Run);
+        map.BindInteraction(interaction);
         ui.Bind(map, interaction);
         ui.SetSession(session);
 
-        if (!BattlefieldPreviewSession.TryCreate(session.Run, mirrorMatch: false, out var preview, out var error))
+        interaction.BeginPlace("farm");
+        if (!interaction.TryExecuteAt(0, 4, keepModeAfterSuccess: false))
+        {
+            GD.PrintErr("[battlefield-layout] could not place farm for preview wiring check");
+            tree.Quit(1);
+            return;
+        }
+
+        session = session.WithRun(interaction.Run);
+        map.RefreshAfterCommand();
+
+        if (!BattlefieldPreviewSession.TryCreate(interaction.Run, mirrorMatch: true, out var preview, out var error))
         {
             GD.PrintErr($"[battlefield-layout] preparation failed: {error}");
             tree.Quit(1);
             return;
         }
 
-        map.EnterBattlefieldPreview(preview!, viewportSize, BattlefieldPreviewUiMargins.RightPanel);
-        ui.EnterBattlefieldPreviewMode(preview!);
+        var cityBuildings = interaction.Run.City.Buildings.Count;
+        if (preview!.OriginalBattle.Buildings[0].Count != cityBuildings
+            || preview.OriginalBattle.Buildings[1].Count != cityBuildings)
+        {
+            GD.PrintErr(
+                $"[battlefield-layout] building count mismatch city={cityBuildings} " +
+                $"prepared={preview.OriginalBattle.Buildings[0].Count}/{preview.OriginalBattle.Buildings[1].Count}");
+            tree.Quit(1);
+            return;
+        }
+
+        if (preview.AliveBuildingCount() != cityBuildings * 2)
+        {
+            GD.PrintErr($"[battlefield-layout] expected {cityBuildings * 2} alive preview buildings");
+            tree.Quit(1);
+            return;
+        }
+
+        map.EnterBattlefieldPreview(preview, viewportSize, BattlefieldPreviewUiMargins.FrameInsets);
+        ui.EnterBattlefieldPreviewMode(preview);
 
         for (var i = 0; i < 3; i++)
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
