@@ -7,12 +7,20 @@ namespace BackpackClash.UI;
 public static class CityBuilderUiLayout
 {
     public const int HudHeightPx = 48;
-    public const float ShopButtonMinWidth = 132f;
-    public const float ShopButtonMinHeight = 88f;
-    public const float ShopPreviewSize = 52f;
+    public const float ShopButtonMinWidth = 200f;
+    public const float ShopButtonMinHeight = 140f;
+    public const float ShopCardPaddingPx = 6f;
+    public const float ShopCardTopSectionHeightPx = 77f;
+    public const float ShopCardDescriptionHeightPx = 51f;
+    public const float ShopCardTopStretchRatio = 3f;
+    public const float ShopCardBottomStretchRatio = 2f;
+    /// <summary>Fallback draw area when layout has not resolved shop preview size yet.</summary>
+    public const float ShopPreviewSize = 56f;
     public const float ShopIconSize = 28f;
     public const int LegendRowHeightPx = 36;
-    public const int BottomToolbarHeightPx = 168;
+    public const int CategoryBarHeightPx = 44;
+    /// <summary>Typical dock height when the shop row is expanded (layout checks only).</summary>
+    public const int BottomToolbarExpandedHeightPx = 208;
     public const float MinHudSpanFraction = 0.85f;
     public const float MinToolbarWidthFraction = 0.85f;
 
@@ -145,8 +153,15 @@ public static class CityBuilderUiLayout
         var bottomGap = viewportSize.Y - rect.End.Y;
         if (bottomGap > 6f)
             errors.Add($"Bottom dock not anchored to viewport bottom (gap {bottomGap:F0}px).");
-        if (rect.Size.Y < 80f)
-            errors.Add($"Bottom dock height {rect.Size.Y:F0}px is collapsed.");
+        var category = dock.FindChild("CategoryRow", recursive: true, owned: false) as Control;
+        if (category is null)
+            errors.Add("Missing CategoryRow.");
+        else
+        {
+            var catRect = category.GetGlobalRect();
+            if (dock.GetGlobalRect().End.Y - catRect.End.Y > 8f)
+                errors.Add("Category row should sit on the bottom edge of the bottom dock.");
+        }
     }
 
     private static void ValidateShopButtons(CityBuilderUi ui, Control? dock, List<string> errors)

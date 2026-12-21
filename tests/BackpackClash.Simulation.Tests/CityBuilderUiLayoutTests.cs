@@ -24,9 +24,9 @@ public sealed class CityBuilderUiLayoutTests
     public void LayoutConstants_MatchCityBuilderSpec()
     {
         Assert.Equal(48, CityBuilderUiLayout.HudHeightPx);
-        Assert.Equal(52f, CityBuilderUiLayout.ShopPreviewSize);
-        Assert.True(CityBuilderUiLayout.ShopButtonMinWidth >= 132f);
-        Assert.True(CityBuilderUiLayout.ShopButtonMinHeight >= 52f);
+        Assert.Equal(56f, CityBuilderUiLayout.ShopPreviewSize);
+        Assert.Equal(200f, CityBuilderUiLayout.ShopButtonMinWidth);
+        Assert.Equal(140f, CityBuilderUiLayout.ShopButtonMinHeight);
         Assert.Equal(28f, CityBuilderUiLayout.ShopIconSize);
     }
 

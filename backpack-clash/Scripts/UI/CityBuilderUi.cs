@@ -19,6 +19,7 @@ public partial class CityBuilderUi : CanvasLayer
     private Label _roundLabel = null!;
     private Label _freeLandLabel = null!;
     private Label _statusLine = null!;
+    private ScrollContainer _shopScroll = null!;
     private HBoxContainer _shopRow = null!;
     private HBoxContainer _categoryRow = null!;
     private HBoxContainer _selectionRow = null!;
@@ -288,7 +289,7 @@ public partial class CityBuilderUi : CanvasLayer
             Name = "BottomDock",
             MouseFilter = Control.MouseFilterEnum.Ignore,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.BottomToolbarHeightPx),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
         };
 
         var legendRow = new HBoxContainer
@@ -349,23 +350,35 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionRow.AddChild(_selectionActions);
         dock.AddChild(_selectionRow);
 
+        _shopScroll = new ScrollContainer
+        {
+            Name = "ShopScroll",
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        _shopScroll.AddToGroup("map_ui");
         _shopRow = new HBoxContainer
         {
             Name = "ShopRow",
-            Alignment = BoxContainer.AlignmentMode.Center,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            Visible = false,
+            Alignment = BoxContainer.AlignmentMode.Begin,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
         };
         _shopRow.AddThemeConstantOverride("separation", 8);
         _shopRow.MouseFilter = Control.MouseFilterEnum.Stop;
-        _shopRow.AddToGroup("map_ui");
-        dock.AddChild(_shopRow);
+        _shopScroll.AddChild(_shopRow);
+        dock.AddChild(_shopScroll);
 
         var categoryPanel = new PanelContainer
         {
+            Name = "CategoryPanel",
             MouseFilter = Control.MouseFilterEnum.Stop,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.CategoryBarHeightPx),
         };
         categoryPanel.AddThemeConstantOverride("margin_left", 8);
         categoryPanel.AddThemeConstantOverride("margin_right", 8);
@@ -410,7 +423,7 @@ public partial class CityBuilderUi : CanvasLayer
             child.QueueFree();
 
         var expanded = _interaction.ExpandedCategory;
-        _shopRow.Visible = expanded is not null;
+        _shopScroll.Visible = expanded is not null;
         if (expanded is null) return;
 
         if (expanded == ShopToolbarCategory.Land)
@@ -426,47 +439,7 @@ public partial class CityBuilderUi : CanvasLayer
             var affordable = _session.Gold >= def.Cost;
             var tint = BuildingVisuals.IconColor(kind, _session.Config);
             var active = _interaction.IsActiveShopKind(kind);
-            var btn = new Button
-            {
-                Name = $"Shop_{kind}",
-                Disabled = !affordable,
-                ToggleMode = true,
-                ButtonPressed = active,
-                CustomMinimumSize = new Vector2(
-                    CityBuilderUiLayout.ShopButtonMinWidth,
-                    CityBuilderUiLayout.ShopButtonMinHeight),
-                MouseFilter = Control.MouseFilterEnum.Stop,
-            };
-            btn.AddThemeConstantOverride("h_separation", 6);
-            btn.AddThemeConstantOverride("v_separation", 4);
-            var column = new VBoxContainer
-            {
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
-            };
-            var preview = new ShopFootprintPreview
-            {
-                CustomMinimumSize = new Vector2(
-                    CityBuilderUiLayout.ShopPreviewSize,
-                    CityBuilderUiLayout.ShopPreviewSize),
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-            };
-            preview.SetBuilding(kind, _session.Config, tint);
-            column.AddChild(preview);
-            column.AddChild(new Label
-            {
-                Text = def.Label,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                AutowrapMode = TextServer.AutowrapMode.Off,
-            });
-            column.AddChild(new Label
-            {
-                Text = $"{def.Cost}g",
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            btn.AddChild(column);
+            var btn = CreateShopBuildingButton(kind, def, tint, affordable, active);
             var localKind = kind;
             btn.Pressed += () =>
             {
@@ -476,6 +449,138 @@ public partial class CityBuilderUi : CanvasLayer
             };
             _shopRow.AddChild(btn);
         }
+    }
+
+    private Button CreateShopBuildingButton(
+        string kind,
+        BuildingDefinition def,
+        Color tint,
+        bool affordable,
+        bool active)
+    {
+        var config = _session!.Config;
+        var btn = new Button
+        {
+            Name = $"Shop_{kind}",
+            Text = "",
+            Disabled = !affordable,
+            ToggleMode = true,
+            ButtonPressed = active,
+            CustomMinimumSize = new Vector2(
+                CityBuilderUiLayout.ShopButtonMinWidth,
+                CityBuilderUiLayout.ShopButtonMinHeight),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+
+        var pad = (int)CityBuilderUiLayout.ShopCardPaddingPx;
+        var margins = new MarginContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        };
+        margins.AddThemeConstantOverride("margin_left", pad);
+        margins.AddThemeConstantOverride("margin_right", pad);
+        margins.AddThemeConstantOverride("margin_top", pad);
+        margins.AddThemeConstantOverride("margin_bottom", pad);
+
+        var card = new VBoxContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        };
+        card.AddThemeConstantOverride("separation", 4);
+
+        var top = new HBoxContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = CityBuilderUiLayout.ShopCardTopStretchRatio,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.ShopCardTopSectionHeightPx),
+        };
+        top.AddThemeConstantOverride("separation", 4);
+
+        var preview = new ShopFootprintPreview
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1f,
+            CustomMinimumSize = new Vector2(CityBuilderUiLayout.ShopPreviewSize, 0),
+        };
+        preview.SetBuilding(kind, config, tint);
+        top.AddChild(preview);
+
+        var titleColumn = new VBoxContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1f,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        titleColumn.AddThemeConstantOverride("separation", 2);
+        titleColumn.AddChild(CreateShopTitleLabel(def.Label));
+        titleColumn.AddChild(CreateShopPriceLabel(def.Cost));
+        top.AddChild(titleColumn);
+
+        card.AddChild(top);
+
+        var description = new Label
+        {
+            Name = "DescriptionSlot",
+            Text = ShopBuildingDescriptions.TextFor(kind),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            ClipText = true,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = CityBuilderUiLayout.ShopCardBottomStretchRatio,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.ShopCardDescriptionHeightPx),
+        };
+        description.AddThemeFontSizeOverride("font_size", 11);
+        description.AddThemeColorOverride("font_color", new Color(0.82f, 0.82f, 0.78f));
+        card.AddChild(description);
+
+        margins.AddChild(card);
+        btn.AddChild(margins);
+        CityBuilderUiLayout.ApplyFullRect(margins);
+        return btn;
+    }
+
+    private static Label CreateShopTitleLabel(string text)
+    {
+        var label = new Label
+        {
+            Text = text,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            AutowrapMode = TextServer.AutowrapMode.Off,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkBegin,
+        };
+        label.AddThemeFontSizeOverride("font_size", 15);
+        label.AddThemeColorOverride("font_color", Colors.White);
+        return label;
+    }
+
+    private static Label CreateShopPriceLabel(double cost)
+    {
+        var label = new Label
+        {
+            Text = $"{cost}g",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        label.AddThemeFontSizeOverride("font_size", 13);
+        label.AddThemeColorOverride("font_color", new Color(0.95f, 0.78f, 0.22f));
+        return label;
     }
 
     private void AddLandShopButton(string text, CityInteractionMode mode, Action toggle)

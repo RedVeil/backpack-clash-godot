@@ -8,6 +8,11 @@ namespace BackpackClash.UI;
 /// <summary>Miniature isometric footprint preview for shop cards (geometry cached per kind).</summary>
 public partial class ShopFootprintPreview : Control
 {
+    public ShopFootprintPreview()
+    {
+        ClipContents = true;
+    }
+
     private readonly IsometricGrid _grid = new();
     private string? _cachedKind;
     private Footprint? _cachedFootprint;
@@ -22,11 +27,20 @@ public partial class ShopFootprintPreview : Control
         QueueRedraw();
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationResized)
+            QueueRedraw();
+    }
+
     public override void _Draw()
     {
         if (_cachedFootprint is not { } footprint) return;
-        var area = CustomMinimumSize;
-        if (area.X < 4f || area.Y < 4f) area = new Vector2(CityBuilderUiLayout.ShopPreviewSize, CityBuilderUiLayout.ShopPreviewSize);
+        var area = Size;
+        if (area.X < 4f || area.Y < 4f)
+            area = CustomMinimumSize;
+        if (area.X < 4f || area.Y < 4f)
+            area = new Vector2(CityBuilderUiLayout.ShopPreviewSize, CityBuilderUiLayout.ShopPreviewSize);
 
         var cells = footprint.Cells.ToList();
         var minX = cells.Min(c => c.X);
