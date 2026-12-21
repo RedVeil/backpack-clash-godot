@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G07 status
+
+G07 ports full-map battlefield assembly, `prepareBattle`, directional navigation masks, and batched mask regeneration. Headless tests include `fixtures/godot/navigation/prepared-masks-seed-23.json` and the preparation/mask portions of `fixtures/godot/destruction/mask-regeneration-seed-33.json`. Military outputs keep the G06a.2 rigid rotation contract. See `docs/migration/G07_BATTLEFIELD_PREPARATION.md`.
+
 ## G06 status
 
 G06 ports shared build commands and authoritative city state: `CityState`, `RunState`, `GameplayCommands.Evaluate` / `Execute`, placement with explicit origin/rotation, military output checks, upgrades, `buyTile`, and `clearTerrain` integrated with G05 run bootstrap. Headless tests include full `fixtures/godot/land/acquire-and-place-seed-1.json` parity (`LandAcquisitionTests`) and `BuildCommandsTests`. See `docs/migration/G06_BUILD_COMMANDS.md`.
