@@ -46,6 +46,10 @@ dotnet test BackpackClash.sln -c Release --no-build
 
 Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `res://scenes/Main.tscn`.
 
+## G06 status
+
+G06 ports shared build commands and authoritative city state: `CityState`, `RunState`, `GameplayCommands.Evaluate` / `Execute`, placement with explicit origin/rotation, military output checks, upgrades, `buyTile`, and `clearTerrain` integrated with G05 run bootstrap. Headless tests include full `fixtures/godot/land/acquire-and-place-seed-1.json` parity (`LandAcquisitionTests`) and `BuildCommandsTests`. See `docs/migration/G06_BUILD_COMMANDS.md`.
+
 ## G05 status
 
 G05 ports `generateFullMap` (full-map:v2), `FullMapRuntime` validation, purchase frontiers, and `TileLand` acquisition. Terrain fixtures match via `GenerateForRunSeed` with prepared manifest config (direct run-seed RNG, as exported). Land tests cover pricing, purchase, rejections, and escalation.

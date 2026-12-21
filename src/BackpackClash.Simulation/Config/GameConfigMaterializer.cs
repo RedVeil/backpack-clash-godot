@@ -28,7 +28,9 @@ internal static class GameConfigMaterializer
             fight.GetProperty("meleeRange").GetDouble(),
             fight.GetProperty("towerNeutralReach").GetInt32());
 
-        var buildings = ConfigImmutability.Freeze(MaterializeBuildings(body.GetProperty("buildings"), schema2));
+        var buildingsElement = body.GetProperty("buildings");
+        var buildingKindOrder = buildingsElement.EnumerateObject().Select(p => p.Name).ToImmutableArray();
+        var buildings = ConfigImmutability.Freeze(MaterializeBuildings(buildingsElement, schema2));
         var units = ConfigImmutability.Freeze(MaterializeUnits(body.GetProperty("units")));
         var upgrades = ConfigImmutability.Freeze(MaterializeUpgrades(body.GetProperty("upgrades")));
         TerritoryConfig? territory = JsonPlainObject.HasProperty(body, "territory")
@@ -46,6 +48,7 @@ internal static class GameConfigMaterializer
             keepOrigin,
             shopConfig,
             combat,
+            buildingKindOrder,
             buildings,
             units,
             upgrades,

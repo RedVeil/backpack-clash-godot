@@ -1,0 +1,403 @@
+using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Geometry;
+
+namespace BackpackClash.Simulation.Sim;
+
+public abstract record GameplayCommand;
+
+public sealed record PlaceBuildingCommand(string Kind, int X, int Y, int Rot = 0, int Facing = 0) : GameplayCommand;
+
+public sealed record MoveBuildingCommand(string BuildingId, int X, int Y, int Rot) : GameplayCommand;
+
+public sealed record SetOutputDirectionCommand(string BuildingId, int Facing) : GameplayCommand;
+
+public sealed record UpgradeBuildingCommand(string BuildingId, string Into) : GameplayCommand;
+
+public sealed record GameplayBuyTileCommand(int X, int Y, int ExpectedPrice) : GameplayCommand;
+
+public sealed record GameplayClearTerrainCommand(int X, int Y) : GameplayCommand;
+
+public sealed record CommandPreview(
+    bool Legal,
+    string? Code,
+    string? Message,
+    double? GoldDelta,
+    string? BuildingId,
+    IReadOnlyList<FootprintCell>? Footprint,
+    FootprintCell? Output);
+
+public abstract record CommandResult
+{
+    public sealed record Success(RunState Run, CommandPreview Preview) : CommandResult;
+    public sealed record Rejection(RunState Run, string Code, string Message, CommandPreview Preview) : CommandResult;
+}
+
+public static class GameplayCommands
+{
+    public static CommandPreview Evaluate(RunState run, GameplayCommand command)
+    {
+        var shape = ParameterIssue(command);
+        if (shape is not null) return shape;
+        return command switch
+        {
+            PlaceBuildingCommand place => EvaluatePlace(run, place),
+            MoveBuildingCommand move => EvaluateMove(run, move),
+            SetOutputDirectionCommand facing => EvaluateFacing(run, facing),
+            UpgradeBuildingCommand upgrade => EvaluateUpgrade(run, upgrade),
+            GameplayBuyTileCommand buy => EvaluateLand(run, new BuyTileLandCommand(buy.X, buy.Y, buy.ExpectedPrice)),
+            GameplayClearTerrainCommand clear => EvaluateLand(run, new ClearTerrainLandCommand(clear.X, clear.Y)),
+            _ => Rejection("wrong-phase", "The command was not recognized.", new CommandQuote()),
+        };
+    }
+
+    public static CommandResult Execute(RunState run, GameplayCommand command)
+    {
+        var preview = Evaluate(run, command);
+        if (!preview.Legal || preview.Code is not null)
+        {
+            return new CommandResult.Rejection(
+                run,
+                preview.Code ?? "wrong-phase",
+                preview.Message ?? "The command was rejected.",
+                preview);
+        }
+        return new CommandResult.Success(Apply(run, command), preview);
+    }
+
+    private static RunState Apply(RunState run, GameplayCommand command) => command switch
+    {
+        PlaceBuildingCommand place => ApplyPlace(run, place),
+        MoveBuildingCommand move => ApplyMove(run, move),
+        SetOutputDirectionCommand facing => ApplyFacing(run, facing),
+        UpgradeBuildingCommand upgrade => ApplyUpgrade(run, upgrade),
+        GameplayBuyTileCommand buy => ApplyLand(run, new BuyTileLandCommand(buy.X, buy.Y, buy.ExpectedPrice)),
+        GameplayClearTerrainCommand clear => ApplyLand(run, new ClearTerrainLandCommand(clear.X, clear.Y)),
+        _ => run,
+    };
+
+    private static CommandPreview EvaluateLand(RunState run, LandCommand land)
+    {
+        var closed = BuildClosed(run);
+        if (closed is not null) return closed;
+        var param = LandCommandRunner.LandParameterIssue(land);
+        if (param.Code is not null) return Rejection(param.Code, param.Message!, new CommandQuote());
+        var outcome = LandCommandRunner.Run(run, land);
+        if (outcome is LandCommandOutcome.Fail fail)
+            return Rejection(fail.Code, fail.Message, CommandQuote.FromLand(fail.Quote));
+        return Legal(CommandQuote.FromLand(((LandCommandOutcome.Ok)outcome).Quote));
+    }
+
+    private static RunState ApplyLand(RunState run, LandCommand land)
+    {
+        var outcome = LandCommandRunner.Run(run, land);
+        if (outcome is not LandCommandOutcome.Ok ok)
+            throw new InvalidOperationException("Land command was rejected after evaluate accepted it.");
+        return ok.Run;
+    }
+
+    private static CommandPreview EvaluatePlace(RunState run, PlaceBuildingCommand command)
+    {
+        var closed = BuildClosed(run);
+        if (closed is not null) return closed;
+        if (!ShopCatalog.IsShopKind(run.Config, command.Kind))
+            return Rejection("not-shop-kind", "Only shop buildings can be bought.", new CommandQuote());
+        var facing = BuildingPlacement.FacingAt(
+            run.Config.Buildings[command.Kind].Footprint, command.Rot, command.Facing);
+        var cost = BuildingCatalog.RequireBuilding(run.Config, command.Kind).Cost;
+        var cells = PlacementRuntime.CellsFor(run.Config, command.Kind, command.X, command.Y, command.Rot);
+        var output = MilitaryOutput(run, command.Kind, command.X, command.Y, command.Rot, facing);
+        var quote = new CommandQuote
+        {
+            GoldDelta = -cost,
+            BuildingId = $"{command.Kind}-{run.City.NextId}",
+            Footprint = cells,
+            Output = output,
+        };
+        var door = DoorIssue(run, command.Kind, command.X, command.Y, command.Rot, facing);
+        if (door is not null) return Rejection(door.Value.Code, door.Value.Message, quote);
+        if (run.City.Gold < cost)
+            return Rejection("insufficient-gold", "Not enough gold.", quote);
+        return FootprintRejection(run, command.Kind, command.X, command.Y, command.Rot, quote);
+    }
+
+    private static RunState ApplyPlace(RunState run, PlaceBuildingCommand command)
+    {
+        var placed = PlacementMutations.PlaceBuilding(
+            run.City, command.Kind, command.X, command.Y, command.Rot, command.Facing, run.Prepared, run.Config);
+        if (placed is not PlacementMutationResult.Ok ok)
+            throw new InvalidOperationException($"placeBuilding rejected a command evaluate accepted: {((PlacementMutationResult.Fail)placed).Reason}");
+        return run with { City = ok.City };
+    }
+
+    private static CommandPreview EvaluateMove(RunState run, MoveBuildingCommand command)
+    {
+        var closed = BuildClosed(run);
+        if (closed is not null) return closed;
+        var current = FindBuilding(run, command.BuildingId);
+        if (current is null)
+            return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
+        var cells = PlacementRuntime.CellsFor(run.Config, current.Kind, command.X, command.Y, command.Rot);
+        var facing = BuildingPlacement.FacingAt(
+            run.Config.Buildings[current.Kind].Footprint, command.Rot, current.Facing);
+        var output = MilitaryOutput(run, current.Kind, command.X, command.Y, command.Rot, facing);
+        var fee = current.Locked ? PlacementRuntime.MoveFee(run.Config, current.Kind) : 0;
+        var quote = new CommandQuote
+        {
+            GoldDelta = -fee,
+            BuildingId = current.Id,
+            Footprint = cells,
+            Output = output,
+        };
+        if (BuildingCatalog.IsHeadquartersKind(current.Kind))
+            return Rejection("immovable", "The headquarters cannot be moved.", quote);
+        var fit = FootprintRejection(run, current.Kind, command.X, command.Y, command.Rot, quote, current.Id);
+        if (!fit.Legal) return fit;
+        if (run.City.Gold < fee)
+            return Rejection("insufficient-gold", "Not enough gold.", quote);
+        return Legal(quote);
+    }
+
+    private static RunState ApplyMove(RunState run, MoveBuildingCommand command)
+    {
+        var moved = PlacementMutations.MoveBuilding(
+            run.City, command.BuildingId, command.X, command.Y, command.Rot, run.Prepared, run.Config);
+        if (moved is not PlacementMutationResult.Ok ok)
+            throw new InvalidOperationException($"moveBuilding rejected a command evaluate accepted: {((PlacementMutationResult.Fail)moved).Reason}");
+        return run with { City = ok.City };
+    }
+
+    private static CommandPreview EvaluateFacing(RunState run, SetOutputDirectionCommand command)
+    {
+        var closed = BuildClosed(run);
+        if (closed is not null) return closed;
+        var current = FindBuilding(run, command.BuildingId);
+        if (current is null)
+            return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
+        var quote = new CommandQuote
+        {
+            GoldDelta = 0,
+            BuildingId = current.Id,
+            Footprint = current.Cells,
+            Output = BuildingFacing.AuthoredOutput(current, run.Config)?.Cell
+                       ?? BuildingFacing.OutputCell(current.Cells, command.Facing),
+        };
+        if (!BuildingCatalog.IsMilitaryKind(run.Config, current.Kind))
+            return Rejection("not-military", "Only military buildings have an output direction.", quote);
+        if (BuildingCatalog.HasAuthoredOutput(run.Config, current.Kind))
+            return Rejection(
+                "output-direction-fixed",
+                "This building turns its output with its rotation. Rotate the building instead.",
+                quote);
+        var issue = BuildingFacing.FacingIssue(run.City, current, command.Facing, run.Prepared, run.Config);
+        if (issue is not null)
+        {
+            var problem = BuildingFacing.OutputProblem(issue);
+            return Rejection(problem.Code, problem.Message, quote);
+        }
+        return Legal(quote);
+    }
+
+    private static RunState ApplyFacing(RunState run, SetOutputDirectionCommand command)
+    {
+        var next = PlacementMutations.SetFacing(run.City, command.BuildingId, command.Facing)
+                   ?? throw new InvalidOperationException("setFacing rejected a command evaluate accepted.");
+        return run with { City = next };
+    }
+
+    private static CommandPreview EvaluateUpgrade(RunState run, UpgradeBuildingCommand command)
+    {
+        var closed = BuildClosed(run);
+        if (closed is not null) return closed;
+        var current = FindBuilding(run, command.BuildingId);
+        if (current is null)
+            return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
+        var option = BuildingUpgrade.UpgradeOptions(run.Config, current.Kind)
+            .FirstOrDefault(row => row.Into == command.Into);
+        var output = MilitaryOutputCells(run, current.Kind, current.Cells, current.Rot, current.Facing);
+        if (option is null)
+            return Rejection("unknown-upgrade", "That building cannot specialize into that kind.", new CommandQuote
+            {
+                BuildingId = current.Id,
+                Footprint = current.Cells,
+                Output = output,
+            });
+        var quote = new CommandQuote
+        {
+            GoldDelta = -option.Cost,
+            BuildingId = current.Id,
+            Footprint = current.Cells,
+            Output = output,
+        };
+        var intoCells = PlacementRuntime.CellsFor(run.Config, option.Into, current.X, current.Y, current.Rot);
+        var sameFootprint = SameCells(intoCells, current.Cells)
+                            && BuildingPlacement.FacingAt(
+                                run.Config.Buildings[option.Into].Footprint, current.Rot, current.Facing)
+                            == current.Facing;
+        if (!sameFootprint)
+            return Rejection(
+                "footprint-changed",
+                "A specialization keeps the footprint of the building it replaces.",
+                quote);
+        if (run.City.Territory.Map is not null)
+        {
+            var block = LandCheck.ConstructionBlock(run.City.Territory, option.Into, current.Cells, run.Prepared, run.Config);
+            if (block is not null)
+                return Rejection(block, LandCheck.LandBlockMessage(block), quote);
+        }
+        if (run.City.Gold < option.Cost)
+            return Rejection("insufficient-gold", "Not enough gold.", quote);
+        return Legal(quote);
+    }
+
+    private static RunState ApplyUpgrade(RunState run, UpgradeBuildingCommand command)
+    {
+        var next = BuildingUpgrade.UpgradeBuilding(run.City, command.BuildingId, command.Into, run.Config)
+                   ?? throw new InvalidOperationException("upgradeBuilding rejected a command evaluate accepted.");
+        return run with { City = next };
+    }
+
+    private static CommandPreview FootprintRejection(
+        RunState run,
+        string kind,
+        int originX,
+        int originY,
+        int rot,
+        CommandQuote quote,
+        string? ignoreId = null)
+    {
+        var blocked = PlacementRuntime.FootprintIssue(
+            run.City.Buildings, run.City.Territory, kind, originX, originY, rot, run.Prepared, run.Config, ignoreId);
+        if (blocked == "bounds")
+            return Rejection("out-of-bounds", "The footprint is out of bounds.", quote);
+        if (blocked == "overlap")
+            return Rejection("overlap", "The footprint overlaps another building.", quote);
+        if (blocked is not null)
+            return Rejection(blocked, LandCheck.LandBlockMessage(blocked), quote);
+        return Legal(quote);
+    }
+
+    private static (string Code, string Message)? DoorIssue(
+        RunState run,
+        string kind,
+        int originX,
+        int originY,
+        int rot,
+        int facing)
+    {
+        if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
+        var probe = PreviewBuilding(run, kind, originX, originY, rot, facing);
+        var issue = BuildingFacing.FacingIssue(run.City, probe, facing, run.Prepared, run.Config);
+        return issue is null ? null : BuildingFacing.OutputProblem(issue);
+    }
+
+    private static FootprintCell? MilitaryOutput(
+        RunState run,
+        string kind,
+        int originX,
+        int originY,
+        int rot,
+        int facing)
+    {
+        if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
+        return BuildingFacing.BuildingOutput(PreviewBuilding(run, kind, originX, originY, rot, facing), run.Config);
+    }
+
+    private static FootprintCell? MilitaryOutputCells(
+        RunState run,
+        string kind,
+        IReadOnlyList<FootprintCell> cells,
+        int rot,
+        int facing)
+    {
+        if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
+        var box = BuildingPlacement.FootprintBounds(cells);
+        var probe = new PlacedBuilding(
+            "preview", kind, box.X, box.Y, box.W, box.H, rot, facing, cells, false, false);
+        return BuildingFacing.BuildingOutput(probe, run.Config);
+    }
+
+    private static PlacedBuilding PreviewBuilding(
+        RunState run,
+        string kind,
+        int originX,
+        int originY,
+        int rot,
+        int facing) =>
+        PlacedBuilding.Make(run.Config, kind, "preview", originX, originY, rot, facing);
+
+    private static bool SameCells(IReadOnlyList<FootprintCell> a, IReadOnlyList<FootprintCell> b) =>
+        a.Count == b.Count && a.Zip(b).All(pair => pair.First.X == pair.Second.X && pair.First.Y == pair.Second.Y);
+
+    private static PlacedBuilding? FindBuilding(RunState run, string id) =>
+        run.City.Buildings.FirstOrDefault(b => b.Id == id);
+
+    private static CommandPreview? ParameterIssue(GameplayCommand command)
+    {
+        switch (command)
+        {
+            case PlaceBuildingCommand place:
+                if (!IsCoordinate(place.X) || !IsCoordinate(place.Y))
+                    return Rejection("invalid-coordinate", "Coordinates must be integers.", new CommandQuote());
+                if (!IsRotation(place.Rot))
+                    return Rejection("invalid-rotation", "Rotation must be 0, 1, 2, or 3.", new CommandQuote());
+                if (!IsFacing(place.Facing))
+                    return Rejection("invalid-facing", "Facing must be 0, 1, 2, or 3.", new CommandQuote());
+                break;
+            case MoveBuildingCommand move:
+                if (!IsCoordinate(move.X) || !IsCoordinate(move.Y))
+                    return Rejection("invalid-coordinate", "Coordinates must be integers.", new CommandQuote());
+                if (!IsRotation(move.Rot))
+                    return Rejection("invalid-rotation", "Rotation must be 0, 1, 2, or 3.", new CommandQuote());
+                break;
+            case SetOutputDirectionCommand facing:
+                if (!IsFacing(facing.Facing))
+                    return Rejection("invalid-facing", "Facing must be 0, 1, 2, or 3.", new CommandQuote());
+                break;
+            case GameplayBuyTileCommand buy:
+                if (!IsCoordinate(buy.X) || !IsCoordinate(buy.Y))
+                    return Rejection("invalid-coordinate", "Coordinates must be integers.", new CommandQuote());
+                if (buy.ExpectedPrice < 0)
+                    return Rejection("invalid-price", "The expected price must be a non-negative integer.", new CommandQuote());
+                break;
+            case GameplayClearTerrainCommand clear:
+                if (!IsCoordinate(clear.X) || !IsCoordinate(clear.Y))
+                    return Rejection("invalid-coordinate", "Coordinates must be integers.", new CommandQuote());
+                break;
+        }
+        return null;
+    }
+
+    private static CommandPreview? BuildClosed(RunState run)
+    {
+        if (run.Over) return Rejection("run-complete", "The run is over.", new CommandQuote());
+        if (run.Phase != GameplayPhase.Build)
+            return Rejection("wrong-phase", $"That action is not available during {run.Phase.ToString().ToLowerInvariant()}.", new CommandQuote());
+        return null;
+    }
+
+    private static bool IsCoordinate(int value) => true;
+
+    private static bool IsRotation(int value) => value is >= 0 and <= 3;
+
+    private static bool IsFacing(int value) => value is >= 0 and <= 3;
+
+    private static CommandPreview Rejection(string code, string message, CommandQuote quote) =>
+        new(false, code, message, quote.GoldDelta, quote.BuildingId, quote.Footprint, quote.Output);
+
+    private static CommandPreview Legal(CommandQuote quote) =>
+        new(true, null, null, quote.GoldDelta, quote.BuildingId, quote.Footprint, quote.Output);
+
+    private sealed class CommandQuote
+    {
+        public double? GoldDelta { get; init; }
+        public string? BuildingId { get; init; }
+        public IReadOnlyList<FootprintCell>? Footprint { get; init; }
+        public FootprintCell? Output { get; init; }
+
+        public static CommandQuote FromLand(LandQuote quote) => new()
+        {
+            GoldDelta = quote.GoldDelta,
+            Footprint = quote.Footprint,
+        };
+    }
+}
