@@ -13,10 +13,10 @@ public enum ShopToolbarCategory
 
 public static class ShopCategories
 {
-    public static ShopToolbarCategory CategoryFor(BuildingDefinition definition)
+    public static ShopToolbarCategory CategoryFor(BuildingDefinition definition, string kind)
     {
         if (definition.IsMilitary) return ShopToolbarCategory.Military;
-        if (definition.IsTower) return ShopToolbarCategory.Defense;
+        if (definition.IsTower || kind == "wall") return ShopToolbarCategory.Defense;
         return ShopToolbarCategory.Economy;
     }
 
@@ -29,7 +29,7 @@ public static class ShopCategories
         foreach (var kind in shop.Kinds)
         {
             if (!config.Buildings.TryGetValue(kind, out var def)) continue;
-            if (CategoryFor(def) == category)
+            if (CategoryFor(def, kind) == category)
                 list.Add(kind);
         }
 

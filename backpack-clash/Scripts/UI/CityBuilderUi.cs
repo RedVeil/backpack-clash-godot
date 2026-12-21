@@ -25,15 +25,32 @@ public partial class CityBuilderUi : CanvasLayer
     private PanelContainer _debugPanel = null!;
     private PanelContainer _legendPanel = null!;
     private LineEdit _seedInput = null!;
+    private Button? _moveButton;
+    private HBoxContainer? _facingRow;
+    private IsoMapController? _subscribedMap;
+    private bool _uiBound;
 
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
     [Signal] public delegate void ResetCameraRequestedEventHandler();
 
+    public bool IsBound => _uiBound;
+
+    public void RebindInteraction(CityBuilderInteraction interaction) => _interaction = interaction;
+
     public void Bind(IsoMapController map, CityBuilderInteraction interaction)
     {
+        if (_subscribedMap is not null)
+        {
+            _subscribedMap.InteractionChanged -= OnInteractionChanged;
+            _subscribedMap.PreviewChanged -= OnPreviewChanged;
+        }
+
         _map = map;
         _interaction = interaction;
         map.InteractionChanged += OnInteractionChanged;
+        map.PreviewChanged += OnPreviewChanged;
+        _subscribedMap = map;
+        _uiBound = true;
     }
 
     public override void _Ready()
@@ -58,6 +75,14 @@ public partial class CityBuilderUi : CanvasLayer
         RefreshHud();
         RebuildShopRow();
         RefreshContext();
+        _statusLine.Text = "";
+    }
+
+    public void ClearOnRegenerate()
+    {
+        _statusLine.Text = "";
+        if (_contextPanel is not null)
+            _contextPanel.Text = "Regenerating map…";
     }
 
     private void OnInteractionChanged()
@@ -65,9 +90,12 @@ public partial class CityBuilderUi : CanvasLayer
         if (_session is not null && _interaction is not null)
             _session = _session.WithRun(_interaction.Run);
         RefreshHud();
+        RebuildShopRow();
         RefreshContext();
         _statusLine.Text = DescribeModeStatus();
     }
+
+    private void OnPreviewChanged() => RefreshContext();
 
     private void RefreshHud()
     {
@@ -93,34 +121,49 @@ public partial class CityBuilderUi : CanvasLayer
             builder.AppendLine(def.Label);
             builder.AppendLine($"Kind: {selected.Kind}");
             builder.AppendLine($"HP: {def.Hp}  Cost paid: {def.Cost}");
-            if (!selected.Locked)
-                builder.AppendLine($"Move fee: {PlacementRuntime.MoveFee(_session.Config, selected.Kind)} gold");
-            var output = BuildingFacing.ResolvedOutput(selected, _session.Config);
-            if (output is not null)
-                builder.AppendLine($"Military output: ({output.Value.Cell.X}, {output.Value.Cell.Y}) facing {output.Value.Facing}");
-            RebuildUpgradeButtons(selected);
-        }
-        else
-        {
-            foreach (var child in _upgradeRow.GetChildren())
-                child.QueueFree();
-        }
+            var moveFee = CityBuilderInteraction.DisplayedMoveFee(selected, _session.Config);
+            builder.AppendLine($"Move fee: {moveFee} gold");
+            if (BuildingCatalog.IsMilitaryKind(_session.Config, selected.Kind))
+            {
+                var output = BuildingFacing.ResolvedOutput(selected, _session.Config);
+                if (output is not null)
+                    builder.AppendLine(
+                        $"Military output: ({output.Value.Cell.X}, {output.Value.Cell.Y}) facing {output.Value.Facing}");
+            }
 
-        if (selected is null && _interaction.Mode == CityInteractionMode.PlaceBuilding && _interaction.PlacementKind is not null)
+            RebuildUpgradeButtons(selected);
+            RebuildFacingButtons();
+            UpdateMoveButton(selected);
+        }
+        else if (_interaction.Mode == CityInteractionMode.PlaceBuilding && _interaction.PlacementKind is not null)
         {
+            ClearUpgradeAndFacing();
             var kind = _interaction.PlacementKind;
             var def = _session.Config.Buildings[kind];
             builder.AppendLine($"Placing {def.Label} ({def.Cost} gold)");
             builder.AppendLine("R: rotate   F: cycle output   Esc / RMB: cancel");
             builder.AppendLine("Shift+click: place repeatedly");
+            if (_interaction.CanConfigureOutput(kind))
+                RebuildPlacementFacingButtons();
+            _moveButton!.Disabled = true;
         }
         else if (_interaction.Mode == CityInteractionMode.MoveBuilding)
         {
+            ClearUpgradeAndFacing();
+            var source = _interaction.MoveSourceBuilding;
+            if (source is not null)
+            {
+                var fee = CityBuilderInteraction.DisplayedMoveFee(source, _session.Config);
+                builder.AppendLine($"Move fee: {fee} gold");
+            }
+
             builder.AppendLine("Move building — click destination");
             builder.AppendLine("R: rotate   Esc / RMB: cancel");
+            _moveButton!.Disabled = true;
         }
         else if (_interaction.Mode == CityInteractionMode.BuyLand)
         {
+            ClearUpgradeAndFacing();
             var quote = _session.LandPrice;
             builder.AppendLine($"Buy land — price {quote.Price} gold");
             builder.AppendLine($"Purchases until increase: {quote.Remaining}");
@@ -128,17 +171,28 @@ public partial class CityBuilderUi : CanvasLayer
         }
         else if (_interaction.Mode == CityInteractionMode.ClearTerrain)
         {
+            ClearUpgradeAndFacing();
             builder.AppendLine("Clear terrain — click owned clearable tiles");
             builder.AppendLine("Esc / RMB: exit");
+            _moveButton!.Disabled = true;
         }
         else
         {
+            ClearUpgradeAndFacing();
             builder.AppendLine("Click a building to inspect it.");
             builder.AppendLine("Choose Economy / Military / Defense to build.");
+            _moveButton!.Disabled = true;
         }
 
-        if (_interaction.ActiveRejection is not null)
-            builder.AppendLine($"\n{_interaction.ActiveRejection}");
+        var cost = _interaction.HoverCostSummary();
+        if (cost is not null)
+            builder.AppendLine(cost);
+
+        if (_interaction.Mode != CityInteractionMode.Idle || _interaction.HoverX is not null)
+        {
+            if (_interaction.ActiveRejection is not null)
+                builder.AppendLine(_interaction.ActiveRejection);
+        }
 
         _contextPanel.Text = builder.ToString().TrimEnd();
     }
@@ -207,6 +261,7 @@ public partial class CityBuilderUi : CanvasLayer
             btn.Pressed += () =>
             {
                 _interaction?.SelectCategory(local);
+                _map?.NotifyInteractionChanged();
                 RebuildShopRow();
                 OnInteractionChanged();
             };
@@ -272,13 +327,19 @@ public partial class CityBuilderUi : CanvasLayer
         {
             var def = _session.Config.Buildings[kind];
             var affordable = _session.Gold >= def.Cost;
-            var label = $"{def.Label}\n{def.Cost}g";
             var btn = new Button
             {
-                Text = label,
                 Disabled = !affordable,
-                TooltipText = kind,
+                TooltipText = $"{def.Label} ({kind})",
             };
+            var row = new HBoxContainer();
+            row.AddChild(new ColorRect
+            {
+                CustomMinimumSize = new Vector2(28, 28),
+                Color = BuildingVisuals.IconColor(kind, _session.Config),
+            });
+            row.AddChild(new Label { Text = $"{def.Label}\n{def.Cost}g" });
+            btn.AddChild(row);
             btn.Pressed += () =>
             {
                 _interaction.BeginPlace(kind);
@@ -313,14 +374,17 @@ public partial class CityBuilderUi : CanvasLayer
         v.AddChild(_contextPanel);
         _upgradeRow = new VBoxContainer();
         v.AddChild(_upgradeRow);
-        v.AddChild(ActionButton("Move", () =>
+        _facingRow = new HBoxContainer();
+        v.AddChild(_facingRow);
+        _moveButton = ActionButton("Move", () =>
         {
             if (_interaction?.SelectedBuildingId is not null)
             {
                 _interaction.BeginMove(_interaction.SelectedBuildingId);
                 OnInteractionChanged();
             }
-        }));
+        });
+        v.AddChild(_moveButton);
         v.AddChild(ActionButton("Cancel selection / mode", () =>
         {
             _interaction?.CancelModes(keepSelection: false);
@@ -434,6 +498,67 @@ public partial class CityBuilderUi : CanvasLayer
         wrap.AddChild(toggle);
         wrap.AddChild(_legendPanel);
         return wrap;
+    }
+
+    private void UpdateMoveButton(PlacedBuilding selected)
+    {
+        if (_moveButton is null) return;
+        _moveButton.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
+    }
+
+    private void ClearUpgradeAndFacing()
+    {
+        foreach (var child in _upgradeRow.GetChildren())
+            child.QueueFree();
+        if (_facingRow is not null)
+        {
+            foreach (var child in _facingRow.GetChildren())
+                child.QueueFree();
+        }
+    }
+
+    private void RebuildFacingButtons()
+    {
+        if (_facingRow is null || _interaction is null || !_interaction.CanConfigureOutputWhileSelected()) return;
+        foreach (var child in _facingRow.GetChildren())
+            child.QueueFree();
+        for (var facing = 0; facing < 4; facing++)
+        {
+            var local = facing;
+            var btn = new Button { Text = $"Out {local}" };
+            btn.Pressed += () =>
+            {
+                if (_interaction!.SetOutputFacing(local))
+                {
+                    _map?.RefreshAfterCommand();
+                    OnInteractionChanged();
+                }
+            };
+            _facingRow.AddChild(btn);
+        }
+    }
+
+    private void RebuildPlacementFacingButtons()
+    {
+        if (_facingRow is null || _interaction is null) return;
+        foreach (var child in _facingRow.GetChildren())
+            child.QueueFree();
+        for (var facing = 0; facing < 4; facing++)
+        {
+            var local = facing;
+            var btn = new Button
+            {
+                Text = $"Out {local}",
+                Disabled = _interaction.PlacementFacing == local,
+            };
+            btn.Pressed += () =>
+            {
+                _interaction!.SetOutputFacing(local);
+                OnInteractionChanged();
+                _map?.NotifyInteractionChanged();
+            };
+            _facingRow.AddChild(btn);
+        }
     }
 
     private static VSeparator VSep() => new() { MouseFilter = Control.MouseFilterEnum.Ignore };

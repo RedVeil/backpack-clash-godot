@@ -17,8 +17,11 @@ public partial class IsoMapController : Node2D
     private Vector2 _lastCameraPosition;
     private Vector2 _lastCameraZoom = Vector2.One;
     private bool _pointerInsideWindow = true;
+    private int? _lastHoverX;
+    private int? _lastHoverY;
 
     [Signal] public delegate void InteractionChangedEventHandler();
+    [Signal] public delegate void PreviewChangedEventHandler();
     [Signal] public delegate void TileHoveredEventHandler(bool onMap, int x, int y);
 
     public IsoMapTerrainLayer Terrain => _terrain!;
@@ -48,40 +51,44 @@ public partial class IsoMapController : Node2D
     public void LoadSession(MapSession session, Vector2 viewportSize)
     {
         _session = session;
-        RefreshVisuals();
+        _terrain!.SetSession(session);
+        _buildings!.SetSession(session, _interaction?.SelectedBuildingId);
+        if (_interaction is not null)
+            _preview!.Bind(session, _interaction);
+        _overlay!.SetSession(session);
+        _overlay.SetSelection(null, null);
         ClearPointerState();
         _camera!.FrameMap(session, viewportSize);
         SyncCameraCache();
         UpdateHoverFromPointerState();
     }
 
-    public void RefreshVisuals()
-    {
-        if (_session is null) return;
-        _terrain!.SetSession(_session);
-        _buildings!.SetSession(_session, _interaction?.SelectedBuildingId);
-        if (_interaction is not null)
-            _preview!.Bind(_session, _interaction);
-        _overlay!.SetSession(_session);
-    }
-
     public void RefreshAfterCommand()
     {
         if (_session is null || _interaction is null) return;
         _session = _session.WithRun(_interaction.Run);
-        _terrain!.SetSession(_session);
-        _terrain.RefreshOwnershipOnly();
+        _terrain!.RefreshOwnershipOnly();
         _buildings!.SetSession(_session, _interaction.SelectedBuildingId);
-        _preview!.Bind(_session, _interaction);
+        _preview!.Bind(_session, _interaction, forceRedraw: true);
         EmitSignal(SignalName.InteractionChanged);
+    }
+
+    public void RefreshSelectionOnly()
+    {
+        if (_session is null || _interaction is null) return;
+        _buildings!.SetSession(_session, _interaction.SelectedBuildingId);
+        _overlay!.SetSelection(null, null);
     }
 
     public void ClearPointerState()
     {
         _overlay!.SetHover(null, null);
-        EmitSignal(SignalName.TileHovered, false, -1, -1);
+        _overlay.SetSelection(null, null);
+        _lastHoverX = _lastHoverY = null;
         _interaction?.SetHover(null, null);
-        _preview?.Refresh();
+        _preview?.RefreshIfPreviewChanged();
+        EmitSignal(SignalName.TileHovered, false, -1, -1);
+        EmitSignal(SignalName.PreviewChanged);
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -94,7 +101,7 @@ public partial class IsoMapController : Node2D
             if (key.Keycode == Key.Escape)
             {
                 _interaction.CancelModes(keepSelection: false);
-                AfterInteractionChange();
+                AfterInteractionChange(clearSelection: true);
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -107,7 +114,7 @@ public partial class IsoMapController : Node2D
                 return;
             }
 
-            if (key.Keycode == Key.F)
+            if (key.Keycode == Key.F && _interaction.Mode == CityInteractionMode.PlaceBuilding)
             {
                 _interaction.CycleOutputFacing();
                 AfterInteractionChange();
@@ -123,7 +130,7 @@ public partial class IsoMapController : Node2D
             if (button.ButtonIndex == MouseButton.Right && button.Pressed)
             {
                 _interaction.CancelModes(keepSelection: false);
-                AfterInteractionChange();
+                AfterInteractionChange(clearSelection: true);
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -150,11 +157,8 @@ public partial class IsoMapController : Node2D
     public override void _Process(double delta)
     {
         if (_camera is null) return;
-
         if (_camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom)
             SyncCameraCache();
-
-        UpdateHoverFromPointerState();
     }
 
     public override void _Notification(int what)
@@ -208,28 +212,46 @@ public partial class IsoMapController : Node2D
             return;
         }
 
+        if (_lastHoverX == x && _lastHoverY == y) return;
+
+        _lastHoverX = x;
+        _lastHoverY = y;
         _overlay!.SetHover(x, y);
-        _interaction?.SetHover(x, y);
-        _preview?.Refresh();
+        var previewChanged = _interaction?.SetHover(x, y) ?? false;
+        if (previewChanged)
+        {
+            _preview?.RefreshIfPreviewChanged();
+            EmitSignal(SignalName.PreviewChanged);
+        }
+
         EmitSignal(SignalName.TileHovered, true, x, y);
     }
 
     private void ClearHoverOnly()
     {
+        if (_lastHoverX is null && _lastHoverY is null && _interaction?.HoverX is null) return;
+        _lastHoverX = _lastHoverY = null;
         _overlay!.SetHover(null, null);
-        _interaction?.SetHover(null, null);
-        _preview?.Refresh();
+        if (_interaction?.SetHover(null, null) == true)
+        {
+            _preview?.RefreshIfPreviewChanged();
+            EmitSignal(SignalName.PreviewChanged);
+        }
+
         EmitSignal(SignalName.TileHovered, false, -1, -1);
     }
 
     public void NotifyInteractionChanged() => AfterInteractionChange();
 
-    private void AfterInteractionChange()
+    private void AfterInteractionChange(bool clearSelection = false)
     {
+        if (clearSelection)
+            _overlay?.SetSelection(null, null);
         if (_session is not null && _interaction is not null)
             _buildings!.SetSession(_session, _interaction.SelectedBuildingId);
-        _preview?.Refresh();
+        _preview?.RefreshIfPreviewChanged();
         EmitSignal(SignalName.InteractionChanged);
+        EmitSignal(SignalName.PreviewChanged);
     }
 
     private bool ShouldBlockMapInteraction()
@@ -241,8 +263,10 @@ public partial class IsoMapController : Node2D
     private void SyncCameraCache()
     {
         if (_camera is null) return;
+        var moved = _camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom;
         _lastCameraPosition = _camera.Position;
         _lastCameraZoom = _camera.Zoom;
+        if (moved) UpdateHoverFromPointerState();
     }
 
     private bool TryPickTile(Vector2 screenPos, out int x, out int y)

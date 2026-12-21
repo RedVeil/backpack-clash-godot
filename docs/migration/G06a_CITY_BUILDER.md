@@ -63,9 +63,15 @@ Expect log: `G06a city builder loaded seed=…`.
 9. UI hover — moving over panels does not pick tiles; wheel/drag over UI blocked.
 10. Debug panel hidden by default; ownership toggle still available.
 
+## Performance notes
+
+- Hover preview uses `PreviewRevision` / cached coordinates; `Evaluate` is not called every frame.
+- Frontier and clearable highlights are cached until territory or mode changes.
+- Terrain is not rebuilt on selection-only updates; ownership refreshes in place after land commands.
+
 ## Limitations
 
-- Placeholder isometric tiles only (no sprite art).
-- Upgrade / move actions are panel buttons; facing uses **F** and is listed in the context panel (no on-map compass widget).
+- Placeholder isometric tiles and procedural silhouettes (no sprite art).
+- Output direction uses panel **Out 0–3** buttons and **F** during placement (not during move).
 - Interactive visuals are not recorded in CI on the default cloud image (no Godot binary / display).
 - `MapViewerUi.cs` remains in tree but is unused (replaced by `CityBuilderUi`).

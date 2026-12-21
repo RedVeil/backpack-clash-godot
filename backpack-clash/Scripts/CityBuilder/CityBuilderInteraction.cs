@@ -25,6 +25,9 @@ public sealed class CityBuilderInteraction
     public int? HoverX { get; private set; }
     public int? HoverY { get; private set; }
     public CommandPreview? ActivePreview { get; private set; }
+    public int PreviewRevision { get; private set; }
+    public int RunRevision { get; private set; }
+
     public string? ActiveRejection => ActivePreview is { Legal: false } p ? p.Message : null;
 
     public CityBuilderInteraction(RunState run) => Run = run;
@@ -32,14 +35,16 @@ public sealed class CityBuilderInteraction
     public void ResetRun(RunState run)
     {
         Run = run;
+        RunRevision++;
         CancelModes(keepSelection: false);
     }
 
     public void SelectCategory(ShopToolbarCategory category)
     {
+        if (category != SelectedCategory)
+            CancelModes(keepSelection: false);
         SelectedCategory = category;
-        if (category == ShopToolbarCategory.Land) return;
-        CancelModes(keepSelection: true);
+        InvalidatePreview();
     }
 
     public void SelectBuilding(string? buildingId)
@@ -47,7 +52,7 @@ public sealed class CityBuilderInteraction
         SelectedBuildingId = buildingId;
         if (Mode is CityInteractionMode.MoveBuilding or CityInteractionMode.PlaceBuilding)
             CancelModes(keepSelection: true);
-        RecalculatePreview();
+        InvalidatePreview();
     }
 
     public void BeginPlace(string kind)
@@ -58,7 +63,7 @@ public sealed class CityBuilderInteraction
         PlacementRotation = 0;
         PlacementFacing = 0;
         Mode = CityInteractionMode.PlaceBuilding;
-        RecalculatePreview();
+        InvalidatePreview();
     }
 
     public void BeginMove(string buildingId)
@@ -70,7 +75,7 @@ public sealed class CityBuilderInteraction
         PlacementRotation = building.Rot;
         PlacementFacing = building.Facing;
         Mode = CityInteractionMode.MoveBuilding;
-        RecalculatePreview();
+        InvalidatePreview();
     }
 
     public void BeginBuyLand() => EnterLandMode(CityInteractionMode.BuyLand);
@@ -82,7 +87,7 @@ public sealed class CityBuilderInteraction
         PlacementKind = null;
         SelectedBuildingId = null;
         Mode = mode;
-        RecalculatePreview();
+        InvalidatePreview();
     }
 
     public void CancelModes(bool keepSelection = false)
@@ -92,23 +97,33 @@ public sealed class CityBuilderInteraction
         PlacementRotation = 0;
         PlacementFacing = 0;
         if (!keepSelection) SelectedBuildingId = null;
-        RecalculatePreview();
+        InvalidatePreview();
     }
 
     public void RotatePlacement()
     {
         if (Mode is not (CityInteractionMode.PlaceBuilding or CityInteractionMode.MoveBuilding)) return;
         PlacementRotation = (PlacementRotation + 1) % 4;
-        RecalculatePreview();
+        ForcePreviewRefresh();
     }
 
     public void CycleOutputFacing()
     {
-        if (Mode is not (CityInteractionMode.PlaceBuilding or CityInteractionMode.MoveBuilding)) return;
-        if (PlacementKind is null || !BuildingCatalog.IsMilitaryKind(Run.Config, PlacementKind)) return;
-        if (BuildingCatalog.HasAuthoredOutput(Run.Config, PlacementKind)) return;
+        if (Mode != CityInteractionMode.PlaceBuilding) return;
+        if (PlacementKind is null || !CanConfigureOutput(PlacementKind)) return;
         PlacementFacing = (PlacementFacing + 1) % 4;
-        RecalculatePreview();
+        ForcePreviewRefresh();
+    }
+
+    public bool CanConfigureOutput(string kind) =>
+        BuildingCatalog.IsMilitaryKind(Run.Config, kind)
+        && !BuildingCatalog.HasAuthoredOutput(Run.Config, kind);
+
+    public bool CanConfigureOutputWhileSelected()
+    {
+        if (Mode != CityInteractionMode.Idle || SelectedBuildingId is null) return false;
+        var building = FindBuilding(SelectedBuildingId);
+        return building is not null && CanConfigureOutput(building.Kind);
     }
 
     public bool SetOutputFacing(int facing)
@@ -117,32 +132,43 @@ public sealed class CityBuilderInteraction
         if (Mode == CityInteractionMode.Idle && SelectedBuildingId is not null)
         {
             var building = FindBuilding(SelectedBuildingId);
-            if (building is null || !BuildingCatalog.IsMilitaryKind(Run.Config, building.Kind)) return false;
-            if (BuildingCatalog.HasAuthoredOutput(Run.Config, building.Kind)) return false;
+            if (building is null || !CanConfigureOutput(building.Kind)) return false;
             var preview = GameplayCommands.Evaluate(Run, new SetOutputDirectionCommand(building.Id, facing));
             if (!preview.Legal) return false;
             Run = ApplySuccess(GameplayCommands.Execute(Run, new SetOutputDirectionCommand(building.Id, facing)));
-            RecalculatePreview();
+            RunRevision++;
+            InvalidatePreview();
             return true;
         }
 
-        if (Mode is CityInteractionMode.PlaceBuilding or CityInteractionMode.MoveBuilding)
+        if (Mode == CityInteractionMode.PlaceBuilding && PlacementKind is not null && CanConfigureOutput(PlacementKind))
         {
-            if (PlacementKind is null || !BuildingCatalog.IsMilitaryKind(Run.Config, PlacementKind)) return false;
-            if (BuildingCatalog.HasAuthoredOutput(Run.Config, PlacementKind)) return false;
             PlacementFacing = facing;
-            RecalculatePreview();
+            ForcePreviewRefresh();
             return true;
         }
 
         return false;
     }
 
-    public void SetHover(int? x, int? y)
+    public bool SetHover(int? x, int? y)
     {
+        if (HoverX == x && HoverY == y) return false;
         HoverX = x;
         HoverY = y;
         RecalculatePreview();
+        return true;
+    }
+
+    public string? HoverCostSummary()
+    {
+        if (Mode == CityInteractionMode.Idle || HoverX is null) return null;
+        var preview = ActivePreview;
+        if (preview?.GoldDelta is double delta)
+            return delta == 0 ? "Cost: free" : $"Cost: {(int)Math.Round(-delta)} gold";
+        if (Mode == CityInteractionMode.BuyLand)
+            return $"Cost: {CurrentLandPrice.Price} gold";
+        return null;
     }
 
     public bool TryExecuteAt(int x, int y, bool keepModeAfterSuccess)
@@ -166,6 +192,7 @@ public sealed class CityBuilderInteraction
         var previousMode = Mode;
         var selectedId = SelectedBuildingId;
         Run = ApplySuccess(executed);
+        RunRevision++;
         if (previousMode == CityInteractionMode.MoveBuilding)
         {
             SelectedBuildingId = selectedId;
@@ -173,16 +200,16 @@ public sealed class CityBuilderInteraction
         }
         else if (previousMode is CityInteractionMode.BuyLand or CityInteractionMode.ClearTerrain)
         {
-            /* consecutive land actions */
+            /* stay in land mode */
         }
         else if (previousMode == CityInteractionMode.PlaceBuilding && keepModeAfterSuccess)
         {
-            /* shift+click repeat placement */
+            /* shift+click */
         }
         else
             CancelModes(keepSelection: false);
 
-        RecalculatePreview();
+        InvalidatePreview();
         return true;
     }
 
@@ -192,9 +219,13 @@ public sealed class CityBuilderInteraction
         var result = GameplayCommands.Execute(Run, new UpgradeBuildingCommand(SelectedBuildingId, into));
         if (result is CommandResult.Rejection) return false;
         Run = ApplySuccess(result);
-        RecalculatePreview();
+        RunRevision++;
+        InvalidatePreview();
         return true;
     }
+
+    public static int DisplayedMoveFee(PlacedBuilding building, GameConfigRoot config) =>
+        building.Locked ? PlacementRuntime.MoveFee(config, building.Kind) : 0;
 
     public LandPriceQuote CurrentLandPrice =>
         TileLand.LandPrice(Run.City.Territory, Run.Procedural.FullMap.Pricing, Run.FreeLandUnlocks);
@@ -207,9 +238,45 @@ public sealed class CityBuilderInteraction
             ? FindBuilding(SelectedBuildingId)
             : null;
 
+    public bool IsOutputBlocked(CommandPreview? preview) =>
+        preview is { Legal: false, Code: not null } p
+        && p.Code.StartsWith("output", StringComparison.Ordinal);
+
+    private void InvalidatePreview() => RecalculatePreview();
+
+    private void ForcePreviewRefresh()
+    {
+        RecalculatePreview();
+        PreviewRevision++;
+    }
+
     private void RecalculatePreview()
     {
-        ActivePreview = HoverX is int x && HoverY is int y ? PreviewForTile(x, y) : null;
+        CommandPreview? next = HoverX is int x && HoverY is int y ? PreviewForTile(x, y) : null;
+        if (PreviewsEqual(ActivePreview, next)) return;
+        ActivePreview = next;
+        PreviewRevision++;
+    }
+
+    private static bool PreviewsEqual(CommandPreview? a, CommandPreview? b)
+    {
+        if (a is null && b is null) return true;
+        if (a is null || b is null) return false;
+        return a.Legal == b.Legal
+               && a.Code == b.Code
+               && a.Message == b.Message
+               && a.GoldDelta == b.GoldDelta
+               && CellsEqual(a.Footprint, b.Footprint)
+               && a.Output == b.Output;
+    }
+
+    private static bool CellsEqual(IReadOnlyList<FootprintCell>? a, IReadOnlyList<FootprintCell>? b)
+    {
+        if (a is null && b is null) return true;
+        if (a is null || b is null || a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (a[i].X != b[i].X || a[i].Y != b[i].Y) return false;
+        return true;
     }
 
     private CommandPreview? PreviewForTile(int x, int y) => Mode switch

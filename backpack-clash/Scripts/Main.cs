@@ -41,10 +41,14 @@ public partial class Main : Node2D
 
     private void Regenerate(string repoRoot, string seed)
     {
+        _ui.ClearOnRegenerate();
         _session = MapSession.Generate(repoRoot, seed);
         _interaction = new CityBuilderInteraction(_session.Run);
         _map.BindInteraction(_interaction);
-        _ui.Bind(_map, _interaction);
+        if (!_ui.IsBound)
+            _ui.Bind(_map, _interaction);
+        else
+            _ui.RebindInteraction(_interaction);
         var viewport = GetViewportRect().Size;
         _map.LoadSession(_session, viewport);
         _ui.SetSession(_session);
