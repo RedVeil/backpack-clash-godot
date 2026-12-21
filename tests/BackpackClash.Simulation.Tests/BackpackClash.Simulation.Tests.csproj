@@ -15,6 +15,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\backpack-clash\BackpackClash.csproj" />
     <ProjectReference Include="..\..\src\BackpackClash.Simulation\BackpackClash.Simulation.csproj" />
   </ItemGroup>
   <ItemGroup>

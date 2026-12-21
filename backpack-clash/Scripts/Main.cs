@@ -1,21 +1,72 @@
-using BackpackClash.Simulation;
-using BackpackClash.Simulation.Geometry;
+using BackpackClash.Map;
+using BackpackClash.UI;
 using Godot;
 
 namespace BackpackClash;
 
 public partial class Main : Node2D
 {
-    private const int CellPixels = 12;
+    private IsoMapController _map = null!;
+    private MapViewerUi _ui = null!;
+    private MapSession? _session;
 
     public override void _Ready()
     {
         var repoRoot = FindRepoRoot();
-        var boot = SimulationHost.BootstrapFromManifest(repoRoot);
-        GD.Print($"Backpack Clash simulation loaded. Grid={boot.GridSide}, fingerprint={boot.ConfigFingerprint[..16]}…");
 
-        DrawSmokeGrid(boot.GridSide);
+        _map = new IsoMapController { Name = "Map" };
+        AddChild(_map);
+
+        _ui = new MapViewerUi { Name = "UI" };
+        AddChild(_ui);
+        _ui.Bind(_map);
+
+        _ui.RegenerateRequested += OnRegenerate;
+        _ui.ResetCameraRequested += OnResetCamera;
+        _map.TileHovered += OnTileHovered;
+        _map.TileSelected += OnTileSelected;
+
+        GetViewport().SizeChanged += OnViewportResized;
+
+        Regenerate(repoRoot, MapSession.NormalizeSeedInput(""));
     }
+
+    private void OnViewportResized()
+    {
+        if (_session is not null)
+            _map.RefreshFrame(_session, GetViewportRect().Size);
+    }
+
+    private void OnRegenerate(string seed) => Regenerate(FindRepoRoot(), seed);
+
+    private void Regenerate(string repoRoot, string seed)
+    {
+        _session = MapSession.Generate(repoRoot, seed);
+        var viewport = GetViewportRect().Size;
+        _map.LoadSession(_session, viewport);
+        _ui.SetSession(_session);
+        _ui.UpdateTileInfo(_session, 0, 0, false);
+        GD.Print($"G05a map loaded seed={seed} starting={_session.StartingTileCount} frontier={_session.FrontierCount}");
+    }
+
+    private void OnResetCamera()
+    {
+        if (_session is null) return;
+        _map.RefreshFrame(_session, GetViewportRect().Size);
+    }
+
+    private void OnTileHovered(bool onMap, int x, int y)
+    {
+        if (MapInputGuards.IsPointerOverMapUi(GetViewport()) || !onMap)
+        {
+            _ui.UpdateTileInfo(_session, 0, 0, false);
+            return;
+        }
+
+        _ui.UpdateTileInfo(_session, x, y, true);
+    }
+
+    private void OnTileSelected(int x, int y) => _ui.UpdateTileInfo(_session, x, y, true);
 
     private static string FindRepoRoot()
     {
@@ -34,33 +85,5 @@ public partial class Main : Node2D
         }
 
         throw new InvalidOperationException("Could not locate fixtures/godot/manifest.json relative to the Godot project.");
-    }
-
-    private void DrawSmokeGrid(int gridSide)
-    {
-        var drawCount = Math.Min(gridSide, 21);
-        for (var y = 0; y < drawCount; y++)
-        {
-            for (var x = 0; x < drawCount; x++)
-            {
-                if (!SimulationHost.SmokeGridInBounds(gridSide, x, y))
-                    continue;
-
-                var rect = new ColorRect
-                {
-                    Size = new Vector2(CellPixels - 1, CellPixels - 1),
-                    Position = new Vector2(x * CellPixels, y * CellPixels),
-                    Color = ((x + y) % 2 == 0) ? new Color(0.2f, 0.35f, 0.25f) : new Color(0.15f, 0.28f, 0.2f),
-                };
-                AddChild(rect);
-            }
-        }
-
-        var label = new Label
-        {
-            Text = $"G01 smoke grid ({drawCount}×{drawCount} of {gridSide})",
-            Position = new Vector2(0, drawCount * CellPixels + 8),
-        };
-        AddChild(label);
     }
 }
