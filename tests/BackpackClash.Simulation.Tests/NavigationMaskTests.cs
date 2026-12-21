@@ -224,6 +224,45 @@ public sealed class NavigationMaskTests
     }
 
     [Fact]
+    public void Reinitialize_SameManagerResetsRevisionAndAliveState()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(10, 6, 2, (_, _) => "grass");
+        var wall = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(4, 3)!.Value]);
+        var original = new[] { wall };
+        var manager = new NavigationMaskManager(battlefield, Table);
+        manager.Initialize(original);
+        manager.RegenerateAfterRemovals(original, [0], 2);
+        Assert.Equal(2, manager.Revision);
+        Assert.False(manager.Buildings[0].Alive);
+
+        var masks = manager.Initialize(original);
+        Assert.Equal(1, manager.Revision);
+        Assert.True(manager.Buildings[0].Alive);
+        Assert.Equal(1, masks.Sides[0].FriendlyBuildingBlocked[wall.Cells[0]]);
+    }
+
+    [Fact]
+    public void RegenerateAfterRemovals_InvalidRevisionOrIndex_DoesNotMutateAliveState()
+    {
+        var battlefield = G07TestSupport.AssemblePaintedWorld(10, 6, 2, (_, _) => "grass");
+        var left = new NavigationBuilding(BattleSide.Player, [battlefield.IndexOf(4, 3)!.Value]);
+        var right = new NavigationBuilding(BattleSide.Enemy, [battlefield.IndexOf(battlefield.Width - 5, 3)!.Value]);
+        var original = new[] { left, right };
+        var manager = new NavigationMaskManager(battlefield, Table);
+        manager.Initialize(original);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            manager.RegenerateAfterRemovals(original, [1], 0));
+        Assert.True(manager.Buildings[0].Alive);
+        Assert.True(manager.Buildings[1].Alive);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            manager.RegenerateAfterRemovals(original, [99], 2));
+        Assert.True(manager.Buildings[0].Alive);
+        Assert.True(manager.Buildings[1].Alive);
+    }
+
+    [Fact]
     public void NewManager_DoesNotInheritRemovalHistory()
     {
         var battlefield = G07TestSupport.AssemblePaintedWorld(10, 6, 2, (_, _) => "grass");

@@ -32,6 +32,7 @@ public sealed class NavigationMaskManager
         IReadOnlyList<int>? spawnIndices = null)
     {
         _buildings = buildings.Select(building => building with { Alive = true }).ToList();
+        Revision = 0;
         return Publish(1, spawnIndices ?? []);
     }
 
@@ -42,6 +43,7 @@ public sealed class NavigationMaskManager
     {
         EnsureInitialized();
         ValidateTopology(buildings);
+        ValidateRevision(topologyRevision);
         return Publish(topologyRevision, spawnIndices ?? []);
     }
 
@@ -54,12 +56,11 @@ public sealed class NavigationMaskManager
     {
         EnsureInitialized();
         ValidateTopology(buildings);
+        ValidateRevision(topologyRevision);
+        ValidateRemovalIndexes(removedBuildingIndexes);
         foreach (var index in removedBuildingIndexes)
         {
-            if (index < 0 || index >= _buildings!.Count)
-                throw new ArgumentOutOfRangeException(nameof(removedBuildingIndexes),
-                    $"Navigation building index {index} is outside the prepared battlefield.");
-            if (_buildings[index].Alive)
+            if (_buildings![index].Alive)
                 _buildings[index] = _buildings[index] with { Alive = false };
         }
 
@@ -94,13 +95,30 @@ public sealed class NavigationMaskManager
         }
     }
 
-    private NavigationMaskLayers Publish(int nextRevision, IReadOnlyList<int> spawnIndices)
+    private void ValidateRevision(int nextRevision)
     {
+        if (nextRevision < 0)
+            throw new ArgumentOutOfRangeException(nameof(nextRevision), "Topology revision must be a nonnegative integer.");
         if (nextRevision < Revision)
             throw new ArgumentOutOfRangeException(nameof(nextRevision),
                 "Navigation mask regeneration requires a nondecreasing topology revision.");
-        if (nextRevision < 0)
-            throw new ArgumentOutOfRangeException(nameof(nextRevision), "Topology revision must be a nonnegative integer.");
+    }
+
+    private void ValidateRemovalIndexes(IReadOnlyList<int> removedBuildingIndexes)
+    {
+        foreach (var index in removedBuildingIndexes)
+        {
+            if (index < 0 || index >= _buildings!.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(removedBuildingIndexes),
+                    $"Navigation building index {index} is outside the prepared battlefield.");
+            }
+        }
+    }
+
+    private NavigationMaskLayers Publish(int nextRevision, IReadOnlyList<int> spawnIndices)
+    {
+        ValidateRevision(nextRevision);
         Revision = nextRevision;
         Masks = NavigationMaskGenerator.Generate(Battlefield, Table, _buildings!, Revision, spawnIndices);
         return Masks;

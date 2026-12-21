@@ -7,7 +7,7 @@ Status: implemented in `BackpackClash.Simulation`.
 - Full-map v2 battlefield assembly from two procedural city states: 21×21 city, 6-column neutral half, 54×21 combined field. Dimensions come from the configured maps.
 - Local/world conversion, opponent mirroring, terrain, ownership, building identity, headquarters, and military outputs.
 - `BattlePreparation.PrepareBattle` for the active full-map procedural rules: seed check, complete-map territory validation (terrain, ownership, seed, acquired tiles, structure, limits, configured dimensions) before assembly, footprint projection, deployment validation, permanent route checks, and tactical deployment diagnostics.
-- Directional navigation masks and a manager that rebuilds masks after one or more building removals. The manager owns cumulative building alive state; callers may pass the original preparation building list on every regeneration without reviving earlier removals.
+- Directional navigation masks and a manager that rebuilds masks after one or more building removals. The manager owns cumulative building alive state; callers may pass the original preparation building list on every regeneration without reviving earlier removals. `Initialize` resets topology revision to 1 for a new battle on the same manager instance.
 
 G06a.2 rigid output rotation is preserved. Preparation resolves each military output from the materialized footprint and rotation, then transforms occupied cells, output cell, and output facing together. Independent facing selection is not used.
 
