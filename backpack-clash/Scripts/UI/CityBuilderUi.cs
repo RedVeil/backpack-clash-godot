@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Rng;
-using BackpackClash.Simulation.Territory;
 using BackpackClash.Simulation.Sim;
+using BackpackClash.Simulation.Territory;
 using Godot;
 
 namespace BackpackClash.UI;
@@ -17,16 +18,18 @@ public partial class CityBuilderUi : CanvasLayer
     private Label _goldLabel = null!;
     private Label _roundLabel = null!;
     private Label _freeLandLabel = null!;
-    private Label _contextPanel = null!;
     private Label _statusLine = null!;
     private HBoxContainer _shopRow = null!;
     private HBoxContainer _categoryRow = null!;
-    private VBoxContainer _upgradeRow = null!;
+    private HBoxContainer _selectionRow = null!;
+    private Label _selectionTitle = null!;
+    private HBoxContainer _selectionActions = null!;
+    private PanelContainer _cursorTooltip = null!;
+    private Label _cursorTooltipLabel = null!;
     private PanelContainer _debugPanel = null!;
     private PanelContainer _legendPanel = null!;
     private LineEdit _seedInput = null!;
-    private Button? _moveButton;
-    private HBoxContainer? _facingRow;
+    private readonly Dictionary<ShopToolbarCategory, Button> _categoryButtons = new();
     private IsoMapController? _subscribedMap;
     private bool _uiBound;
 
@@ -57,16 +60,40 @@ public partial class CityBuilderUi : CanvasLayer
     {
         var root = new Control
         {
-            AnchorsPreset = (int)Control.LayoutPreset.FullRect,
+            Name = "UiRoot",
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
+        CityBuilderUiLayout.ApplyFullRect(root);
         AddChild(root);
 
-        root.AddChild(BuildTopBar());
-        root.AddChild(BuildBottomToolbar());
-        root.AddChild(BuildContextPanel());
+        var column = new VBoxContainer
+        {
+            Name = "ChromeColumn",
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        CityBuilderUiLayout.ApplyFullRect(column);
+        root.AddChild(column);
+
+        column.AddChild(BuildTopBar());
+        column.AddChild(new Control
+        {
+            Name = "MapSpacer",
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        column.AddChild(BuildBottomToolbar());
+
         root.AddChild(BuildDebugDock());
-        root.AddChild(BuildLegendToggle());
+        root.AddChild(BuildCursorTooltip());
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_interaction is null || _cursorTooltip is null) return;
+        UpdateCursorTooltip(GetViewport().GetMousePosition());
     }
 
     public void SetSession(MapSession session)
@@ -74,15 +101,16 @@ public partial class CityBuilderUi : CanvasLayer
         _session = session;
         RefreshHud();
         RebuildShopRow();
-        RefreshContext();
+        RefreshSelectionRow();
+        RefreshCategoryButtons();
         _statusLine.Text = "";
+        UpdateCursorTooltip(GetViewport().GetMousePosition());
     }
 
     public void ClearOnRegenerate()
     {
         _statusLine.Text = "";
-        if (_contextPanel is not null)
-            _contextPanel.Text = "Regenerating map…";
+        _selectionTitle.Text = "";
     }
 
     private void OnInteractionChanged()
@@ -91,11 +119,16 @@ public partial class CityBuilderUi : CanvasLayer
             _session = _session.WithRun(_interaction.Run);
         RefreshHud();
         RebuildShopRow();
-        RefreshContext();
+        RefreshSelectionRow();
+        RefreshCategoryButtons();
         _statusLine.Text = DescribeModeStatus();
     }
 
-    private void OnPreviewChanged() => RefreshContext();
+    private void OnPreviewChanged()
+    {
+        RefreshSelectionRow();
+        UpdateCursorTooltip(GetViewport().GetMousePosition());
+    }
 
     private void RefreshHud()
     {
@@ -105,194 +138,66 @@ public partial class CityBuilderUi : CanvasLayer
         _freeLandLabel.Text = $"Free land unlocks: {_session.FreeLandUnlocks}";
     }
 
-    private void RefreshContext()
+    private void RefreshSelectionRow()
     {
+        foreach (var child in _selectionActions.GetChildren())
+            child.QueueFree();
+
         if (_session is null || _interaction is null)
         {
-            _contextPanel.Text = "Select a building or choose an action.";
+            _selectionRow.Visible = false;
             return;
         }
 
-        var builder = new System.Text.StringBuilder();
         var selected = _interaction.SelectedBuilding;
-        if (_interaction.Mode == CityInteractionMode.MoveBuilding)
+        var moving = _interaction.MoveSourceBuilding;
+        if (_interaction.Mode == CityInteractionMode.PlaceBuilding
+            || _interaction.Mode == CityInteractionMode.BuyLand
+            || _interaction.Mode == CityInteractionMode.ClearTerrain)
         {
-            ClearUpgradeAndFacing();
-            var source = _interaction.MoveSourceBuilding;
-            if (source is not null)
-            {
-                var def = _session.Config.Buildings[source.Kind];
-                builder.AppendLine($"Moving {def.Label}");
-                builder.AppendLine($"Move fee: {CityBuilderInteraction.DisplayedMoveFee(source, _session.Config)} gold");
-                if (BuildingCatalog.IsMilitaryKind(_session.Config, source.Kind)
-                    && _interaction.ActivePreview?.Output is { } outCell)
-                {
-                    var facing = _interaction.MovePreviewOutputFacing();
-                    builder.AppendLine(
-                        $"Preview output: ({outCell.X}, {outCell.Y}){(facing is not null ? $" facing {facing}" : "")}");
-                }
-            }
-
-            builder.AppendLine("Click destination on the map");
-            builder.AppendLine("R: rotate   Esc / RMB: cancel");
-            _moveButton!.Disabled = true;
-        }
-        else if (selected is not null)
-        {
-            var def = _session.Config.Buildings[selected.Kind];
-            builder.AppendLine(def.Label);
-            builder.AppendLine($"Kind: {selected.Kind}");
-            builder.AppendLine($"HP: {def.Hp}  Cost paid: {def.Cost}");
-            var moveFee = CityBuilderInteraction.DisplayedMoveFee(selected, _session.Config);
-            builder.AppendLine($"Move fee: {moveFee} gold");
-            if (BuildingCatalog.IsMilitaryKind(_session.Config, selected.Kind))
-            {
-                var output = BuildingFacing.ResolvedOutput(selected, _session.Config);
-                if (output is not null)
-                    builder.AppendLine(
-                        $"Military output: ({output.Value.Cell.X}, {output.Value.Cell.Y}) facing {output.Value.Facing}");
-            }
-
-            RebuildUpgradeButtons(selected);
-            ClearFacingButtons();
-            RebuildFacingButtons();
-            UpdateMoveButton(selected);
-        }
-        else if (_interaction.Mode == CityInteractionMode.PlaceBuilding && _interaction.PlacementKind is not null)
-        {
-            ClearUpgradeAndFacing();
-            var kind = _interaction.PlacementKind;
-            var def = _session.Config.Buildings[kind];
-            builder.AppendLine($"Placing {def.Label} ({def.Cost} gold)");
-            builder.AppendLine("R: rotate   F: cycle output   Esc / RMB: cancel");
-            builder.AppendLine("Shift+click: place repeatedly");
-            if (_interaction.CanConfigureOutput(kind))
-                RebuildPlacementFacingButtons();
-            _moveButton!.Disabled = true;
-        }
-        else if (_interaction.Mode == CityInteractionMode.BuyLand)
-        {
-            ClearUpgradeAndFacing();
-            var quote = _session.LandPrice;
-            builder.AppendLine($"Buy land — price {quote.Price} gold");
-            builder.AppendLine($"Purchases until increase: {quote.Remaining}");
-            builder.AppendLine("Frontier tiles highlighted. Esc / RMB: exit");
-        }
-        else if (_interaction.Mode == CityInteractionMode.ClearTerrain)
-        {
-            ClearUpgradeAndFacing();
-            builder.AppendLine("Clear terrain — click owned clearable tiles");
-            builder.AppendLine("Esc / RMB: exit");
-            _moveButton!.Disabled = true;
-        }
-        else
-        {
-            ClearUpgradeAndFacing();
-            builder.AppendLine("Click a building to inspect it.");
-            builder.AppendLine("Choose Economy / Military / Defense to build.");
-            _moveButton!.Disabled = true;
+            _selectionRow.Visible = false;
+            return;
         }
 
-        var cost = _interaction.HoverCostSummary();
-        if (cost is not null)
-            builder.AppendLine(cost);
-
-        if (_interaction.Mode != CityInteractionMode.Idle || _interaction.HoverX is not null)
+        if (moving is not null)
         {
-            if (_interaction.ActiveRejection is not null)
-                builder.AppendLine(_interaction.ActiveRejection);
+            _selectionRow.Visible = true;
+            var def = _session.Config.Buildings[moving.Kind];
+            _selectionTitle.Text = $"Moving {def.Label}";
+            var fee = CityBuilderInteraction.DisplayedMoveFee(moving, _session.Config);
+            _selectionActions.AddChild(InfoChip($"Fee: {fee}g"));
+            _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
+            return;
         }
 
-        _contextPanel.Text = builder.ToString().TrimEnd();
-    }
-
-    private string DescribeModeStatus()
-    {
-        if (_interaction is null) return "";
-        return _interaction.Mode switch
+        if (selected is null)
         {
-            CityInteractionMode.PlaceBuilding => "Placement mode",
-            CityInteractionMode.MoveBuilding => "Move mode",
-            CityInteractionMode.BuyLand => "Land purchase mode",
-            CityInteractionMode.ClearTerrain => "Terrain clearing mode",
-            _ => "",
-        };
-    }
-
-    private Control BuildTopBar()
-    {
-        var bar = new PanelContainer
-        {
-            AnchorsPreset = (int)Control.LayoutPreset.TopWide,
-            OffsetBottom = 40,
-            MouseFilter = Control.MouseFilterEnum.Stop,
-        };
-        bar.AddToGroup("map_ui");
-        var h = new HBoxContainer();
-        bar.AddChild(h);
-        _goldLabel = new Label { Text = "Gold: —" };
-        _roundLabel = new Label { Text = "Round: —" };
-        _freeLandLabel = new Label { Text = "Free land: —" };
-        h.AddChild(_goldLabel);
-        h.AddChild(VSep());
-        h.AddChild(_roundLabel);
-        h.AddChild(VSep());
-        h.AddChild(_freeLandLabel);
-        h.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-        _statusLine = new Label { Text = "" };
-        h.AddChild(_statusLine);
-        return bar;
-    }
-
-    private Control BuildBottomToolbar()
-    {
-        var dock = new VBoxContainer
-        {
-            AnchorsPreset = (int)Control.LayoutPreset.BottomWide,
-            OffsetTop = -140,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _shopRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        _shopRow.MouseFilter = Control.MouseFilterEnum.Stop;
-        _shopRow.AddToGroup("map_ui");
-        dock.AddChild(_shopRow);
-
-        var categoryPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
-        categoryPanel.AddToGroup("map_ui");
-        _categoryRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        categoryPanel.AddChild(_categoryRow);
-        dock.AddChild(categoryPanel);
-
-        foreach (var cat in Enum.GetValues<ShopToolbarCategory>())
-        {
-            var local = cat;
-            var btn = new Button { Text = local.ToString() };
-            btn.Pressed += () =>
-            {
-                _interaction?.SelectCategory(local);
-                _map?.NotifyInteractionChanged();
-                RebuildShopRow();
-                OnInteractionChanged();
-            };
-            _categoryRow.AddChild(btn);
+            _selectionRow.Visible = false;
+            return;
         }
 
-        return dock;
-    }
+        _selectionRow.Visible = true;
+        var buildingDef = _session.Config.Buildings[selected.Kind];
+        _selectionTitle.Text = buildingDef.Label;
+        var moveFee = CityBuilderInteraction.DisplayedMoveFee(selected, _session.Config);
+        var moveBtn = ActionButton($"Move ({moveFee}g)", () =>
+        {
+            _interaction!.BeginMove(selected.Id);
+            _map?.NotifyInteractionChanged();
+            OnInteractionChanged();
+        });
+        moveBtn.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
+        _selectionActions.AddChild(moveBtn);
 
-    private void RebuildUpgradeButtons(PlacedBuilding selected)
-    {
-        foreach (var child in _upgradeRow.GetChildren())
-            child.QueueFree();
-        if (_session is null || _interaction is null) return;
         foreach (var upgrade in BuildingUpgrade.UpgradeOptions(_session.Config, selected.Kind))
         {
             var into = upgrade.Into;
             var preview = GameplayCommands.Evaluate(
                 _interaction.Run, new UpgradeBuildingCommand(selected.Id, into));
+            var label = _session.Config.Buildings[into].Label;
             var btn = new Button
             {
-                Text = $"Upgrade: {upgrade.Label} ({upgrade.Cost}g)",
+                Text = $"{label} ({upgrade.Cost}g)",
                 Disabled = !preview.Legal,
             };
             btn.Pressed += () =>
@@ -304,8 +209,198 @@ public partial class CityBuilderUi : CanvasLayer
                     RebuildShopRow();
                 }
             };
-            _upgradeRow.AddChild(btn);
+            _selectionActions.AddChild(btn);
         }
+
+        _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
+    }
+
+    private void CancelAll()
+    {
+        _interaction?.CancelModes(keepSelection: false);
+        _map?.NotifyInteractionChanged();
+        OnInteractionChanged();
+    }
+
+    private void RefreshCategoryButtons()
+    {
+        if (_interaction is null) return;
+        foreach (var (cat, btn) in _categoryButtons)
+        {
+            btn.ButtonPressed = _interaction.IsCategoryExpanded(cat);
+        }
+
+        RebuildShopRow();
+    }
+
+    private string DescribeModeStatus()
+    {
+        if (_interaction is null) return "";
+        return _interaction.Mode switch
+        {
+            CityInteractionMode.PlaceBuilding => "Placement — R: rotate",
+            CityInteractionMode.MoveBuilding => "Move — R: rotate",
+            CityInteractionMode.BuyLand => "Purchase land",
+            CityInteractionMode.ClearTerrain => "Clear terrain",
+            _ => "",
+        };
+    }
+
+    private Control BuildTopBar()
+    {
+        var bar = new PanelContainer
+        {
+            Name = "HudBar",
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.HudHeightPx),
+        };
+        bar.AddThemeConstantOverride("margin_left", 12);
+        bar.AddThemeConstantOverride("margin_right", 12);
+        bar.AddThemeConstantOverride("margin_top",  6);
+        bar.AddThemeConstantOverride("margin_bottom", 6);
+        bar.AddToGroup("map_ui");
+        var h = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        };
+        bar.AddChild(h);
+        _goldLabel = new Label { Text = "Gold: —" };
+        _roundLabel = new Label { Text = "Round: —" };
+        _freeLandLabel = new Label { Text = "Free land: —" };
+        h.AddChild(_goldLabel);
+        h.AddChild(VSep());
+        h.AddChild(_roundLabel);
+        h.AddChild(VSep());
+        h.AddChild(_freeLandLabel);
+        h.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        _statusLine = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Right };
+        h.AddChild(_statusLine);
+        return bar;
+    }
+
+    private Control BuildBottomToolbar()
+    {
+        var dock = new VBoxContainer
+        {
+            Name = "BottomDock",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.BottomToolbarHeightPx),
+        };
+
+        var legendRow = new HBoxContainer
+        {
+            Name = "LegendRow",
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.LegendRowHeightPx),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        var legendStack = new VBoxContainer { Name = "LegendStack", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var legendToggle = new Button
+        {
+            Name = "LegendToggle",
+            Text = "Legend",
+            CustomMinimumSize = new Vector2(80, 28),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        legendToggle.AddToGroup("map_ui");
+        legendStack.AddChild(legendToggle);
+        _legendPanel = new PanelContainer
+        {
+            Name = "LegendPanel",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            CustomMinimumSize = new Vector2(220, 160),
+        };
+        _legendPanel.AddToGroup("map_ui");
+        var legendVBox = new VBoxContainer();
+        _legendPanel.AddChild(legendVBox);
+        foreach (var kind in TerrainKinds.All)
+        {
+            var row = new HBoxContainer();
+            row.AddChild(new ColorRect { CustomMinimumSize = new Vector2(16, 16), Color = MapPalette.Terrain(kind) });
+            row.AddChild(new Label { Text = kind });
+            legendVBox.AddChild(row);
+        }
+
+        legendToggle.Pressed += () => _legendPanel.Visible = !_legendPanel.Visible;
+        legendStack.AddChild(_legendPanel);
+        legendRow.AddChild(legendStack);
+        legendRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        dock.AddChild(legendRow);
+
+        _selectionRow = new HBoxContainer
+        {
+            Name = "SelectionActionRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        _selectionRow.AddThemeConstantOverride("separation", 8);
+        _selectionRow.AddToGroup("map_ui");
+        _selectionTitle = new Label { Text = "" };
+        _selectionRow.AddChild(_selectionTitle);
+        _selectionActions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        _selectionActions.AddThemeConstantOverride("separation", 6);
+        _selectionRow.AddChild(_selectionActions);
+        dock.AddChild(_selectionRow);
+
+        _shopRow = new HBoxContainer
+        {
+            Name = "ShopRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            Visible = false,
+        };
+        _shopRow.AddThemeConstantOverride("separation", 8);
+        _shopRow.MouseFilter = Control.MouseFilterEnum.Stop;
+        _shopRow.AddToGroup("map_ui");
+        dock.AddChild(_shopRow);
+
+        var categoryPanel = new PanelContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        categoryPanel.AddThemeConstantOverride("margin_left", 8);
+        categoryPanel.AddThemeConstantOverride("margin_right", 8);
+        categoryPanel.AddThemeConstantOverride("margin_top", 4);
+        categoryPanel.AddThemeConstantOverride("margin_bottom", 6);
+        categoryPanel.AddToGroup("map_ui");
+        _categoryRow = new HBoxContainer
+        {
+            Name = "CategoryRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        _categoryRow.AddThemeConstantOverride("separation", 6);
+        categoryPanel.AddChild(_categoryRow);
+        dock.AddChild(categoryPanel);
+
+        foreach (var cat in Enum.GetValues<ShopToolbarCategory>())
+        {
+            var local = cat;
+            var btn = new Button
+            {
+                Text = local.ToString(),
+                ToggleMode = true,
+            };
+            btn.Pressed += () =>
+            {
+                _interaction?.ToggleCategory(local);
+                _map?.NotifyInteractionChanged();
+                OnInteractionChanged();
+            };
+            _categoryButtons[local] = btn;
+            _categoryRow.AddChild(btn);
+        }
+
+        return dock;
     }
 
     private void RebuildShopRow()
@@ -314,136 +409,158 @@ public partial class CityBuilderUi : CanvasLayer
         foreach (var child in _shopRow.GetChildren())
             child.QueueFree();
 
-        if (_interaction.SelectedCategory == ShopToolbarCategory.Land)
+        var expanded = _interaction.ExpandedCategory;
+        _shopRow.Visible = expanded is not null;
+        if (expanded is null) return;
+
+        if (expanded == ShopToolbarCategory.Land)
         {
-            AddShopAction("Purchase land", () =>
-            {
-                _interaction.BeginBuyLand();
-                _map?.NotifyInteractionChanged();
-                OnInteractionChanged();
-            });
-            AddShopAction("Clear terrain", () =>
-            {
-                _interaction.BeginClearTerrain();
-                _map?.NotifyInteractionChanged();
-                OnInteractionChanged();
-            });
+            AddLandShopButton("Purchase land", CityInteractionMode.BuyLand, _interaction.ToggleBuyLand);
+            AddLandShopButton("Clear terrain", CityInteractionMode.ClearTerrain, _interaction.ToggleClearTerrain);
             return;
         }
 
-        foreach (var kind in ShopCategories.KindsInCategory(
-                     _session.Config, _session.Run.Shop, _interaction.SelectedCategory))
+        foreach (var kind in ShopCategories.KindsInCategory(_session.Config, _session.Run.Shop, expanded.Value))
         {
             var def = _session.Config.Buildings[kind];
             var affordable = _session.Gold >= def.Cost;
-            var caption = $"{def.Label}\n{def.Cost}g";
+            var tint = BuildingVisuals.IconColor(kind, _session.Config);
+            var active = _interaction.IsActiveShopKind(kind);
             var btn = new Button
             {
+                Name = $"Shop_{kind}",
                 Disabled = !affordable,
-                TooltipText = $"{def.Label} ({kind})",
-                CustomMinimumSize = new Vector2(132, 52),
+                ToggleMode = true,
+                ButtonPressed = active,
+                CustomMinimumSize = new Vector2(
+                    CityBuilderUiLayout.ShopButtonMinWidth,
+                    CityBuilderUiLayout.ShopButtonMinHeight),
+                MouseFilter = Control.MouseFilterEnum.Stop,
             };
-            var row = new HBoxContainer
+            btn.AddThemeConstantOverride("h_separation", 6);
+            btn.AddThemeConstantOverride("v_separation", 4);
+            var column = new VBoxContainer
             {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
             };
-            row.AddChild(new ColorRect
+            var preview = new ShopFootprintPreview
             {
-                CustomMinimumSize = new Vector2(28, 28),
-                Color = BuildingVisuals.IconColor(kind, _session.Config),
+                CustomMinimumSize = new Vector2(
+                    CityBuilderUiLayout.ShopPreviewSize,
+                    CityBuilderUiLayout.ShopPreviewSize),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
-            });
-            row.AddChild(new Label
+            };
+            preview.SetBuilding(kind, _session.Config, tint);
+            column.AddChild(preview);
+            column.AddChild(new Label
             {
-                Text = caption,
+                Text = def.Label,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                AutowrapMode = TextServer.AutowrapMode.Off,
             });
-            btn.AddChild(row);
+            column.AddChild(new Label
+            {
+                Text = $"{def.Cost}g",
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+            btn.AddChild(column);
+            var localKind = kind;
             btn.Pressed += () =>
             {
-                _interaction.BeginPlace(kind);
+                _interaction!.TogglePlace(localKind);
+                _map?.NotifyInteractionChanged();
                 OnInteractionChanged();
             };
             _shopRow.AddChild(btn);
         }
     }
 
-    private void AddShopAction(string text, Action onPressed)
+    private void AddLandShopButton(string text, CityInteractionMode mode, Action toggle)
     {
+        var active = _interaction!.IsActiveLandTool(mode);
         var btn = new Button
         {
             Text = text,
-            CustomMinimumSize = new Vector2(140, 44),
+            ToggleMode = true,
+            ButtonPressed = active,
+            CustomMinimumSize = new Vector2(140, CityBuilderUiLayout.ShopButtonMinHeight),
+            MouseFilter = Control.MouseFilterEnum.Stop,
         };
-        btn.Pressed += onPressed.Invoke;
+        btn.Pressed += () =>
+        {
+            toggle();
+            _map?.NotifyInteractionChanged();
+            OnInteractionChanged();
+        };
         _shopRow.AddChild(btn);
     }
 
-    private Control BuildContextPanel()
+    private Control BuildCursorTooltip()
     {
-        var panel = new PanelContainer
+        _cursorTooltip = new PanelContainer
         {
-            AnchorsPreset = (int)Control.LayoutPreset.CenterRight,
-            OffsetLeft = -280,
-            OffsetTop = 48,
-            OffsetBottom = -160,
-            CustomMinimumSize = new Vector2(260, 0),
-            MouseFilter = Control.MouseFilterEnum.Stop,
+            Name = "CursorTooltip",
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        panel.AddToGroup("map_ui");
-        var v = new VBoxContainer();
-        panel.AddChild(v);
-        _contextPanel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        v.AddChild(_contextPanel);
-        _upgradeRow = new VBoxContainer();
-        v.AddChild(_upgradeRow);
-        _facingRow = new HBoxContainer();
-        v.AddChild(_facingRow);
-        _moveButton = ActionButton("Move", () =>
-        {
-            if (_interaction?.SelectedBuildingId is not null)
-            {
-                _interaction.BeginMove(_interaction.SelectedBuildingId);
-                OnInteractionChanged();
-            }
-        });
-        v.AddChild(_moveButton);
-        v.AddChild(ActionButton("Cancel selection / mode", () =>
-        {
-            _interaction?.CancelModes(keepSelection: false);
-            _map?.NotifyInteractionChanged();
-            OnInteractionChanged();
-        }));
-        return panel;
+        _cursorTooltip.AddThemeConstantOverride("margin_left", 8);
+        _cursorTooltip.AddThemeConstantOverride("margin_right", 8);
+        _cursorTooltip.AddThemeConstantOverride("margin_top", 4);
+        _cursorTooltip.AddThemeConstantOverride("margin_bottom", 4);
+        _cursorTooltipLabel = new Label { Text = "" };
+        _cursorTooltip.AddChild(_cursorTooltipLabel);
+        return _cursorTooltip;
     }
 
-    private static Button ActionButton(string text, Action action)
+    private void UpdateCursorTooltip(Vector2 viewportPos)
     {
-        var btn = new Button { Text = text };
-        btn.Pressed += action.Invoke;
-        return btn;
+        if (_interaction is null || _cursorTooltip is null)
+            return;
+
+        if (MapInputGuards.IsPointerOverMapUi(GetViewport()))
+        {
+            _cursorTooltip.Visible = false;
+            return;
+        }
+
+        var text = _interaction.CursorTooltipText();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _cursorTooltip.Visible = false;
+            return;
+        }
+
+        _cursorTooltipLabel.Text = text;
+        _cursorTooltip.Visible = true;
+        var size = _cursorTooltip.GetCombinedMinimumSize();
+        var viewport = GetViewport().GetVisibleRect().Size;
+        var offset = new Vector2(16, 20);
+        var pos = viewportPos + offset;
+        if (pos.X + size.X > viewport.X - 8f) pos.X = viewportPos.X - size.X - 12f;
+        if (pos.Y + size.Y > viewport.Y - 8f) pos.Y = viewportPos.Y - size.Y - 12f;
+        _cursorTooltip.Position = pos;
     }
 
     private Control BuildDebugDock()
     {
         var toggle = new Button
         {
+            Name = "DebugToggle",
             Text = "Debug",
-            AnchorsPreset = (int)Control.LayoutPreset.TopLeft,
-            OffsetTop = 48,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
+        CityBuilderUiLayout.ApplyTopLeftInset(toggle, CityBuilderUiLayout.HudHeightPx + 4, new Vector2(72, 28));
         toggle.AddToGroup("map_ui");
         _debugPanel = new PanelContainer
         {
+            Name = "DebugPanel",
             Visible = false,
-            AnchorsPreset = (int)Control.LayoutPreset.TopLeft,
-            OffsetTop = 80,
-            OffsetRight = 300,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
+        CityBuilderUiLayout.ApplyTopLeftInset(_debugPanel, CityBuilderUiLayout.HudHeightPx + 36, new Vector2(300, 260));
         _debugPanel.AddToGroup("map_ui");
         var v = new VBoxContainer();
         _debugPanel.AddChild(v);
@@ -483,114 +600,24 @@ public partial class CityBuilderUi : CanvasLayer
         v.AddChild(own);
 
         toggle.Pressed += () => _debugPanel.Visible = !_debugPanel.Visible;
-        var wrap = new Control { AnchorsPreset = (int)Control.LayoutPreset.FullRect, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var wrap = new Control
+        {
+            Name = "DebugDock",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        CityBuilderUiLayout.ApplyFullRect(wrap);
         wrap.AddChild(toggle);
         wrap.AddChild(_debugPanel);
         return wrap;
     }
 
-    private Control BuildLegendToggle()
-    {
-        var toggle = new Button
-        {
-            Text = "Legend",
-            AnchorsPreset = (int)Control.LayoutPreset.BottomLeft,
-            OffsetBottom = -8,
-            OffsetTop = -36,
-            MouseFilter = Control.MouseFilterEnum.Stop,
-        };
-        toggle.AddToGroup("map_ui");
-        _legendPanel = new PanelContainer
-        {
-            Visible = false,
-            AnchorsPreset = (int)Control.LayoutPreset.BottomLeft,
-            OffsetBottom = -150,
-            OffsetRight = 220,
-            MouseFilter = Control.MouseFilterEnum.Stop,
-        };
-        _legendPanel.AddToGroup("map_ui");
-        var v = new VBoxContainer();
-        _legendPanel.AddChild(v);
-        foreach (var kind in TerrainKinds.All)
-        {
-            var row = new HBoxContainer();
-            row.AddChild(new ColorRect { CustomMinimumSize = new Vector2(16, 16), Color = MapPalette.Terrain(kind) });
-            row.AddChild(new Label { Text = kind });
-            v.AddChild(row);
-        }
-        toggle.Pressed += () => _legendPanel.Visible = !_legendPanel.Visible;
-        var wrap = new Control { AnchorsPreset = (int)Control.LayoutPreset.FullRect, MouseFilter = Control.MouseFilterEnum.Ignore };
-        wrap.AddChild(toggle);
-        wrap.AddChild(_legendPanel);
-        return wrap;
-    }
+    private static Label InfoChip(string text) => new() { Text = text };
 
-    private void UpdateMoveButton(PlacedBuilding selected)
+    private static Button ActionButton(string text, Action action)
     {
-        if (_moveButton is null) return;
-        _moveButton.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
-    }
-
-    private void ClearUpgradeAndFacing()
-    {
-        foreach (var child in _upgradeRow.GetChildren())
-            child.QueueFree();
-        if (_facingRow is not null)
-        {
-            foreach (var child in _facingRow.GetChildren())
-                child.QueueFree();
-        }
-    }
-
-    private void ClearFacingButtons()
-    {
-        if (_facingRow is null) return;
-        foreach (var child in _facingRow.GetChildren())
-            child.QueueFree();
-    }
-
-    private void RebuildFacingButtons()
-    {
-        if (_facingRow is null || _interaction is null) return;
-        ClearFacingButtons();
-        if (!_interaction.CanConfigureOutputWhileSelected()) return;
-        for (var facing = 0; facing < 4; facing++)
-        {
-            var local = facing;
-            var btn = new Button { Text = $"Out {local}" };
-            btn.Pressed += () =>
-            {
-                if (_interaction!.SetOutputFacing(local))
-                {
-                    _map?.RefreshAfterCommand();
-                    OnInteractionChanged();
-                }
-            };
-            _facingRow.AddChild(btn);
-        }
-    }
-
-    private void RebuildPlacementFacingButtons()
-    {
-        if (_facingRow is null || _interaction is null) return;
-        foreach (var child in _facingRow.GetChildren())
-            child.QueueFree();
-        for (var facing = 0; facing < 4; facing++)
-        {
-            var local = facing;
-            var btn = new Button
-            {
-                Text = $"Out {local}",
-                Disabled = _interaction.PlacementFacing == local,
-            };
-            btn.Pressed += () =>
-            {
-                _interaction!.SetOutputFacing(local);
-                OnInteractionChanged();
-                _map?.NotifyInteractionChanged();
-            };
-            _facingRow.AddChild(btn);
-        }
+        var btn = new Button { Text = text };
+        btn.Pressed += action.Invoke;
+        return btn;
     }
 
     private static VSeparator VSep() => new() { MouseFilter = Control.MouseFilterEnum.Ignore };

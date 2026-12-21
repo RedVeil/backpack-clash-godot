@@ -67,13 +67,6 @@ public partial class IsoMapPreviewLayer : Node2D
         }
 
         DrawPreviewOutput(preview);
-
-        if (_interaction.HoverX is int hx && _interaction.HoverY is int hy && mode != CityInteractionMode.Idle)
-        {
-            var outline = preview?.Legal == true ? MapPalette.HoverOutline : MapPalette.PreviewOutlineInvalid;
-            var pts = _grid.ClosedDiamondOutline(hx, hy).Select(c => new Vector2(c.X, c.Y)).ToArray();
-            DrawPolyline(pts, outline, 2f);
-        }
     }
 
     private void DrawPreviewOutput(CommandPreview? preview)
@@ -103,10 +96,8 @@ public partial class IsoMapPreviewLayer : Node2D
     {
         if (_interaction is null) return null;
         if (_interaction.Mode == CityInteractionMode.PlaceBuilding && _interaction.PlacementKind is not null)
-        {
-            var fp = _session!.Config.Buildings[_interaction.PlacementKind].Footprint;
-            return BuildingPlacement.FacingAt(fp, _interaction.PlacementRotation, _interaction.PlacementFacing);
-        }
+            return BuildingOutputResolution.FacingForPlacement(
+                _session!.Config, _interaction.PlacementKind, _interaction.PlacementRotation);
 
         if (_interaction.Mode == CityInteractionMode.MoveBuilding)
             return _interaction.MovePreviewOutputFacing();

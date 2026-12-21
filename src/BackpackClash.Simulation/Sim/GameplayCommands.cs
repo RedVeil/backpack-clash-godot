@@ -102,7 +102,7 @@ public static class GameplayCommands
         if (!ShopCatalog.IsShopKind(run.Config, command.Kind))
             return Rejection("not-shop-kind", "Only shop buildings can be bought.", new CommandQuote());
         var facing = BuildingPlacement.FacingAt(
-            run.Config.Buildings[command.Kind].Footprint, command.Rot, command.Facing);
+            run.Config.Buildings[command.Kind].Footprint, command.Rot, 0);
         var cost = BuildingCatalog.RequireBuilding(run.Config, command.Kind).Cost;
         var cells = PlacementRuntime.CellsFor(run.Config, command.Kind, command.X, command.Y, command.Rot);
         var output = MilitaryOutput(run, command.Kind, command.X, command.Y, command.Rot, facing);
@@ -183,18 +183,10 @@ public static class GameplayCommands
         };
         if (!BuildingCatalog.IsMilitaryKind(run.Config, current.Kind))
             return Rejection("not-military", "Only military buildings have an output direction.", quote);
-        if (BuildingCatalog.HasAuthoredOutput(run.Config, current.Kind))
-            return Rejection(
-                "output-direction-fixed",
-                "This building turns its output with its rotation. Rotate the building instead.",
-                quote);
-        var issue = BuildingFacing.FacingIssue(run.City, current, command.Facing, run.Prepared, run.Config);
-        if (issue is not null)
-        {
-            var problem = BuildingFacing.OutputProblem(issue);
-            return Rejection(problem.Code, problem.Message, quote);
-        }
-        return Legal(quote);
+        return Rejection(
+            "output-direction-fixed",
+            "Rotate the building to change its output direction.",
+            quote);
     }
 
     private static RunState ApplyFacing(RunState run, SetOutputDirectionCommand command)
@@ -286,7 +278,7 @@ public static class GameplayCommands
     {
         if (!BuildingCatalog.IsMilitaryKind(run.Config, kind)) return null;
         var probe = PreviewBuilding(run, kind, originX, originY, rot, facing);
-        var issue = BuildingFacing.FacingIssue(run.City, probe, facing, run.Prepared, run.Config);
+        var issue = BuildingFacing.FacingIssue(run.City, probe, probe.Facing, run.Prepared, run.Config);
         return issue is null ? null : BuildingFacing.OutputProblem(issue);
     }
 

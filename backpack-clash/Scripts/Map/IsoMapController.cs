@@ -124,12 +124,6 @@ public partial class IsoMapController : Node2D
                 return;
             }
 
-            if (key.Keycode == Key.F && _interaction.Mode == CityInteractionMode.PlaceBuilding)
-            {
-                _interaction.CycleOutputFacing();
-                AfterInteractionChange();
-                GetViewport().SetInputAsHandled();
-            }
         }
 
         if (@event is InputEventMouseMotion motion)
@@ -231,6 +225,7 @@ public partial class IsoMapController : Node2D
 
         _lastHoverX = x;
         _lastHoverY = y;
+        _overlay!.SetSuppressSingleTileHover(ShouldSuppressTileHover());
         _overlay!.SetHover(x, y);
         var previewChanged = _interaction?.SetHover(x, y) ?? false;
         if (previewChanged)
@@ -258,8 +253,12 @@ public partial class IsoMapController : Node2D
 
     public void NotifyInteractionChanged() => AfterInteractionChange();
 
+    private bool ShouldSuppressTileHover() =>
+        _interaction?.Mode is CityInteractionMode.PlaceBuilding or CityInteractionMode.MoveBuilding;
+
     private void AfterInteractionChange(bool clearSelection = false)
     {
+        _overlay?.SetSuppressSingleTileHover(ShouldSuppressTileHover());
         if (clearSelection)
             _overlay?.SetSelection(null, null);
         if (_session is not null && _interaction is not null)

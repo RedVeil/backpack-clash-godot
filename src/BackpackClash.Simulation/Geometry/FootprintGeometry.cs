@@ -247,10 +247,26 @@ public static class FootprintGeometry
 
     public static int NextRotation(Footprint footprint, int rot)
     {
-        var count = DistinctRotations(footprint).Count;
-        if (count == 1) return rot;
-        if (count == 2) return rot % 2 == 0 ? 1 : 0;
-        return Quadrant(rot + 1);
+        var distinct = DistinctRotations(footprint);
+        if (distinct.Count <= 1) return rot;
+        var index = 0;
+        for (var i = 0; i < distinct.Count; i++)
+        {
+            if (distinct[i] == rot)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        return distinct[(index + 1) % distinct.Count];
+    }
+
+    private static JsonElement OutputJson(OutputAnchor anchor)
+    {
+        using var doc = JsonDocument.Parse(
+            $$"""{"x":{{anchor.X}},"y":{{anchor.Y}},"facing":{{anchor.Facing}}}""");
+        return doc.RootElement.Clone();
     }
 
     public sealed record FootprintProblem(string Code, string Message);
@@ -300,6 +316,9 @@ public static class FootprintGeometry
                 "A footprint may not enclose an empty tile; every empty tile inside it must reach the outside orthogonally.");
         return null;
     }
+
+    public static FootprintProblem? OutputIssue(IReadOnlyList<FootprintCell> cells, OutputAnchor output) =>
+        OutputIssue(cells, OutputJson(output));
 
     public static FootprintProblem? OutputIssue(IReadOnlyList<FootprintCell> cells, JsonElement output)
     {
