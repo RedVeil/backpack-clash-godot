@@ -78,7 +78,9 @@ public partial class CityBuilderUiLayoutCheck : Node
         var session = MapSession.Generate(repoRoot, MapSession.NormalizeSeedInput(""));
         var interaction = new CityBuilderInteraction(session.Run);
         interaction.ToggleCategory(ShopToolbarCategory.Economy);
-        ui.Bind(new IsoMapController(), interaction);
+        var map = new IsoMapController();
+        host.AddChild(map);
+        ui.Bind(map, interaction);
         ui.SetSession(session);
 
         for (var i = 0; i < 4; i++)

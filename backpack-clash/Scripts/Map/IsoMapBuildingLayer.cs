@@ -8,24 +8,17 @@ public partial class IsoMapBuildingLayer : Node2D
     private readonly IsometricGrid _grid = new();
     private MapSession? _session;
     private string? _selectedBuildingId;
-    private int _layoutKey = -1;
     private readonly List<(int Sort, PlacedBuilding Building)> _drawOrder = [];
 
     public void SetSession(MapSession session, string? selectedBuildingId)
     {
-        var layoutKey = HashCode.Combine(
-            session.Run.Seed,
-            session.Map.Acquired,
-            session.Buildings.Count,
-            session.Buildings.Count > 0 ? session.Buildings[^1].Id : "");
-        var rebuild = _layoutKey != layoutKey;
+        var rebuild = !ReferenceEquals(_session?.Buildings, session.Buildings);
         if (rebuild)
         {
             _drawOrder.Clear();
             foreach (var building in session.Buildings)
                 _drawOrder.Add((_grid.DepthSortKey(building.X, building.Y), building));
             _drawOrder.Sort((a, b) => a.Sort.CompareTo(b.Sort));
-            _layoutKey = layoutKey;
         }
 
         var selectionChanged = _selectedBuildingId != selectedBuildingId;
@@ -55,6 +48,15 @@ public partial class IsoMapBuildingLayer : Node2D
     private void DrawBuildingVisual(PlacedBuilding building, Color fill, Color outline, float width)
     {
         BuildingVisuals.DrawCategorySilhouette(_grid, this, building, _session!.Config, fill, outline, width);
+        if (building.Scarred)
+        {
+            var anchor = building.Cells[0];
+            var point = _grid.GridToWorldCenter(anchor.X, anchor.Y);
+            var center = new Vector2(point.X, point.Y - 9);
+            DrawCircle(center, 11, new Color("44232b"));
+            DrawPolyline([center + new Vector2(3, -8), center + new Vector2(-4, 1),
+                center + new Vector2(4, -1), center + new Vector2(-3, 8)], new Color("ffac73"), 3);
+        }
         if (!BuildingCatalog.IsMilitaryKind(_session.Config, building.Kind)) return;
         var resolved = BuildingFacing.ResolvedOutput(building, _session.Config);
         if (resolved is null) return;

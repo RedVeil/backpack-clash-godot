@@ -3,7 +3,7 @@ using BackpackClash.Simulation.Sim;
 
 namespace BackpackClash.Battlefield;
 
-/// <summary>Immutable launch context plus live combat session created from a reset battlefield preview.</summary>
+/// <summary>Immutable launch context plus live combat session for a sandbox or committed round.</summary>
 public sealed class BattlePlaybackSession
 {
     private BattlePlaybackSession(
@@ -25,6 +25,17 @@ public sealed class BattlePlaybackSession
     public BattlePlaybackController Controller { get; }
     public RunLaunchFingerprint RunFingerprint { get; }
     public bool MirrorMatch { get; }
+
+    public bool IsRunBattle { get; private init; }
+    public RunState? SettledRun { get; internal set; }
+
+    internal static BattlePlaybackSession ForRun(RunState run)
+    {
+        var commitment = run.Commitment!;
+        return new BattlePlaybackSession(commitment.Prepared, commitment.Combat,
+            new BattlePlaybackController(commitment.Combat), RunLaunchFingerprint.FromRun(run), true)
+            { IsRunBattle = true };
+    }
 
     public int Width => PreparedBattle.Width;
     public int Height => PreparedBattle.Height;
@@ -56,15 +67,8 @@ public sealed class BattlePlaybackSession
 
     public BattlePlaybackSession Restart()
     {
-        var combat = new BattleSession(
-            PreparedBattle,
-            new BattleOptions(Diagnostics: true, CollectDecisions: true));
-        return new BattlePlaybackSession(
-            PreparedBattle,
-            combat,
-            new BattlePlaybackController(combat),
-            RunFingerprint,
-            MirrorMatch);
+        if (IsRunBattle) throw new InvalidOperationException("A committed battle cannot restart.");
+        return FromPrepared(PreparedBattle, RunFingerprint, MirrorMatch);
     }
 }
 

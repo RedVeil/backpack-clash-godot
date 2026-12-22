@@ -58,7 +58,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
 
         var header = new HBoxContainer();
         root.AddChild(header);
-        var title = new Label { Text = "Battlefield preview", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var title = new Label { Text = "Debug preview", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         header.AddChild(title);
         var collapse = new Button { Text = "−" };
         collapse.Pressed += () => Visible = false;

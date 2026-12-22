@@ -32,14 +32,22 @@ public abstract record CommandResult
     public sealed record Rejection(RunState Run, string Code, string Message, CommandPreview Preview) : CommandResult;
 }
 
-public static class GameplayCommands
+public static partial class GameplayCommands
 {
-    public static CommandPreview Evaluate(RunState run, GameplayCommand command)
+    public static CommandPreview Evaluate(RunState run, GameplayCommand command) =>
+        Evaluate(run, command, out _);
+
+    private static CommandPreview Evaluate(RunState run, GameplayCommand command, out PreparedBattle? battle)
     {
+        battle = null;
         var shape = ParameterIssue(command);
         if (shape is not null) return shape;
         return command switch
         {
+            CommitCityCommand commit => EvaluateCommit(run, commit, out battle),
+            BeginBattleCommand => EvaluateBattle(run, null),
+            ApplyBattleResultCommand apply => EvaluateBattle(run, apply),
+            BeginBuildPhaseCommand => EvaluateBeginBuild(run),
             PlaceBuildingCommand place => EvaluatePlace(run, place),
             MoveBuildingCommand move => EvaluateMove(run, move),
             SetOutputDirectionCommand facing => EvaluateFacing(run, facing),
@@ -52,7 +60,7 @@ public static class GameplayCommands
 
     public static CommandResult Execute(RunState run, GameplayCommand command)
     {
-        var preview = Evaluate(run, command);
+        var preview = Evaluate(run, command, out var battle);
         if (!preview.Legal || preview.Code is not null)
         {
             return new CommandResult.Rejection(
@@ -61,11 +69,22 @@ public static class GameplayCommands
                 preview.Message ?? "The command was rejected.",
                 preview);
         }
-        return new CommandResult.Success(Apply(run, command), preview);
+        // Old snapshots can survive in queued callbacks. Only one caller can claim each transition.
+        if (command is BeginBattleCommand or ApplyBattleResultCommand &&
+            !run.Commitment!.TryAdvance(run.Phase))
+        {
+            var stale = StaleBattle();
+            return new CommandResult.Rejection(run, stale.Code!, stale.Message!, stale);
+        }
+        return new CommandResult.Success(Apply(run, command, battle), preview);
     }
 
-    private static RunState Apply(RunState run, GameplayCommand command) => command switch
+    private static RunState Apply(RunState run, GameplayCommand command, PreparedBattle? battle) => command switch
     {
+        CommitCityCommand => Commit(run, battle!),
+        BeginBattleCommand => run with { Phase = GameplayPhase.Battle },
+        ApplyBattleResultCommand apply => ApplyFightResult(run, apply.Fight),
+        BeginBuildPhaseCommand => BeginBuildPhase(run),
         PlaceBuildingCommand place => ApplyPlace(run, place),
         MoveBuildingCommand move => ApplyMove(run, move),
         SetOutputDirectionCommand facing => ApplyFacing(run, facing),

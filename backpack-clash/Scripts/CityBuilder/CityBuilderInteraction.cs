@@ -37,6 +37,9 @@ public sealed class CityBuilderInteraction
     {
         Run = run;
         RunRevision++;
+        ExpandedCategory = null;
+        SelectedCategory = ShopToolbarCategory.Economy;
+        HoverX = HoverY = null;
         CancelModes(keepSelection: false);
     }
 
@@ -262,6 +265,10 @@ public sealed class CityBuilderInteraction
     public string? CursorTooltipText()
     {
         if (Mode == CityInteractionMode.Idle && HoverX is null) return null;
+        if (Mode == CityInteractionMode.Idle && HoverX is int x && HoverY is int y
+            && PlacementRuntime.BuildingAt(Run.City.Buildings, x, y) is { Scarred: true } building)
+            return $"{Run.Config.Buildings[building.Kind].Label} • Scarred\n" +
+                   $"Operates at {Run.Config.ScarYield:P0} yield. Survive a battle to recover.";
         var parts = new List<string>();
         var cost = HoverCostSummary();
         if (cost is not null) parts.Add(cost);
