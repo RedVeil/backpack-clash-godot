@@ -239,12 +239,16 @@ public sealed class BattleSession
         }
     }
 
+    private static bool SustainsIdleBattle(Structure b) =>
+        b is { Alive: true, Interval: > 0 } && (b.Spec.IsEco || b.Spec.IsTower ||
+            b is { Spec.IsMilitary: true } && (b.ProductionSpeed > 0 || b.Queue > 0));
+
     private void FinishIfNeeded()
     {
         string reason;
         if (_keepAt[0] != null || _keepAt[1] != null) reason = "keeps";
         else if ((Tick == 0 || Tick < _maxTicks) && !_world.Units.Any(u => u.Hp > 0) &&
-            !_world.Buildings.Any(b => b.Alive && b.Interval > 0 && (b.Spec.IsMilitary || b.Spec.IsEco || b.Spec.IsTower)))
+            !_world.Buildings.Any(SustainsIdleBattle))
             reason = "armies-gone";
         else if (Tick >= _maxTicks) reason = "timeout";
         else return;

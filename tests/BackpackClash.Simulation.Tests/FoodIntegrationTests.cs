@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Saves;
@@ -203,6 +204,83 @@ public class FoodIntegrationTests
         Assert.Equal(0, battle.RunToCompletion().PlayerSpawned);
         Assert.Equal(b.Interval, b.Cooldown);
         Assert.Equal(0, b.Charge);
+    }
+
+    [Fact]
+    public void LegacyConfigStillTreatsMilitaryIntervalAsSustainingActivity()
+    {
+        var (config, prepared) = G07TestSupport.LoadDev();
+        Assert.Null(config.Food);
+        var run = Execute(RunBootstrap.CreateProceduralRun(config, prepared, Seed), Infantry);
+        var battle = Execute(run, new CommitCityCommand(), new BeginBattleCommand()).Commitment!.Combat;
+        Assert.False(battle.IsComplete);
+        Assert.All(battle.World.Buildings.Where(b => b.Spec.IsMilitary), b => Assert.Equal(1, b.ProductionSpeed));
+    }
+
+    [Fact]
+    public void UnsuppliedMirrorCitiesEndAtOpeningTick()
+    {
+        var battle = Fight(Execute(Start(), Infantry));
+        Assert.False(battle.AdvanceTick());
+        Assert.Equal("armies-gone", battle.Result!.EndReason);
+        Assert.Equal(0, battle.Tick);
+        Assert.Empty(battle.World.Units);
+    }
+
+    [Fact]
+    public void LosingFinalFoodProducerEndsIdleBattle()
+    {
+        var battle = Fight(Execute(Start(), Infantry, Field));
+        Assert.Empty(battle.World.Units);
+        foreach (var farm in battle.World.Buildings.Where(b => b.Spec.Id == "farm").ToArray())
+            farm.Hp = 0;
+        battle.AdvanceTick();
+        Assert.False(battle.AdvanceTick());
+        Assert.Equal("armies-gone", battle.Result!.EndReason);
+    }
+
+    [Fact]
+    public void PrepaidQueueKeepsBattleAliveWithoutSupply()
+    {
+        var battle = Fight(Execute(Start(), Infantry, Field));
+        var b = PlayerBuilding(battle, Barracks);
+        b.Queue = 2;
+        PlayerBuilding(battle, Farm).Hp = 0;
+        battle.AdvanceTick();
+        Assert.Equal(0, b.ProductionSpeed);
+        Assert.False(battle.IsComplete);
+        Assert.True(battle.RunToCompletion().PlayerSpawned >= 2);
+    }
+
+    [Fact]
+    public void PartialSupplySustainsIdleBattle()
+    {
+        var battle = Fight(Pair());
+        Assert.False(battle.IsComplete);
+        Assert.All(battle.World.Buildings.Where(b => b.Spec.IsMilitary), b => Assert.True(b.ProductionSpeed > 0));
+        Assert.True(battle.AdvanceTick());
+        Assert.False(battle.IsComplete);
+    }
+
+    [Fact]
+    public void LivingUnitsPreventIdleTerminationDespiteUnsuppliedMilitary()
+    {
+        var run = Execute(Start(), Infantry, Field);
+        var battle = Fight(run);
+        PlayerBuilding(battle, Farm).Hp = 0;
+        battle.AdvanceTick();
+        var field = battle.BattlefieldField;
+        GridCoord? cell = null;
+        for (int y = 0; y < field.Height && cell == null; y++)
+        for (int x = 0; x < field.Width && cell == null; x++)
+        {
+            var candidate = new GridCoord(x, y);
+            if (battle.World.Free([candidate])) cell = candidate;
+        }
+        Assert.NotNull(cell);
+        battle.World.Add(new Fighter(99, Player, run.Config.Units["guard"], [cell.Value]));
+        Assert.True(battle.AdvanceTick());
+        Assert.False(battle.IsComplete);
     }
 
     [Fact]
