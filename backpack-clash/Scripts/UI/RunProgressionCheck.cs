@@ -26,8 +26,12 @@ public partial class RunProgressionCheck : Node
             // This regression specifically needs symmetric battles and a tick-zero keep mirror.
             _main.Opponents = new MirrorOpponentProvider();
             _main.Library = new SnapshotLibrary(new MemorySnapshotStore());
+            _main.SaveStore = new Simulation.Saves.MemoryRunSaveStore();
+            _main.NewRunSeed = Simulation.Rng.Mulberry32Rng.DefaultRunSeed;
             AddChild(_main);
             _map = _main.GetNode<IsoMapController>("Map");
+            await Frames();
+            await Press("New Run");
             await Frames();
             var initial = Run;
             var camera = _map.Camera.Position;
@@ -62,6 +66,7 @@ public partial class RunProgressionCheck : Node
                 GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true });
                 await Click(new Vector2(400, 300));
                 Require(Run == active && _map.IsBattlePlayback, "Battle bypass or city input");
+                await Press("Resume");
                 _map.Camera.Position += new Vector2(20, 40);
                 if (round == 1)
                 {

@@ -58,6 +58,8 @@ public class OpponentLibraryTests(ITestOutputHelper output)
         Assert.True(GameplayCommands.Evaluate(run, command).Legal);
         Assert.Empty(library.Entries);
         var committed = Execute(run, command);
+        Assert.Empty(library.Entries);
+        Assert.True(library.RecordCommit(committed));
         Assert.Equal(before, SnapshotJson.Write(run.City));
         Assert.False(library.RecordCommit(committed));
         Assert.Equal("stale-battle", Assert.IsType<CommandResult.Rejection>(GameplayCommands.Execute(run, command)).Code);

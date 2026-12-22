@@ -81,7 +81,7 @@ public static partial class GameplayCommands
 
     private static RunState Apply(RunState run, GameplayCommand command, OpponentMatch? battle) => command switch
     {
-        CommitCityCommand commit => Commit(run, battle!, commit.Recorder),
+        CommitCityCommand => Commit(run, battle!),
         BeginBattleCommand => run with { Phase = GameplayPhase.Battle },
         ApplyBattleResultCommand apply => ApplyFightResult(run, apply.Fight),
         BeginBuildPhaseCommand => BeginBuildPhase(run),

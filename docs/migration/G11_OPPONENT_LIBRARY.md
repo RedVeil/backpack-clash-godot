@@ -1,5 +1,7 @@
 # G11 — Local opponent library
 
+> [G12](G12_SAVE_RECOVERY.md) moves recording into the coordinator after the commitment is durable. This page describes the original G11 milestone.
+
 Press **Fight** in the builder. The result card identifies a **Recorded opponent**, **Scripted opponent** or **Mirror fallback**. The build, battle, results and continuation controls follow [G10](G10_RUN_PROGRESSION.md). Opponents persist across launches. Runs remain in memory.
 
 ## Commitment and capture

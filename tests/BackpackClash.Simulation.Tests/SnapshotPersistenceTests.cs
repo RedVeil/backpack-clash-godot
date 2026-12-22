@@ -19,9 +19,13 @@ public sealed class SnapshotPersistenceTests : IDisposable
         return RunBootstrap.CreateProceduralRun(config, prepared);
     }
 
-    private static RunState Commit(RunState run, SnapshotLibrary library) =>
-        Assert.IsType<CommandResult.Success>(GameplayCommands.Execute(run, new CommitCityCommand(
+    private static RunState Commit(RunState run, SnapshotLibrary library, bool expectRecording = true)
+    {
+        var committed = Assert.IsType<CommandResult.Success>(GameplayCommands.Execute(run, new CommitCityCommand(
             new LocalOpponentProvider(library), library))).Run;
+        Assert.Equal(expectRecording, library.RecordCommit(committed));
+        return committed;
+    }
 
     [Fact]
     public void IdenticalCitiesFromSameSeedShareOneBodyAcrossReopens()
@@ -92,7 +96,8 @@ public sealed class SnapshotPersistenceTests : IDisposable
         Assert.Contains("Invalid", active.Commitment.Opponent.Diagnostic);
         Assert.Equal(SnapshotStatus.Invalid, reopened.Status(entry, run.Config));
         Assert.NotNull(reopened.LastError);
-        Assert.Equal(OpponentSource.Recorded, Commit(Start(), Open()).Commitment!.Opponent.Source);
+        // A fresh capture of the damaged body must not overwrite it. Selection still succeeds.
+        Assert.Equal(OpponentSource.Recorded, Commit(Start(), Open(), expectRecording: false).Commitment!.Opponent.Source);
     }
 
     [Fact]

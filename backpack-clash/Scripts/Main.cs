@@ -54,12 +54,12 @@ public partial class Main : Node2D
 
         GetViewport().SizeChanged += OnViewportResized;
 
-        Regenerate(repoRoot, MapSession.NormalizeSeedInput(""));
+        InitializeMenus(repoRoot);
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!_inBattlePlayback || _map.BattleSession is not { } session) return;
+        if (_menu.Open || !_inBattlePlayback || _map.BattleSession is not { } session) return;
         if (MapInputGuards.IsMapUiTextInputFocused(GetViewport())) return;
 
         if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
@@ -122,22 +122,18 @@ public partial class Main : Node2D
 
     private void OnRegenerate(string seed)
     {
-        if (!_inBattlePlayback && !_inBattlefieldPreview) Regenerate(FindRepoRoot(), seed);
+        if (_inBattlePlayback || _inBattlefieldPreview || !FlushRun()) return;
+        BindRun(MapSession.Generate(FindRepoRoot(), seed).Run, debug: true);
+        _ui.SetBattlefieldStatus("Debug map • Progress is temporary. Escape returns to the menu.");
     }
 
-    private void Regenerate(string repoRoot, string seed)
+    private void BindRun(RunState run, bool debug = false)
     {
-        if (_inBattlePlayback)
-            LeaveBattlePlayback(restorePreview: false, restoreCity: false);
-        if (_inBattlefieldPreview)
-            LeaveBattlefieldPreview(restoreCamera: false);
-
+        _debugMap = debug;
         _ui.ClearOnRegenerate();
-        _session = MapSession.Generate(repoRoot, seed);
-        _interaction = new CityBuilderInteraction(_session.Run);
-        Library ??= StarterOpponents.CreateLibrary(_session.Run,
-            new DirectorySnapshotStore(ProjectSettings.GlobalizePath("user://opponents")), message => GD.PushWarning(message));
-        _rounds = new RunCoordinator(_interaction, Library);
+        _session = new MapSession(run);
+        _interaction = new CityBuilderInteraction(run);
+        _rounds = new RunCoordinator(_interaction, Library!, debug ? null : _saves);
         _map.BindInteraction(_interaction);
         if (!_ui.IsBound)
             _ui.Bind(_map, _interaction);
@@ -146,8 +142,9 @@ public partial class Main : Node2D
         var viewport = GetViewportRect().Size;
         _map.LoadSession(_session, viewport);
         _ui.SetSession(_session);
-        GD.Print(
-            $"G06a city builder loaded seed={seed} gold={(int)_session.Gold} frontier={_session.FrontierCount}");
+        _ui.SetPreparing(false);
+        _rounds.Recover();
+        if (_rounds.Playback != null) ShowRunBattle();
     }
 
     private void OnResetCamera()
@@ -168,6 +165,11 @@ public partial class Main : Node2D
     private void OnFight()
     {
         if (_inBattlePlayback || _inBattlefieldPreview) return;
+        if (_debugMap)
+        {
+            _ui.SetBattlefieldStatus("Use Debug → Preview battlefield for a sandbox fight.");
+            return;
+        }
         _ui.SetPreparing(true);
         try
         {
@@ -191,6 +193,11 @@ public partial class Main : Node2D
             _ui.SetPreparing(false);
         }
 
+        ShowRunBattle();
+    }
+
+    private void ShowRunBattle()
+    {
         _savedCameraPosition = _map.Camera.Position;
         _savedCameraZoom = _map.Camera.Zoom;
         _inBattlePlayback = true;

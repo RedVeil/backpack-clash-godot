@@ -42,18 +42,16 @@ public static partial class GameplayCommands
         return Legal(new CommandQuote { GoldDelta = 0 });
     }
 
-    private static RunState Commit(RunState run, OpponentMatch match, SnapshotLibrary? recorder)
+    private static RunState Commit(RunState run, OpponentMatch match)
     {
         var battle = ((BattlePreparationResult.Ok)match.Result).Context;
-        var committed = run with
+        return run with
         {
             City = battle.Cities[0],
             Phase = GameplayPhase.Committed,
             Commitment = new BattleCommitment(run, battle, match.Info),
             Encountered = match.Info.ContentId is { } id ? run.Encountered.Add(id) : run.Encountered,
         };
-        recorder?.RecordCommit(committed);
-        return committed;
     }
 
     private static CommandPreview StaleBattle() =>

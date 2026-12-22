@@ -1,5 +1,7 @@
 # G10 — Integrated playable round loop and run progression
 
+> [G12](G12_SAVE_RECOVERY.md) adds the start and pause menus and persistent runs. This page describes the original G10 milestone.
+
 Run `res://scenes/Main.tscn` in Godot 4.6 .NET. The initial city uses the existing default procedural seed. Expand land and place buildings with the category shop. The HUD shows gold, round, wins, losses, caps and free land credits.
 
 ## Playing a round

@@ -17,6 +17,7 @@ public enum CityInteractionMode
 public sealed class CityBuilderInteraction
 {
     public RunState Run { get; private set; }
+    public event Action<RunState>? CityChanged;
     public CityInteractionMode Mode { get; private set; } = CityInteractionMode.Idle;
     public ShopToolbarCategory SelectedCategory { get; private set; } = ShopToolbarCategory.Economy;
     public ShopToolbarCategory? ExpandedCategory { get; private set; }
@@ -203,6 +204,7 @@ public sealed class CityBuilderInteraction
         var previousMode = Mode;
         var selectedId = SelectedBuildingId;
         Run = ApplySuccess(executed);
+        CityChanged?.Invoke(Run);
         RunRevision++;
         if (previousMode == CityInteractionMode.MoveBuilding)
         {
@@ -230,6 +232,7 @@ public sealed class CityBuilderInteraction
         var result = GameplayCommands.Execute(Run, new UpgradeBuildingCommand(SelectedBuildingId, into));
         if (result is CommandResult.Rejection) return false;
         Run = ApplySuccess(result);
+        CityChanged?.Invoke(Run);
         RunRevision++;
         InvalidatePreview();
         return true;

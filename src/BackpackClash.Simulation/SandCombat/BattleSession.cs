@@ -30,6 +30,7 @@ public sealed class BattleSession
 
     public string Seed { get; }
     public int Tick { get; private set; }
+    internal int MaxTicks => _maxTicks;
     public double TickDuration => _world.Dt;
     public double Time => Tick * TickDuration;
     public BattleFrame Current => _current ??= Capture();

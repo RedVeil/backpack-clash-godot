@@ -60,7 +60,7 @@ public sealed class SnapshotLibrary
         catch (Exception ex) { Report($"Cannot open opponent index: {ex.Message}"); }
     }
 
-    private static bool ValidId(string id) => id is { Length: 64 } && id.All(char.IsAsciiHexDigitLower);
+    internal static bool ValidId(string id) => id is { Length: 64 } && id.All(char.IsAsciiHexDigitLower);
 
     internal void Report(string message)
     {

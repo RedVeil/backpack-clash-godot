@@ -30,7 +30,7 @@ public sealed record RunState(
     RunEnd? EndReason = null,
     RoundSettlement? Settlement = null)
 {
-    public string InstanceId { get; init; } = Guid.NewGuid().ToString("N");
+    public required string InstanceId { get; init; }
     public ImmutableHashSet<string> Encountered { get; init; } = ImmutableHashSet<string>.Empty;
     public ProceduralTerritoryConfig Procedural => Prepared.Procedural;
 }
