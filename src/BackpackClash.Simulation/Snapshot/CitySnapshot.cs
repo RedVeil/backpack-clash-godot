@@ -57,7 +57,10 @@ public static class SnapshotJson
 
 public static class SnapshotReconstruction
 {
-    public static CityState Restore(CitySnapshot snapshot, GameConfigRoot config, PreparedProceduralTerritory prepared)
+    public static CityState Restore(CitySnapshot snapshot, GameConfigRoot config, PreparedProceduralTerritory prepared) =>
+        Restore(snapshot, config, prepared, buildPhase: false);
+
+    internal static CityState Restore(CitySnapshot snapshot, GameConfigRoot config, PreparedProceduralTerritory prepared, bool buildPhase)
     {
         if (snapshot.Rules != SnapshotRules.For(config)
             || snapshot.Rules.Combat != BattlefieldRulesValidation.SandMovementCombatRulesV3)
@@ -82,8 +85,8 @@ public static class SnapshotReconstruction
             if (b is null || string.IsNullOrWhiteSpace(b.Id) || b.Id.Length > 200 || b.Id.Any(char.IsControl)
                 || !ids.Add(b.Id) || b.Kind is null || !config.Buildings.TryGetValue(b.Kind, out var spec)
                 || b.Rotation is < 0 or > 3 || b.X < 0 || b.X >= map.Width || b.Y < 0 || b.Y >= map.Height
-                || !b.Locked || b.Scarred && !spec.Scars)
-                throw new SnapshotValidationException("Invalid committed building.");
+                || !buildPhase && !b.Locked || b.Scarred && !spec.Scars)
+                throw new SnapshotValidationException("Invalid city building.");
             var placed = PlacedBuilding.Make(config, b.Kind, b.Id, b.X, b.Y, b.Rotation,
                 scarred: b.Scarred, locked: b.Locked);
             if (PlacementRuntime.FootprintIssueCells(buildings, territory, b.Kind, placed.Cells, prepared, config) is { } issue)
@@ -93,6 +96,7 @@ public static class SnapshotReconstruction
         if (buildings.Count(b => BuildingCatalog.IsHeadquartersKind(b.Kind)) != 1)
             throw new SnapshotValidationException("The city needs exactly one headquarters.");
         var city = new CityState(snapshot.Gold, buildings, snapshot.NextId, territory);
+        if (buildPhase) return city; // G06 permits temporary blocked outputs until commitment.
         foreach (var b in buildings.Where(b => BuildingCatalog.IsMilitaryKind(config, b.Kind)))
             if (BuildingFacing.FacingIssue(city, b, b.Facing, prepared, config) is { } issue)
                 throw new SnapshotValidationException($"{b.Id} output — {issue}");

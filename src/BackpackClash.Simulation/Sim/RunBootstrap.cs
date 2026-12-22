@@ -27,7 +27,7 @@ public static class RunBootstrap
             GameplayPhase.Build,
             Over: false,
             ShopCatalog.CatalogueShop(config),
-            FreeLandUnlocks: 0);
+            FreeLandUnlocks: 0) { InstanceId = Guid.NewGuid().ToString("N") };
     }
 
     public static RunState StartNextRun(RunState finished)
@@ -40,6 +40,6 @@ public static class RunBootstrap
         return CreateProceduralRun(finished.Config, finished.Prepared, seed);
     }
 
-    private static bool IsRunKey(string value) =>
+    internal static bool IsRunKey(string value) =>
         value.Length > 0 && value.Length <= 200 && !value.Any(c => c < 0x20);
 }

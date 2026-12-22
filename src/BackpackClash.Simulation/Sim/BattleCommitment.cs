@@ -15,6 +15,8 @@ public sealed class BattleCommitment
         Id = IdFor(run);
         RunId = run.InstanceId;
         Round = run.Round;
+        Wins = run.Wins;
+        Losses = run.Losses;
         Seed = run.Seed;
         Opponent = opponent;
         Prepared = prepared;
@@ -24,6 +26,8 @@ public sealed class BattleCommitment
     public string Id { get; }
     public string RunId { get; }
     public int Round { get; }
+    public int Wins { get; }
+    public int Losses { get; }
     public string Seed { get; }
     public OpponentInfo Opponent { get; }
     public PreparedBattle Prepared { get; }

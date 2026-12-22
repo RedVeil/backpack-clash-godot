@@ -20,8 +20,12 @@ public partial class OpponentLibraryCheck : Node
         try
         {
             _main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate<Main>();
+            _main.SaveStore = new Simulation.Saves.MemoryRunSaveStore();
+            _main.NewRunSeed = Simulation.Rng.Mulberry32Rng.DefaultRunSeed;
             AddChild(_main);
             _map = _main.GetNode<IsoMapController>("Map");
+            await Frames();
+            await Press("New Run");
             await Frames();
             bool reload = OS.GetCmdlineUserArgs().Contains("reload");
             if (!reload)
