@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-G09 headless sand combat is implemented. G09a battle playback is next. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+G09a interactive battle playback is implemented. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -16,7 +16,7 @@ G09 headless sand combat is implemented. G09a battle playback is next. Each row 
 | G07a | Interactive battlefield viewer + mask overlays (Godot) | G07 | `BattlefieldPreviewTests`; Godot layout smoke |
 | **G08** | [Simultaneous sand movement resolver](G08_SAND_MOVEMENT.md) | G07 | Movement fixtures, atomic execution, G07 mask integration, deterministic stress tests |
 | **G09** | [Deterministic sand combat and fight loop](G09_SAND_COMBAT.md) | G08 | Targeting, lanes, production, destruction, full replay digests and diagnostics. Intentional differences cover building identity in seed 43 and G06a.2 deployment in seed 53. |
-| G09a | Godot battle playback | G09 | Render simulation frames and control playback speed and pause |
+| **G09a** | Interactive isometric battle playback (Godot) | G09 | `BattlePlaybackTests`; Godot preview → battle smoke |
 | G10 | Godot territory/build presentation | G09 | UI smoke; no new mechanics |
 
 ## Workflow

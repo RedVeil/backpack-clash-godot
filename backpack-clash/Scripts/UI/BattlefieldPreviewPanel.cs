@@ -1,5 +1,6 @@
 using BackpackClash.Battlefield;
 using BackpackClash.Map;
+using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sides;
 using Godot;
 
@@ -18,9 +19,12 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     private CheckBox? _destructionToggle;
     private int? _hoverX;
     private int? _hoverY;
+    private Label? _diagnostics;
+    private BattlePlaybackSession? _battle;
 
     [Signal] public delegate void ExitPreviewRequestedEventHandler();
     [Signal] public delegate void ResetPreviewRequestedEventHandler();
+    [Signal] public delegate void StartBattleRequestedEventHandler();
 
     public void Bind(IsoMapController map)
     {
@@ -63,6 +67,10 @@ public partial class BattlefieldPreviewPanel : PanelContainer
         var back = new Button { Text = "Back to city builder" };
         back.Pressed += () => EmitSignal(SignalName.ExitPreviewRequested);
         root.AddChild(back);
+
+        var start = new Button { Text = "Start battle" };
+        start.Pressed += () => EmitSignal(SignalName.StartBattleRequested);
+        root.AddChild(start);
 
         _overlaySelect = new OptionButton();
         foreach (BattlefieldOverlayKind kind in Enum.GetValues(typeof(BattlefieldOverlayKind)))
@@ -119,6 +127,82 @@ public partial class BattlefieldPreviewPanel : PanelContainer
             CustomMinimumSize = new Vector2(0, 160),
         };
         root.AddChild(_tileInfo);
+
+        var diagToggle = new CheckBox { Text = "Simulation diagnostics (collapsed)", ButtonPressed = false };
+        root.AddChild(diagToggle);
+        _diagnostics = new Label
+        {
+            Visible = false,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(0, 120),
+        };
+        diagToggle.Toggled += on => _diagnostics.Visible = on;
+        root.AddChild(_diagnostics);
+    }
+
+    public void SetBattlePlayback(BattlePlaybackSession? battle)
+    {
+        _battle = battle;
+        RefreshDiagnostics();
+        if (_destructionToggle is not null)
+            _destructionToggle.Disabled = battle is not null;
+    }
+
+    public void RefreshBattleUi()
+    {
+        RefreshDiagnostics();
+        RefreshUnitInspection();
+    }
+
+    private void RefreshDiagnostics()
+    {
+        if (_diagnostics is null) return;
+        if (_battle is null)
+        {
+            _diagnostics.Text = "";
+            return;
+        }
+
+        var combat = _battle.Combat;
+        var frame = combat.Current;
+        var living = frame.Units.Count(u => u.Alive);
+        var sand = combat.Diagnostics?.Sand;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Tick {frame.Tick}  t={frame.Time:0.00}s");
+        sb.AppendLine($"Living units {living}  peak {combat.Diagnostics?.PeakLivingUnits ?? 0}");
+        if (sand is not null)
+        {
+            sb.AppendLine($"Steps {sand.SuccessfulSteps}  rejected {sand.RejectedIntentions}");
+            sb.AppendLine($"Contested {sand.ContestedDestinations}  blockers {sand.StationaryBlockers}");
+            sb.AppendLine($"Mask regen {sand.MaskRegenerations}");
+            if (sand.OccupancySafeguardActivations > 0)
+                sb.AppendLine($"Safeguards {sand.OccupancySafeguardActivations}");
+            if (sand.AtomicExecutionFailures > 0)
+                sb.AppendLine($"Atomic failures {sand.AtomicExecutionFailures}");
+        }
+
+        _diagnostics.Text = sb.ToString().TrimEnd();
+    }
+
+    private void RefreshUnitInspection()
+    {
+        if (_tileInfo is null || _map?.SelectedUnitId is not int id || _battle is null)
+            return;
+        var unit = _battle.Combat.Current.Units.FirstOrDefault(u => u.Id == id);
+        if (!unit.Alive) return;
+        var decision = _battle.Combat.FindDecision(id);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Unit {unit.Id} ({unit.Side}) {unit.Kind}");
+        sb.AppendLine($"HP {(int)unit.Hp}/{(int)unit.MaxHp}  cell {unit.Cell}");
+        sb.AppendLine($"Intent {unit.Intent}  target {unit.Target}");
+        if (decision is not null)
+        {
+            sb.AppendLine($"Behavior {decision.Behavior}  aim {decision.AimKey}");
+            sb.AppendLine($"Candidates {decision.Candidates.Length}  lane {decision.LaneMin}-{decision.LaneMax}");
+            sb.AppendLine($"HQ eligible {decision.HqAttractionEligible}");
+        }
+
+        _tileInfo.Text = sb.ToString().TrimEnd();
     }
 
     private void OnTileHovered(bool onMap, int x, int y)
@@ -196,10 +280,17 @@ public static class BattlefieldPreviewUiMargins
     public const float RightPanel = 320f;
     private const float EdgeMargin = 48f;
     private const float PanelPadding = 16f;
+    private const float BattleBottomChrome = 72f;
 
     public static ViewportInsets FrameInsets { get; } = new(
         EdgeMargin,
         EdgeMargin,
         RightPanel + PanelPadding,
         EdgeMargin);
+
+    public static ViewportInsets BattleFrameInsets { get; } = new(
+        EdgeMargin + 52f,
+        EdgeMargin,
+        RightPanel + PanelPadding,
+        EdgeMargin + BattleBottomChrome);
 }

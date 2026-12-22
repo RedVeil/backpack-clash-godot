@@ -8,7 +8,7 @@ namespace BackpackClash.Map;
 public partial class IsoMapNavigationMaskLayer : Node2D
 {
     private readonly IsometricGrid _grid = new();
-    private BattlefieldPreviewSession? _session;
+    private IBattlefieldNavigationView? _nav;
     private BattlefieldOverlayKind _overlay = BattlefieldOverlayKind.None;
     private BattleSide _maskSide = BattleSide.Player;
     private int _maskRevision = -1;
@@ -36,22 +36,22 @@ public partial class IsoMapNavigationMaskLayer : Node2D
         }
     }
 
-    public void SetSession(BattlefieldPreviewSession session)
+    public void SetNavigationView(IBattlefieldNavigationView view)
     {
-        if (!ReferenceEquals(_session, session) || _drawOrder.Count == 0)
+        if (!ReferenceEquals(_nav, view) || _drawOrder.Count == 0)
         {
             _drawOrder.Clear();
-            for (var y = 0; y < session.Height; y++)
+            for (var y = 0; y < view.Height; y++)
             {
-                for (var x = 0; x < session.Width; x++)
+                for (var x = 0; x < view.Width; x++)
                     _drawOrder.Add((x, y, _grid.DepthSortKey(x, y)));
             }
 
             _drawOrder.Sort((a, b) => a.Sort.CompareTo(b.Sort));
         }
 
-        _session = session;
-        var revision = session.MaskManager.Revision;
+        _nav = view;
+        var revision = view.MaskRevision;
         if (_maskRevision != revision || _overlay != BattlefieldOverlayKind.None)
         {
             _maskRevision = revision;
@@ -59,17 +59,20 @@ public partial class IsoMapNavigationMaskLayer : Node2D
         }
     }
 
+    public void SetSession(BattlefieldPreviewSession session) =>
+        SetNavigationView(new PreviewNavigationView(session));
+
     public void RefreshOverlay()
     {
-        if (_session is not null)
-            _maskRevision = _session.MaskManager.Revision;
+        if (_nav is not null)
+            _maskRevision = _nav.MaskRevision;
         QueueRedraw();
     }
 
     public override void _Draw()
     {
-        if (_session is null || _overlay == BattlefieldOverlayKind.None) return;
-        var masks = _session.Masks;
+        if (_nav is null || _overlay == BattlefieldOverlayKind.None) return;
+        var masks = _nav.Masks;
         short openingMax = 0;
         if (_overlay is BattlefieldOverlayKind.OpeningDistanceUp or BattlefieldOverlayKind.OpeningDistanceDown)
         {

@@ -23,6 +23,24 @@ public sealed class IsometricGrid
     public Vector2 GridToWorldCenter(int x, int y) =>
         new((x - y) * HalfW, (x + y) * HalfH);
 
+    /// <summary>Map simulation tile-centre coordinates (x+0.5, y+0.5) to world space.</summary>
+    public Vector2 LogicalCenterToWorld(double centerX, double centerY)
+    {
+        var tileX = centerX - 0.5;
+        var tileY = centerY - 0.5;
+        var x0 = (int)Math.Floor(tileX);
+        var y0 = (int)Math.Floor(tileY);
+        var fx = (float)(tileX - x0);
+        var fy = (float)(tileY - y0);
+        var a = GridToWorldCenter(x0, y0);
+        var b = GridToWorldCenter(x0 + 1, y0);
+        var c = GridToWorldCenter(x0, y0 + 1);
+        var d = GridToWorldCenter(x0 + 1, y0 + 1);
+        var ab = new Vector2(a.X + (b.X - a.X) * fx, a.Y + (b.Y - a.Y) * fx);
+        var cd = new Vector2(c.X + (d.X - c.X) * fx, c.Y + (d.Y - c.Y) * fx);
+        return new Vector2(ab.X + (cd.X - ab.X) * fy, ab.Y + (cd.Y - ab.Y) * fy);
+    }
+
     public (float X, float Y) WorldToGridFloat(float worldX, float worldY)
     {
         var gridX = worldX / HalfW + worldY / HalfH;

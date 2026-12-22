@@ -50,6 +50,10 @@ Godot: open `backpack-clash/project.godot` in Godot 4.6+ (.NET). Main scene: `re
 
 G06 ports shared build commands and authoritative city state: `CityState`, `RunState`, `GameplayCommands.Evaluate` / `Execute`, placement with explicit origin/rotation, military output checks, upgrades, `buyTile`, and `clearTerrain` integrated with G05 run bootstrap. Headless tests include full `fixtures/godot/land/acquire-and-place-seed-1.json` parity (`LandAcquisitionTests`) and `BuildCommandsTests`. See `docs/migration/G06_BUILD_COMMANDS.md`.
 
+## G09a status
+
+G09a wires G09 `BattleSession` into the G07a battlefield view: fixed-timestep `BattlePlaybackController`, unit/building/effect layers, battle HUD, debug diagnostics, mirror-match launch, and run-state restoration. Headless tests include `BattlePlaybackTests`. See `docs/migration/G09A_BATTLE_PLAYBACK.md`.
+
 ## G07a status
 
 G07a adds a Godot battlefield preview from the city builder debug dock: `BattlefieldPreviewSession` wraps `BattlePreparation` and `NavigationMaskManager` without touching `RunState`. Dedicated isometric layers render the prepared 54×21 field, mask overlays, hover probes, and preview-only building removal. Headless tests include `BattlefieldPreviewTests`. See `docs/migration/G07a_BATTLEFIELD_VIEWER.md`.
