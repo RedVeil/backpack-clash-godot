@@ -128,6 +128,7 @@ public sealed class GameConfigRoot
 {
     public JsonElement Body { get; }
     public ImmutableArray<InfluenceDefinition> Influences { get; }
+    public FoodRules? Food { get; }
 
     public int Grid { get; }
     public double StartGold { get; }
@@ -164,6 +165,7 @@ public sealed class GameConfigRoot
     {
         Body = body;
         Influences = InfluenceConfig.Read(body, []);
+        Food = FoodRules.Read(body, []);
         Grid = grid;
         StartGold = startGold;
         Stipend = stipend;

@@ -1,5 +1,6 @@
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Territory;
@@ -45,7 +46,10 @@ public sealed record PreparedBattle(
     int Height,
     IReadOnlyList<IReadOnlyList<PreparedBuilding>> Buildings,
     PreparedNeutralTerrain Neutral,
-    TacticalDeployment Deployment);
+    TacticalDeployment Deployment)
+{
+    public FoodNetwork Food(BattleSide side) => FoodNetwork.ForCity(Config, Cities[(int)side]);
+}
 
 public abstract record BattlePreparationResult
 {

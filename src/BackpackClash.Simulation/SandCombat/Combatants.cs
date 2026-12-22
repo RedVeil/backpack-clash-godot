@@ -20,6 +20,7 @@ internal sealed class Structure
     internal readonly bool LootTarget;
     internal readonly int SumX, SumY;
     internal double Hp, Cooldown, Charge;
+    internal double ProductionSpeed = 1;
     internal int Queue;
     internal double? GoldPulse;
     internal int SpawnCount;

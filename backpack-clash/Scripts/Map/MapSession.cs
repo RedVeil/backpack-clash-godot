@@ -52,11 +52,11 @@ public sealed class MapSession
     public static MapSession Generate(string repoRoot, string runSeed)
     {
         var manifest = GodotFixtureLoader.LoadManifest(repoRoot);
-        var config = ConfigDocument.LoadConfig(manifest.ConfigDocument.GetProperty("config"));
-        var procedural = config.Config.Territory as TerritoryConfig.Procedural
+        var config = FoodRules.NormalGame(manifest.ConfigDocument.GetProperty("config"));
+        var procedural = config.Territory as TerritoryConfig.Procedural
                          ?? throw new InvalidOperationException("Development config must use procedural territory.");
-        var prepared = ProceduralTerritoryRules.Prepare(procedural.Details, config.Config.Buildings);
-        var run = RunBootstrap.CreateProceduralRun(config.Config, prepared, runSeed);
+        var prepared = ProceduralTerritoryRules.Prepare(procedural.Details, config.Buildings);
+        var run = RunBootstrap.CreateProceduralRun(config, prepared, runSeed);
         return new MapSession(run);
     }
 

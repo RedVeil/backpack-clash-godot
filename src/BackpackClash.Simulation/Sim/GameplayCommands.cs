@@ -9,6 +9,8 @@ public sealed record PlaceBuildingCommand(string Kind, int X, int Y, int Rot = 0
 
 public sealed record MoveBuildingCommand(string BuildingId, int X, int Y, int Rot) : GameplayCommand;
 
+public sealed record SetFoodPriorityCommand(string BuildingId, FoodPriority Priority) : GameplayCommand;
+
 public sealed record SetOutputDirectionCommand(string BuildingId, int Facing) : GameplayCommand;
 
 public sealed record UpgradeBuildingCommand(string BuildingId, string Into) : GameplayCommand;
@@ -50,6 +52,7 @@ public static partial class GameplayCommands
             BeginBuildPhaseCommand => EvaluateBeginBuild(run),
             PlaceBuildingCommand place => EvaluatePlace(run, place),
             MoveBuildingCommand move => EvaluateMove(run, move),
+            SetFoodPriorityCommand priority => EvaluatePriority(run, priority),
             SetOutputDirectionCommand facing => EvaluateFacing(run, facing),
             UpgradeBuildingCommand upgrade => EvaluateUpgrade(run, upgrade),
             GameplayBuyTileCommand buy => EvaluateLand(run, new BuyTileLandCommand(buy.X, buy.Y, buy.ExpectedPrice)),
@@ -87,6 +90,14 @@ public static partial class GameplayCommands
         BeginBuildPhaseCommand => BeginBuildPhase(run),
         PlaceBuildingCommand place => ApplyPlace(run, place),
         MoveBuildingCommand move => ApplyMove(run, move),
+        SetFoodPriorityCommand change => run with
+        {
+            City = run.City with
+            {
+                Buildings = run.City.Buildings.Select(b =>
+                    b.Id == change.BuildingId ? b with { Priority = change.Priority } : b).ToArray()
+            }
+        },
         SetOutputDirectionCommand facing => ApplyFacing(run, facing),
         UpgradeBuildingCommand upgrade => ApplyUpgrade(run, upgrade),
         GameplayBuyTileCommand buy => ApplyLand(run, new BuyTileLandCommand(buy.X, buy.Y, buy.ExpectedPrice)),
@@ -183,6 +194,19 @@ public static partial class GameplayCommands
         if (moved is not PlacementMutationResult.Ok ok)
             throw new InvalidOperationException($"moveBuilding rejected a command evaluate accepted: {((PlacementMutationResult.Fail)moved).Reason}");
         return run with { City = ok.City };
+    }
+
+    private static CommandPreview EvaluatePriority(RunState run, SetFoodPriorityCommand command)
+    {
+        if (BuildClosed(run) is { } closed) return closed;
+        var building = FindBuilding(run, command.BuildingId);
+        if (building == null) return Rejection("unknown-building", "Unknown building.", new CommandQuote());
+        var quote = new CommandQuote { BuildingId = building.Id, GoldDelta = 0, Footprint = building.Cells };
+        if (run.Config.Food?.Demands.ContainsKey(building.Kind) != true)
+            return Rejection("not-consumer", "Only military food consumers have priorities.", quote);
+        if (!Enum.IsDefined(command.Priority))
+            return Rejection("invalid-priority", "Unknown food priority.", quote);
+        return Legal(quote);
     }
 
     private static CommandPreview EvaluateFacing(RunState run, SetOutputDirectionCommand command)

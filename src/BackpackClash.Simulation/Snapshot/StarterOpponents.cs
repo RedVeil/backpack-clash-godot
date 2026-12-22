@@ -62,6 +62,24 @@ public static class StarterOpponents
             new("wall", 12, 12), new("wall", 11, 6), [178, 178, 74, 74, 95, 95, 95, 95, 124, 124, 124]),
     ];
 
+    private const string FoodBalance = "17f751fed10893cc45d708239711950ccb96fd645f8f986f91b0cd1648147360";
+
+    internal static readonly Recipe[] FoodProfiles =
+    [
+        new("Mixed", 11, new("barracks", 7, 3, 2), new("farm", 4, 4), new("archery", 0, 3), 2,
+            new("wall", 9, 8), new("wall", 9, 9), [108, 108, 36, 36, 45, 45, 45, 45, 45, 45, 45]),
+        new("Infantry", 1, new("barracks", 0, 10), new("farm", 0, 4), new("barracks", 6, 4, 2), 2,
+            new("wall", 10, 7), new("wall", 10, 8), [108, 108, 36, 36, 45, 45, 45, 45, 45, 45, 45]),
+        new("Cavalry", 3, new("stables", 0, 9), new("farm", 2, 13), new("stables", 8, 13, 3), 2,
+            new("wall", 13, 7), new("wall", 13, 8), [108, 108, 42, 42, 54, 54, 54, 54, 54, 54, 54]),
+        new("Ranged", 17, new("archery", 10, 11, 1), new("farm", 4, 13), new("archery", 1, 7, 2), 2,
+            new("wall", 14, 8), new("wall", 14, 9), [108, 108, 42, 42, 54, 54, 54, 54, 54, 54, 54]),
+        new("Defensive", 69, new("barracks", 11, 6), new("farm", 10, 11), new("tower", 1, 11, 2), 1,
+            new("wall", 14, 11), new("wall", 13, 8), [108, 108, 36, 36, 54, 54, 54, 54, 54, 54, 54]),
+        new("Economy", 16, new("archery", 6, 4, 3), new("farm", 9, 7), new("market", 3, 4), 1,
+            new("wall", 12, 12), new("wall", 11, 6), [220, 220, 90, 90, 111, 111, 111, 111, 140, 140, 140]),
+    ];
+
     public static SnapshotLibrary CreateLibrary(RunState run, ISnapshotStore store, Action<string>? report = null)
     {
         var library = new SnapshotLibrary(store, report);
@@ -71,8 +89,13 @@ public static class StarterOpponents
 
     internal static void Populate(SnapshotLibrary library, GameConfigRoot config, PreparedProceduralTerritory prepared)
     {
-        if (SnapshotRules.For(config).Config != Balance) return;
-        foreach (var recipe in Profiles)
+        var profiles = SnapshotRules.For(config).Config switch
+        {
+            Balance => Profiles,
+            FoodBalance => FoodProfiles,
+            _ => []
+        };
+        foreach (var recipe in profiles)
         {
             try
             {

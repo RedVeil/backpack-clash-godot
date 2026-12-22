@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Influence;
 using BackpackClash.Simulation.Sides;
@@ -20,6 +21,8 @@ public sealed class BattleSession
     private readonly double[] _gold;
     private readonly BuildingInfluence?[] _influence = new BuildingInfluence?[2];
     public BuildingInfluence? Influence(BattleSide side) => _influence[(int)side];
+    private readonly FoodNetwork[] _food;
+    public FoodAllocation Food(BattleSide side) => _food[(int)side].Allocation;
     private readonly int[] _spawned = new int[2];
     private readonly double?[] _keepAt = new double?[2];
     private readonly List<Structure> _towers = [];
@@ -79,8 +82,9 @@ public sealed class BattleSession
         }
         _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
             _config.Fight, [.. buildings], options?.Diagnostics == true);
-        RefreshInfluence(BattleSide.Player);
-        RefreshInfluence(BattleSide.Enemy);
+        _food = [battle.Food(BattleSide.Player), battle.Food(BattleSide.Enemy)];
+        RefreshProduction(BattleSide.Player);
+        RefreshProduction(BattleSide.Enemy);
         // Positive Math.round in the reference rounds half-ticks upwards.
         double duration = options?.Duration ?? _config.Fight.Duration;
         if (!double.IsFinite(duration)) throw new ArgumentOutOfRangeException(nameof(options));
@@ -130,7 +134,7 @@ public sealed class BattleSession
         {
             if (!b.Alive) continue;
             bool spawned = false;
-            if (b.Interval > 0 && (b.Cooldown -= TickDuration) <= 0)
+            if (b.Interval > 0 && b.ProductionSpeed > 0 && (b.Cooldown -= TickDuration * b.ProductionSpeed) <= 0)
             {
                 b.Cooldown += b.Interval;
                 if (b.Spec.IsTower) _towers.Add(b);
@@ -164,7 +168,7 @@ public sealed class BattleSession
         }
         else
         {
-            double cost = b.Spec.Upkeep ?? 0;
+            double cost = _config.Food == null ? b.Spec.Upkeep ?? 0 : 0;
             if (_gold[side] < cost) return false;
             b.Charge += b.Scarred ? _config.ScarYield : 1;
             if (b.Charge < 1) return false;
@@ -208,15 +212,23 @@ public sealed class BattleSession
         if (_removed.Count == 0) return;
         _world.RemoveBuildings(_removed);
         // The simultaneous strike batch has settled. Update before capture and the next pulse.
-        if (_config.Influences.IsEmpty) return;
-        if (_removed.Exists(i => _world.Buildings[i].Side == BattleSide.Player)) RefreshInfluence(BattleSide.Player);
-        if (_removed.Exists(i => _world.Buildings[i].Side == BattleSide.Enemy)) RefreshInfluence(BattleSide.Enemy);
+        if (_config.Influences.IsEmpty && _config.Food == null) return;
+        foreach (var batch in _removed.Select(i => _world.Buildings[i]).GroupBy(b => b.Side))
+        {
+            int side = (int)batch.Key;
+            var previous = _food[side];
+            _food[side] = previous.Without(batch.Select(b => b.Id).ToHashSet(StringComparer.Ordinal));
+            if (!_config.Influences.IsEmpty || previous != _food[side]) RefreshProduction(batch.Key);
+        }
     }
 
-    private void RefreshInfluence(BattleSide side)
+    private void RefreshProduction(BattleSide side)
     {
-        if (_config.Influences.IsEmpty) return;
         var living = _world.Buildings.Where(b => b.Side == side && b.Alive);
+        if (_config.Food != null)
+            foreach (var b in living.Where(b => b.Spec.IsMilitary))
+                b.ProductionSpeed = Food(side).Consumers[b.Id].ProductionSpeed;
+        if (_config.Influences.IsEmpty) return;
         var space = new BuildingSpace(living.Select(b => new SpatialBuilding(b.Id, b.Spec.Id, b.Spec.Category, b.Cells)));
         var layout = _influence[(int)side] = new BuildingInfluence(_config, space);
         foreach (var b in living)
