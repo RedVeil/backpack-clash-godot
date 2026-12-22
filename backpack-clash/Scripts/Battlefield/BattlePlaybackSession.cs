@@ -33,7 +33,8 @@ public sealed class BattlePlaybackSession
     {
         var commitment = run.Commitment!;
         return new BattlePlaybackSession(commitment.Prepared, commitment.Combat,
-            new BattlePlaybackController(commitment.Combat), RunLaunchFingerprint.FromRun(run), true)
+            new BattlePlaybackController(commitment.Combat), RunLaunchFingerprint.FromRun(run),
+            commitment.Opponent.Source == OpponentSource.Mirror)
             { IsRunBattle = true };
     }
 

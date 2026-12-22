@@ -1,20 +1,20 @@
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
-using BackpackClash.Simulation.Rng;
+using BackpackClash.Simulation.Snapshot;
 using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Territory;
 
 namespace BackpackClash.Simulation.Sim;
 
-public sealed record CommitCityCommand(IOpponentProvider? Opponent = null) : GameplayCommand;
+public sealed record CommitCityCommand(IOpponentProvider? Opponent = null, SnapshotLibrary? Recorder = null) : GameplayCommand;
 public sealed record BeginBattleCommand : GameplayCommand;
 public sealed record ApplyBattleResultCommand(string BattleId, BattleResult Fight) : GameplayCommand;
 public sealed record BeginBuildPhaseCommand : GameplayCommand;
 
 public static partial class GameplayCommands
 {
-    private static CommandPreview EvaluateCommit(RunState run, CommitCityCommand command, out PreparedBattle? battle)
+    private static CommandPreview EvaluateCommit(RunState run, CommitCityCommand command, out OpponentMatch? battle)
     {
         battle = null;
         if (BuildClosed(run) is { } closed) return closed;
@@ -22,12 +22,11 @@ public static partial class GameplayCommands
         if (run.Procedural.Battlefield.CombatRules != BattlefieldRulesValidation.SandMovementCombatRulesV3)
             return Rejection("unsupported-mode", "Run battles require sand movement v3.", new CommandQuote());
 
-        var city = LockBuildings(run.City);
-        var seed = Mulberry32Rng.BattleSeed(run.Seed, run.Round);
-        var opponent = (command.Opponent ?? new MirrorOpponentProvider()).SelectOpponent(city, seed);
-        // Keep placement, output and route validation in G07. Publish nothing on failure.
-        var result = BattlePreparation.PrepareBattle(city, opponent, run.Config, run.Prepared, seed);
-        if (result is BattlePreparationResult.Fail fail)
+        // A retained Build value may be delivered again after the library has changed.
+        if (command.Recorder?.AlreadyRecorded(run) == true) return StaleBattle();
+
+        battle = (command.Opponent ?? new MirrorOpponentProvider()).SelectOpponent(MatchmakingContext.FromRun(run));
+        if (battle.Result is BattlePreparationResult.Fail fail)
         {
             var issue = fail.Issues?.FirstOrDefault(i => i.Side == BattleSide.Player);
             var id = issue?.BuildingId ?? (fail.Side == BattleSide.Player ? fail.BuildingId : null);
@@ -40,16 +39,22 @@ public static partial class GameplayCommands
             var (code, message) = issue is null ? (fail.Code, fail.Message) : BuildingFacing.OutputProblem(issue.Issue);
             return Rejection(code, id is null ? message : $"{id} — {message}", quote);
         }
-        battle = ((BattlePreparationResult.Ok)result).Context;
         return Legal(new CommandQuote { GoldDelta = 0 });
     }
 
-    private static RunState Commit(RunState run, PreparedBattle battle) => run with
+    private static RunState Commit(RunState run, OpponentMatch match, SnapshotLibrary? recorder)
     {
-        City = battle.Cities[0],
-        Phase = GameplayPhase.Committed,
-        Commitment = new BattleCommitment(run, battle),
-    };
+        var battle = ((BattlePreparationResult.Ok)match.Result).Context;
+        var committed = run with
+        {
+            City = battle.Cities[0],
+            Phase = GameplayPhase.Committed,
+            Commitment = new BattleCommitment(run, battle, match.Info),
+            Encountered = match.Info.ContentId is { } id ? run.Encountered.Add(id) : run.Encountered,
+        };
+        recorder?.RecordCommit(committed);
+        return committed;
+    }
 
     private static CommandPreview StaleBattle() =>
         Rejection("stale-battle", "This is not the current battle.", new CommandQuote());

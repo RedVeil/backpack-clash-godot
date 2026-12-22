@@ -224,8 +224,15 @@ public partial class BattlePlaybackUi : CanvasLayer
         _title.Text = $"{Outcome(result)}   ·   {FormatTime(result.Duration)}";
         var playerDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Player);
         var enemyDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Enemy);
+        var opponent = run?.Commitment?.Opponent.Source switch
+        {
+            OpponentSource.Recorded => "Recorded opponent",
+            OpponentSource.Scripted => "Scripted opponent",
+            OpponentSource.Mirror => "Mirror fallback",
+            _ => "Opponent",
+        };
         _resultsBody.Text =
-            "Your forces / Opponent\n" +
+            $"Your forces / {opponent}\n" +
             $"Units spawned    {result.PlayerSpawned} / {result.EnemySpawned}\n" +
             $"Units killed    {enemyDeaths} / {playerDeaths}\n" +
             $"Buildings destroyed    {result.EnemyDestroyedIds.Length} / {result.PlayerDestroyedIds.Length}\n\n" +

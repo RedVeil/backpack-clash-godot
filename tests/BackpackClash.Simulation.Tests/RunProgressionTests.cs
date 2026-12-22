@@ -15,7 +15,8 @@ public class RunProgressionTests
 {
     private sealed class Opponent(CityState city) : IOpponentProvider
     {
-        public CityState SelectOpponent(CityState committedCity, string battleSeed) => city;
+        public OpponentMatch SelectOpponent(MatchmakingContext context) =>
+            context.Prepare(city, new(OpponentSource.Scripted, null, "Test fixture"));
     }
 
     private static RunState Start(uint seed = 1, string? key = null)
@@ -299,7 +300,7 @@ public class RunProgressionTests
         {
             builder.ToggleCategory(ShopToolbarCategory.Economy);
             builder.BeginPlace("farm");
-            Assert.True(coordinator.Fight().Legal);
+            Assert.True(coordinator.Fight(new MirrorOpponentProvider()).Legal);
             var playback = coordinator.Playback!;
             Assert.False(coordinator.Fight().Legal);
             Assert.False(coordinator.Continue(playback));
