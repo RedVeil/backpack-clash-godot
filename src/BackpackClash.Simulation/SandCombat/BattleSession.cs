@@ -1,0 +1,227 @@
+using System.Collections.Immutable;
+using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Sides;
+using BackpackClash.Simulation.Sim;
+using BackpackClash.Simulation.Terrain;
+
+namespace BackpackClash.Simulation.SandCombat;
+
+/// <summary>One v3 battle. The caller owns playback timing. Reading state never advances the battle.</summary>
+public sealed class BattleSession
+{
+    private readonly GameConfigRoot _config;
+    private readonly CombatWorld _world;
+    private readonly int _maxTicks;
+    private readonly bool _collectDecisions;
+    private readonly double[] _gold;
+    private readonly int[] _spawned = new int[2];
+    private readonly double?[] _keepAt = new double?[2];
+    private readonly List<Structure> _towers = [];
+    private readonly List<int> _removed = [];
+    private readonly List<UnitSpawn> _spawns = [];
+    private readonly List<UnitDeath> _unitDeaths = [];
+    private readonly List<BuildingDeath> _deaths = [];
+    private readonly List<BattleFrame>? _frames;
+    private int _nextId = 1, _deathStart, _unitDeathStart;
+    private BattleFrame? _current;
+
+    public string Seed { get; }
+    public int Tick { get; private set; }
+    public double TickDuration => _world.Dt;
+    public double Time => Tick * TickDuration;
+    public BattleFrame Current => _current ??= Capture();
+    public IReadOnlyList<BattleFrame> Frames { get; }
+    public BattleResult? Result { get; private set; }
+    public bool IsComplete => Result != null;
+    public BattleDiagnostics? Diagnostics => _world.Stats is { } stats ? new(stats.Peak, stats.Snapshot()) : null;
+
+    internal CombatWorld World => _world;
+
+    public BattleSession(PreparedBattle battle, BattleOptions? options = null)
+    {
+        if (battle.Prepared.Procedural.Battlefield.CombatRules != BattlefieldRulesValidation.SandMovementCombatRulesV3)
+            throw new ArgumentException("BattleSession requires full-map v2 sand movement v3.", nameof(battle));
+        Seed = battle.Seed;
+        _config = battle.Config;
+        _gold = [battle.Cities[0].Gold, battle.Cities[1].Gold];
+        var buildings = new List<Structure>();
+        for (int side = 0; side < 2; side++)
+        for (int i = 0; i < battle.Buildings[side].Count; i++)
+        {
+            var placed = battle.Cities[side].Buildings[i];
+            var projected = battle.Buildings[side][i];
+            buildings.Add(new(projected.Id, (BattleSide)side, _config.Buildings[placed.Kind],
+                projected.Cells, projected.Output, placed.Scarred));
+        }
+        _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
+            _config.Fight, [.. buildings], options?.Diagnostics == true);
+        // Positive Math.round in the reference rounds half-ticks upwards.
+        double duration = options?.Duration ?? _config.Fight.Duration;
+        if (!double.IsFinite(duration)) throw new ArgumentOutOfRangeException(nameof(options));
+        _maxTicks = checked((int)Math.Max(0, Math.Round(duration / TickDuration, MidpointRounding.AwayFromZero)));
+        _collectDecisions = options?.CollectDecisions == true;
+        _frames = options?.CollectReplay == true ? [] : null;
+        Frames = _frames?.AsReadOnly() ?? (IReadOnlyList<BattleFrame>)Array.Empty<BattleFrame>();
+        FinishIfNeeded();
+        _frames?.Add(Current);
+    }
+
+    /// <summary>Returns false only when the battle was already complete.</summary>
+    public bool AdvanceTick()
+    {
+        if (IsComplete) return false;
+        Tick++;
+        _current = null;
+        _unitDeathStart = _unitDeaths.Count;
+        _deathStart = _deaths.Count;
+        _world.Attacks.Clear();
+        _spawns.Clear();
+        _world.RemoveDead();
+        Pulse();
+        RecordDeaths();
+        _world.RemoveDead();
+        _world.Step(Tick);
+        _world.ApplyStrikes();
+        RecordDeaths();
+        DestroyBuildings();
+        FinishIfNeeded();
+        _frames?.Add(Current);
+        return true;
+    }
+
+    public BattleResult RunToCompletion()
+    {
+        while (AdvanceTick()) { }
+        return Result!;
+    }
+
+    private void Pulse()
+    {
+        // Economy and military pulses are interleaved in placement order.
+        // Towers must wait until both armies have finished spawning.
+        _towers.Clear();
+        foreach (var b in _world.Buildings)
+        {
+            if (!b.Alive) continue;
+            bool spawned = false;
+            if (b.Interval > 0 && (b.Cooldown -= TickDuration) <= 0)
+            {
+                b.Cooldown += b.Interval;
+                if (b.Spec.IsTower) _towers.Add(b);
+                else if (b.Spec.GoldPulse is double gold)
+                    _gold[(int)b.Side] += b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold;
+                else if (b.Spec.IsMilitary) spawned = TrySpawn(b, false);
+            }
+            if (!spawned && b.Queue > 0) TrySpawn(b, true);
+        }
+        foreach (var tower in _towers)
+            _world.FireTower(tower, _config.FightTowerNeutralReach, _config.ScarYield);
+    }
+
+    private bool TrySpawn(Structure b, bool prepaid)
+    {
+        if (b.Output is not { } output) return false;
+        // The current catalogue has a single occupied cell per unit.
+        return TrySpawn(b, prepaid, [output.Cell]);
+    }
+
+    internal bool TrySpawn(Structure b, bool prepaid, ReadOnlySpan<GridCoord> cells)
+    {
+        if (!b.Alive || b.Spec.Spawns is not { } kind || !_world.Free(cells) || cells[0] != b.Output?.Cell)
+            return false;
+        int side = (int)b.Side;
+        if (prepaid)
+        {
+            if (b.Queue == 0) return false;
+            b.Queue--;
+        }
+        else
+        {
+            double cost = b.Spec.Upkeep ?? 0;
+            if (_gold[side] < cost) return false;
+            b.Charge += b.Scarred ? _config.ScarYield : 1;
+            if (b.Charge < 1) return false;
+            b.Charge--;
+            _gold[side] -= cost;
+            b.Queue += (int)(b.Spec.SpawnCount ?? 1) - 1;
+        }
+
+        var spec = _config.Units[kind];
+        if (spec.AttackKind == null)
+            spec = spec with { AttackKind = UnitAttackKind.Melee, AttackRange = 1,
+                AcquisitionRange = spec.Role == UnitRoleKind.Ranged ? _config.Fight.RangedEngageRange : _config.Fight.EngageRange };
+        var u = new Fighter(_nextId++, b.Side, spec, cells.ToArray());
+        _world.Add(u);
+        u.Memory.Previous = u.Cell;
+        u.Memory.Excluded = !_world.Permitted(u, u.Cell);
+        if (u.Memory.Excluded && _world.Stats != null) _world.Stats.ExcludedSpawns++;
+        _spawned[side]++;
+        _spawns.Add(new(u.Id, b.Side, kind, b.Id, u.Cell));
+        return true;
+    }
+
+    private void RecordDeaths()
+    {
+        foreach (var u in _world.Units)
+            if (u.Hp <= 0) _unitDeaths.Add(new(u.Id, u.Side, u.Spec.Id, Tick, u.Cell));
+    }
+
+    private void DestroyBuildings()
+    {
+        _removed.Clear();
+        for (int i = 0; i < _world.Buildings.Length; i++)
+        {
+            var b = _world.Buildings[i];
+            if (b.Alive || !_world.Navigation.Buildings[i].Alive) continue;
+            b.Hp = 0;
+            if (b.Spec.Id == "keep") _keepAt[(int)b.Side] = Time;
+            _deaths.Add(new(b.Id, b.Side, b.Spec.Id, Tick));
+            _removed.Add(i);
+        }
+        if (_removed.Count > 0) _world.RemoveBuildings(_removed);
+    }
+
+    private void FinishIfNeeded()
+    {
+        string reason;
+        if (_keepAt[0] != null || _keepAt[1] != null) reason = "keeps";
+        else if ((Tick == 0 || Tick < _maxTicks) && !_world.Units.Any(u => u.Hp > 0) &&
+            !_world.Buildings.Any(b => b.Alive && b.Interval > 0 && (b.Spec.IsMilitary || b.Spec.IsEco || b.Spec.IsTower)))
+            reason = "armies-gone";
+        else if (Tick >= _maxTicks) reason = "timeout";
+        else return;
+
+        var outcome = (_keepAt[0], _keepAt[1]) switch
+        {
+            (null, not null) => "win",
+            (not null, null) => "loss",
+            _ => "draw"
+        };
+        ImmutableArray<string> Destroyed(BattleSide side) =>
+            [.. _world.Buildings.Where(b => b.Side == side && !b.Alive).Select(b => b.Id)];
+        double loot = _world.Buildings.Where(b => b.Side == BattleSide.Enemy && !b.Alive).Sum(b => b.Spec.Loot);
+        Result = new(outcome, reason, Tick, Time, _keepAt[0], _keepAt[1], _spawned[0], _spawned[1],
+            Destroyed(BattleSide.Player), Destroyed(BattleSide.Enemy), [.. _deaths], [.. _unitDeaths],
+            new(_gold[0], _gold[1]), loot, Diagnostics);
+    }
+
+    private BattleFrame Capture() => new(Tick, Time, _world.Navigation.Revision, new(_gold[0], _gold[1]),
+        [.. _world.Units.Select(Mark)], [.. _world.Buildings.Select(b => new BattleBuilding(
+            b.Id, b.Side, b.Spec.Id, b.Cells, b.Output, b.Hp, b.Spec.Hp,
+            !b.Alive || b.Interval <= 0 ? 0 : Math.Clamp(1 - b.Cooldown / b.Interval, 0, 1), b.Charge, b.Queue))],
+        [.. _spawns], [.. _unitDeaths.Skip(_unitDeathStart)], [.. _deaths.Skip(_deathStart)],
+        [.. _world.Attacks], Result?.Outcome, Result?.EndReason,
+        _collectDecisions ? [.. _world.Units.Select(_world.Decision)] : []);
+
+    private static BattleUnit Mark(Fighter u)
+    {
+        // Unit-strike casualties appear once with their raw HP and an empty trace.
+        var aim = u.Hp <= 0 ? null : u.Trace;
+        var target = aim?.Cell ?? u.Cell;
+        double offset = u.Hp <= 0 ? 0.5 : 0;
+        return new(u.Id, u.Side, u.Spec.Id, [.. u.Cells], u.Hp, u.Spec.Hp, u.Cooldown, u.MoveAcc,
+            aim == null ? "march" : aim.Value.Unit != null ? "engage" : "assault",
+            aim?.Label ?? "", aim?.Key, target.X + offset, target.Y + offset, u.Moved && u.Hp > 0);
+    }
+}

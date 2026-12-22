@@ -6,4 +6,7 @@
     <RootNamespace>BackpackClash.Simulation</RootNamespace>
     <AssemblyName>BackpackClash.Simulation</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BackpackClash.Simulation.Tests" />
+  </ItemGroup>
 </Project>

@@ -22,7 +22,7 @@ public static class BattlefieldMovementValidation
         PrepareTravel(battlefield, table, Math.Max(smashBreakCost, avoidBreakCost));
     }
 
-    private static void PrepareTravel(AssembledBattlefield battlefield, TerrainTableRuntime table, double breakCost)
+    internal static (int[] Travel, int Scale) PrepareTravel(AssembledBattlefield battlefield, TerrainTableRuntime table, double breakCost)
     {
         var width = battlefield.Width;
         var height = battlefield.Height;
@@ -55,5 +55,6 @@ public static class BattlefieldMovementValidation
 
         var encoded = speeds.Select(speed => speed > 0 ? (int)Math.Ceiling(scale / speed) : Blocked).ToArray();
         for (var index = 0; index < travel.Length; index++) travel[index] = encoded[travel[index]];
+        return (travel, scale);
     }
 }

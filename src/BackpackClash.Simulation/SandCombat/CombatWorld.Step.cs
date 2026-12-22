@@ -1,0 +1,154 @@
+using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.SandMovement;
+
+namespace BackpackClash.Simulation.SandCombat;
+
+internal sealed partial class CombatWorld
+{
+    private const int FailureThreshold = 3, QuietTicks = 8;
+    private readonly List<(Fighter Source, Aim Target)> _strikes = [];
+
+    internal void Step(int tick)
+    {
+        Tick = tick;
+        PruneMemory();
+        IndexRows();
+        _intentions.Clear();
+        foreach (var u in Units) _intentions.Add(PlanMovement(u));
+
+        var resolved = _resolver.ResolveSandMovements(new(Field.Width, Field.Height, tick, Navigable),
+            _intentions, new(ShouldRemainStationary: RemainStationary));
+        if (Stats != null)
+        {
+            Stats.OccupancySafeguardActivations += resolved.OccupancySafeguardActivations;
+            if (resolved.Counts is { } counts)
+            {
+                Stats.ResolverPasses += counts.PassCount;
+                Stats.RejectedIntentions += counts.Rejected;
+                Stats.StationaryBlockers += counts.StationaryBlockers;
+                Stats.ContestedDestinations += counts.Contested;
+            }
+        }
+
+        bool success = Commit(resolved);
+        if (!success && Stats != null) Stats.AtomicExecutionFailures++;
+        foreach (var u in Units) Remember(u, success);
+        if (success && resolved.Accepted.Count > 0) IndexRows();
+        ChooseStrikes();
+    }
+
+    internal BattleDecision Decision(Fighter u)
+    {
+        var p = u.Plan;
+        var band = Bands[(int)u.Side];
+        return new(u.Id, u.Side, p.Origin, u.Cell, p.Behavior, p.Aim?.Key, p.Aim?.Cell,
+            u.Spec.AcquisitionRange!.Value, u.Spec.AttackRange!.Value, [.. p.Steps], u.Moved,
+            u.Memory.RepeatedFailures, u.Memory.Excluded, p.Centerward, p.BuildingFallback, p.Bypass,
+            band?.MinRow ?? -1, band?.MaxRow ?? -1, p.BattlefieldRegion, p.HqAttractionEligible, p.LaneMin,
+            p.LaneMax, p.LaneObjectiveSuppresses);
+    }
+
+    private bool Navigable(GridCoord cell, SandNavigationMover mover) =>
+        Open(cell) && _byId[mover.Id].Plan.Steps.Contains(mover.Destination[0]);
+
+    private bool RemainStationary(SandRemainStationaryContext contest)
+    {
+        var self = _byId[contest.Unit.Id];
+        var winner = _byId[contest.LostContestTo.Id];
+        if (self.Side == winner.Side) return false;
+        foreach (var from in self.Cells)
+            if (CanStrike(self, from, contest.WinnerProjectedAnchor)) return true;
+        return false;
+    }
+
+    private bool Commit(SandResolutionResult result)
+    {
+        foreach (var u in Units) u.Moved = false;
+        if (result.InvalidReason != null || SandMovementResolver.PlacementOverlaps(_intentions, result.Accepted).Count > 0)
+            return false;
+        if (result.Accepted.Count == 0) return true;
+        var state = new SandExecutionState(_intentions);
+        var moves = state.ExecuteSandMovements(result.Accepted);
+        if (moves.Count != result.Accepted.Count) return false;
+
+        foreach (var move in moves)
+        {
+            var u = _byId[move.Id];
+            if (Stats != null)
+            {
+                Stats.SuccessfulSteps++;
+                if (move.CandidateIndex > 0) Stats.AlternativeMovements++;
+                foreach (var c in move.ToCells)
+                    if (_unitAt[Index(c)] is { } prior && prior != u) Stats.DependencyLinks++;
+            }
+            u.Moved = true;
+            u.MoveAcc = state.Budgets[move.Id];
+            u.Cells = state.OccupiedByUnit[move.Id];
+        }
+        foreach (var move in moves)
+            foreach (var origin in move.FromCells) _unitAt[Index(origin)] = null;
+        foreach (var move in moves)
+            foreach (var cell in move.ToCells) _unitAt[Index(cell)] = _byId[move.Id];
+        return true;
+    }
+
+    private void Remember(Fighter u, bool success)
+    {
+        var p = u.Plan;
+        var m = u.Memory;
+        if (u.Moved)
+        {
+            m.Previous = p.Origin;
+            m.HasPrev = true;
+            if (p.Behavior is "advance" or "fallback") m.OrdinarySteps++;
+        }
+        else if (!p.Ready || p.Steps.Count > 1) u.MoveAcc += u.Spec.Speed * Dt;
+
+        if (success && p.Ready && p.Aim is { Immediate: false } aim)
+        {
+            if (Distance(u.Cell, aim.Cell) < Distance(p.Origin, aim.Cell)) m.FailStreak = 0;
+            else if (++m.FailStreak >= FailureThreshold)
+            {
+                m.Quiet[aim.Key] = new(Tick + QuietTicks, aim.Cell, Approach(u, aim.Cell));
+                m.FailStreak = 0;
+                if (Stats != null) Stats.TargetDeprioritizations++;
+            }
+        }
+        m.PursuitKey = p.Aim?.Key;
+    }
+
+    private void ChooseStrikes()
+    {
+        _strikes.Clear();
+        foreach (var u in Units)
+        {
+            var aim = SelectAim(u, true);
+            u.Trace = aim ?? u.Plan.Aim;
+            if (aim == null) continue;
+            u.Cooldown -= Dt;
+            if (u.Cooldown > 0) continue;
+            u.Cooldown += u.Spec.Interval;
+            _strikes.Add((u, aim.Value));
+        }
+    }
+
+    // Every strike is already committed. A lethal hit cannot cancel another
+    // strike. The replay lists hits on units before hits on structures.
+    internal void ApplyStrikes()
+    {
+        foreach (var (u, aim) in _strikes)
+        {
+            if (aim.Unit is not { } target) continue;
+            target.Hp -= u.Spec.Damage;
+            Attacks.Add(new(u.Side, u.Id, null, target.Id, null, u.Spec.AttackKind!.Value,
+                aim.From, aim.Cell, u.Spec.Damage));
+        }
+        foreach (var (u, aim) in _strikes)
+        {
+            if (aim.Building is not { } target) continue;
+            target.Hp -= u.Spec.Damage;
+            Attacks.Add(new(u.Side, u.Id, null, null, target.Id, u.Spec.AttackKind!.Value,
+                aim.From, aim.Cell, u.Spec.Damage));
+        }
+    }
+}
