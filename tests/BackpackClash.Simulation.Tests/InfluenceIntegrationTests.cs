@@ -22,6 +22,67 @@ public class InfluenceIntegrationTests
     private static RunState StartBattle(RunState run) =>
         Execute(Execute(run, new CommitCityCommand()), new BeginBattleCommand());
 
+    private static RunState ExecuteAdjacentWall(RunState run, PlacedBuilding focus)
+    {
+        foreach (var cell in focus.Cells)
+        foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+        {
+            var wall = new PlaceBuildingCommand("wall", cell.X + dx, cell.Y + dy, 0);
+            if (GameplayCommands.Evaluate(run, wall).Legal)
+                return Execute(run, wall);
+        }
+        throw new InvalidOperationException($"No legal wall placement adjacent to {focus.Id}.");
+    }
+
+    private static (RunState Run, PlacedBuilding Building) PlaceFirstLegalFarm(RunState run)
+    {
+        var map = run.City.Territory.Map!;
+        for (var y = 0; y < map.Height; y++)
+        for (var x = 0; x < map.Width; x++)
+        {
+            var place = new PlaceBuildingCommand("farm", x, y);
+            if (!GameplayCommands.Evaluate(run, place).Legal) continue;
+            var placed = Execute(run, place);
+            return (placed, placed.City.Buildings.Last(b => b.Kind == "farm"));
+        }
+        throw new InvalidOperationException("No legal farm placement.");
+    }
+
+    private static RunState BootstrapMegaGoldLayout()
+    {
+        var body = JsonNode.Parse(G07TestSupport.LoadDev().Config.Body.GetRawText())!;
+        body["influences"] = JsonNode.Parse(
+            """
+            [
+              {"id":"Mega","source":"wall","relationship":"adjacent","range":1,
+               "targetKinds":["farm"],"stat":"goldPulse","magnitude":1000000000,"stacking":"additive"}
+            ]
+            """);
+        body["stipend"] = ConfigLimits.Gold.Max;
+        var config = ConfigDocument.DeserializeConfig(body.ToJsonString()).Config;
+        var prepared = ProceduralTerritoryRules.Prepare(
+            ((TerritoryConfig.Procedural)config.Territory!).Details, config.Buildings);
+        var run = RunBootstrap.CreateProceduralRun(config, prepared, "mulberry32-1:11");
+        Assert.Equal("Mega", Assert.Single(config.Influences).Id);
+        Assert.Same(config, run.Config);
+        (run, var farm) = PlaceFirstLegalFarm(run);
+        run = ExecuteAdjacentWall(run, farm);
+        Assert.Equal(ConfigLimits.Gold.Max, BuildingInfluence.ForCity(run.Config, run.City).Value(farm.Id)!.Final);
+        (run, var second) = PlaceFirstLegalFarm(run);
+        return ExecuteAdjacentWall(run, second);
+    }
+
+    private static void AdvanceUntilPlayerGoldChanges(BattleSession combat, double startingGold)
+    {
+        for (int i = 0; i < 2_000 && !combat.IsComplete; i++)
+        {
+            Assert.True(combat.AdvanceTick());
+            if (combat.Current.Resources.PlayerGold != startingGold)
+                return;
+        }
+        throw new InvalidOperationException("Battle ended or timed out before the first eco pulse.");
+    }
+
     [Fact]
     public void ReadOnlyMoveAndUpgradeRecomputeCurrentKindsAndContacts()
     {
@@ -209,54 +270,53 @@ public class InfluenceIntegrationTests
     [Fact]
     public void CombatAndSettlementClampGoldToCatalogueLimit()
     {
-        var original = G07TestSupport.LoadDev().Config;
-        var body = JsonNode.Parse(original.Body.GetRawText())!;
-        body["influences"] = JsonNode.Parse(
-            """
-            [
-              {"id":"Mega","source":"wall","relationship":"adjacent","range":1,
-               "targetKinds":["farm"],"stat":"goldPulse","magnitude":1000000000,"stacking":"additive"}
-            ]
-            """);
-        body["stipend"] = ConfigLimits.Gold.Max;
-        var config = ConfigDocument.DeserializeConfig(body.ToJsonString()).Config;
-        var run = InfluenceDemo.Create(config);
-        var farm = run.City.Buildings.Single(b => b.Id == "farm-3");
-        PlaceBuildingCommand? wallCommand = null;
-        foreach (var cell in farm.Cells)
-        {
-            foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
-            {
-                var wall = new PlaceBuildingCommand("wall", cell.X + dx, cell.Y + dy, 0);
-                if (!GameplayCommands.Evaluate(run, wall).Legal) continue;
-                wallCommand = wall;
-                goto wallFound;
-            }
-        }
-        wallFound:
-        Assert.NotNull(wallCommand);
-        run = Execute(run, wallCommand);
-        Assert.Equal(ConfigLimits.Gold.Max,
-            BuildingInfluence.ForCity(config, run.City).Value("farm-3")!.Final);
+        var capped = BootstrapMegaGoldLayout();
+        var farms = capped.City.Buildings.Where(b => b.Kind == "farm").ToArray();
+        Assert.Equal(2, farms.Length);
+        Assert.All(farms, f =>
+            Assert.Equal(ConfigLimits.Gold.Max, BuildingInfluence.ForCity(capped.Config, capped.City).Value(f.Id)!.Final));
 
-        run = run with { City = run.City with { Gold = ConfigLimits.Gold.Max - 3 } };
+        var zeroGold = capped with { City = capped.City with { Gold = 0 } };
+        zeroGold = StartBattle(zeroGold);
+        var scout = zeroGold.Commitment!.Combat;
+        Assert.Equal("Mega", Assert.Single(zeroGold.Config.Influences).Id);
+        AdvanceUntilPlayerGoldChanges(scout, 0);
+        Assert.Equal(ConfigLimits.Gold.Max, scout.Current.Resources.PlayerGold);
+
+        var run = capped with { City = capped.City with { Gold = ConfigLimits.Gold.Max - 3 } };
         run = StartBattle(run);
         var combat = run.Commitment!.Combat;
-        foreach (var eco in combat.World.Buildings.Where(b => b.Side == BattleSide.Player && b.Spec.IsEco))
-            eco.Cooldown = combat.TickDuration;
-        Assert.True(combat.AdvanceTick());
+        var playerLayout = combat.Influence(BattleSide.Player)!;
+        foreach (var farm in farms)
+        {
+            Assert.Equal(ConfigLimits.Gold.Max, playerLayout.Value(farm.Id)!.Final);
+            Assert.Equal(ConfigLimits.Gold.Max,
+                combat.World.Buildings.Single(b => b.Side == BattleSide.Player && b.Id == farm.Id).GoldPulse);
+        }
+        AdvanceUntilPlayerGoldChanges(combat, combat.Current.Resources.PlayerGold);
         Assert.Equal(ConfigLimits.Gold.Max, combat.Current.Resources.PlayerGold);
 
-        var result = combat.RunToCompletion();
+        for (int i = 0; i < 60; i++) Assert.True(combat.AdvanceTick());
+        var store = new MemoryRunSaveStore();
+        var saves = new RunAutosave(store, run.Config, run.Prepared);
+        Assert.True(saves.Save(run), saves.Error);
+        var restored = new RunAutosave(store, run.Config, run.Prepared).Load();
+        Assert.NotNull(restored.Run);
+        var replay = restored.Run.Commitment!.Combat;
+        do
+        {
+            Assert.Equal(JsonSerializer.Serialize(combat.Current), JsonSerializer.Serialize(replay.Current));
+            Assert.Equal(combat.AdvanceTick(), replay.AdvanceTick());
+        } while (!combat.IsComplete);
+        var result = replay.Result!;
+        Assert.Equal(SnapshotJson.Write(combat.Result), SnapshotJson.Write(result));
         Assert.True(SnapshotReconstruction.ValidGold(result.PlayerEndGold));
-        var settled = Execute(run, new ApplyBattleResultCommand(run.Commitment.Id, result));
+        var settled = Execute(restored.Run, new ApplyBattleResultCommand(restored.Run.Commitment.Id, result));
         Assert.Equal(ConfigLimits.Gold.Max, settled.City.Gold);
         Assert.True(SnapshotReconstruction.ValidGold(settled.City.Gold));
         var snapshot = CitySnapshot.Capture(settled.City, SnapshotRules.For(settled.Config));
         var city = SnapshotReconstruction.Restore(snapshot, settled.Config, settled.Prepared);
         Assert.Equal(ConfigLimits.Gold.Max, city.Gold);
-        var store = new MemoryRunSaveStore();
-        var saves = new RunAutosave(store, settled.Config, settled.Prepared);
         Assert.True(saves.Save(settled), saves.Error);
         var reloaded = new RunAutosave(store, settled.Config, settled.Prepared).Load().Run!;
         var next = Execute(reloaded, new BeginBuildPhaseCommand());
