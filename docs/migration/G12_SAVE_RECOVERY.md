@@ -2,7 +2,7 @@
 
 The main scene opens on **Continue Run**, **New Run** and **Quit**. Continue shows the saved round and record. A completed run reopens its final results. New Run uses a fresh procedural seed and instance ID. It asks for confirmation before replacing unfinished or unreadable progress.
 
-**Escape** pauses normal play. Resume preserves the previous pause state. Save and return to menu and Quit to desktop both flush first. A recovered fight opens paused. Use **Resume**, Space, Step or Finish Battle. Inspecting results and reopening the card have no economic effect.
+**Escape** pauses normal play. Resume preserves the previous pause state. Save and return to menu and Quit to desktop attempt a flush first. When that flush fails, a dialog offers **Retry Save**, **Proceed Without Saving**, or **Cancel**. Proceeding discards in-memory changes since the last durable checkpoint; cancel restores the pause or start menu. A recovered fight opens paused. Use **Resume**, Space, Step or Finish Battle. Inspecting results and reopening the card have no economic effect.
 
 ## Schema 1
 
@@ -28,7 +28,7 @@ Godot resolves `user://saves/` once. The .NET store has memory and directory imp
 | `active-run.previous.json` | Prior known-good file archived at a boundary for diagnosis. Automatic recovery never reads this file. |
 | `*.damaged`, `*.tmp` | Original data retained on repair or confirmed replacement where possible, and unique staging files. Loading ignores both. |
 
-There is one synchronous writer. Each changed payload is decoded and validated before replacement. The writer rejects backward phase or tick transitions and changed encounters. It uses cached validated bytes for the backup, never unchecked active bytes. Each file is written to a unique sibling, flushed to disk, closed and atomically renamed. The active rename comes last. If interrupted earlier, the old active remains authoritative. If active is missing or damaged, the menu reports recovery from the verified backup. Before rotating that sole good copy, the next flush repairs active. Identical saves skip replacement.
+There is one synchronous writer. Each changed payload is decoded and validated before replacement. The writer rejects backward phase or tick transitions and changed encounters. It uses cached validated bytes for the backup, never unchecked active bytes. Each file is written to a unique sibling, flushed to disk, closed and atomically renamed. The active rename comes last. If interrupted earlier, the old active remains authoritative. If active is missing or damaged, the menu reports recovery from the verified backup. A temporarily unreadable active file is not treated as damaged: loading keeps the primary intact, does not fall back to backup, and offers **Retry** on the start menu. Before rotating that sole good copy, the next flush repairs active. Identical saves skip replacement.
 
 ## Autosave and interruption points
 
@@ -47,8 +47,9 @@ There is one synchronous writer. Each changed payload is decoded and validated b
 
 ## Failures and compatibility
 
-- Save errors appear on screen. Build edits remain in memory. The next edit, pause, return or normal exit retries. A failed commitment leaves the builder intact and writes no occurrence. A failed Battle write starts paused with the durable commitment available. Playback retries at the checkpoint interval.
-- Failed settlement writes retain the exact in-memory result. Continue, return and clean exit require a successful flush. G11 recording failures retain G11's warning and best-effort behavior. A storage failure confined to the opponent library can lose that recording without blocking run progression.
+- Save errors appear on screen. Build edits remain in memory. The next edit, pause, return or exit can retry a flush. A failed commitment leaves the builder intact and writes no occurrence. A failed Battle write starts paused with the durable commitment available. Playback retries at the checkpoint interval.
+- Failed settlement writes retain the exact in-memory result. Continue still requires a successful flush. Return, quit and window close prompt when a flush fails instead of discarding progress silently. G11 recording failures retain G11's warning and best-effort behavior. A storage failure confined to the opponent library can lose that recording without blocking run progression.
+- Transient read or permission errors on the active file block automatic backup recovery and repair until the player explicitly replaces the slot or storage becomes readable again.
 - Missing or corrupt files disable Continue when no safe copy exists. An unsupported schema or incompatible rules stop loading without falling back to an older configuration. The player can explicitly confirm a replacement. No files change merely by opening the start menu.
 - Future incompatible changes require a schema or rules version bump. A migration must explicitly recognize its source, preserve the original, validate the converted data and prove deterministic replay and settlement parity before publication. Schema 1 performs no conversion or rebalancing.
 - Debug previews, library overrides and sandbox fights use separate sessions. Debug map generation flushes the normal run first and opens a temporary map. Escape from that builder can discard it. Sandbox Escape retains its preview behavior.

@@ -17,6 +17,7 @@ public partial class Main
     private bool _debugMap;
     private bool _wasPaused;
     private bool _paused;
+    private RunLoad _menuLoad = new(null);
 
     private void InitializeMenus(string repoRoot)
     {
@@ -27,7 +28,7 @@ public partial class Main
             template.Config, template.Prepared);
         _menu = new RunMenu { Name = "RunMenu" };
         AddChild(_menu);
-        RunLoad load = _saves.Load();
+        _menuLoad = _saves.Load();
         _menu.NewRun += () =>
         {
             try
@@ -38,25 +39,18 @@ public partial class Main
             }
             catch (Exception ex) { GD.PushError(ex.ToString()); _menu.Warn("Could not generate a city. Try again."); }
         };
-        _menu.Continue += () => Play(load.Run!);
+        _menu.Continue += () => Play(_menuLoad.Run!);
         _menu.Resume += Resume;
-        _menu.Return += () =>
+        _menu.RetryLoad += () =>
         {
-            if (!FlushRun()) return;
-            if (_inBattlePlayback)
-            {
-                _inBattlePlayback = false;
-                _map.ExitBattlePlayback();
-                _ui.ExitBattlePlaybackMode(false);
-            }
-            _debugMap = false;
-            load = _saves.Load();
-            _menu.Start(load);
+            _menuLoad = _saves.Load();
+            _menu.Start(_menuLoad);
         };
-        _menu.Quit += Quit;
+        _menu.Return += () => WithFlushOrPrompt(ReturnToStartMenu);
+        _menu.Quit += () => WithFlushOrPrompt(() => GetTree().Quit());
         GetTree().AutoAcceptQuit = false;
         EnableGame(false);
-        _menu.Start(load);
+        _menu.Start(_menuLoad);
     }
 
     private void EnableGame(bool enabled)
@@ -122,13 +116,42 @@ public partial class Main
 
     private bool FlushRun() => _menu.Open && _menu.AtStart || _debugMap || _rounds.Flush();
 
-    private void Quit()
+    private void WithFlushOrPrompt(Action onProceed)
     {
-        if (FlushRun()) GetTree().Quit();
+        if (FlushRun())
+        {
+            onProceed();
+            return;
+        }
+        var atStart = _menu.AtStart;
+        var debug = _debugMap;
+        var snapshot = _menuLoad;
+        _menu.ConfirmFailedSave(
+            retry: () => { if (FlushRun()) onProceed(); },
+            proceedWithoutSaving: onProceed,
+            cancel: () =>
+            {
+                if (atStart) _menu.Start(snapshot);
+                else _menu.Pause(debug);
+            });
+    }
+
+    private void ReturnToStartMenu()
+    {
+        if (_inBattlePlayback)
+        {
+            _inBattlePlayback = false;
+            _map.ExitBattlePlayback();
+            _ui.ExitBattlePlaybackMode(false);
+        }
+        _debugMap = false;
+        _menuLoad = _saves.Load();
+        _menu.Start(_menuLoad);
     }
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest && _menu != null) Quit();
+        if (what == NotificationWMCloseRequest && _menu != null)
+            WithFlushOrPrompt(() => GetTree().Quit());
     }
 }

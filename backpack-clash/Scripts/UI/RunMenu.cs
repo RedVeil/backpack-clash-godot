@@ -20,6 +20,7 @@ public partial class RunMenu : CanvasLayer
     public event Action? Resume;
     public event Action? Return;
     public event Action? Quit;
+    public event Action? RetryLoad;
 
     public override void _Ready()
     {
@@ -56,6 +57,7 @@ public partial class RunMenu : CanvasLayer
                 (run.Over ? "    •    Final" : ""));
         if (load.Message != null) Text(load.Message);
         Button("Continue Run", () => Continue?.Invoke(), load.Run == null);
+        if (load.CanRetry) Button("Retry", () => RetryLoad?.Invoke());
         Button("New Run", () =>
         {
             if (!load.RequiresConfirmation) { NewRun?.Invoke(); return; }
@@ -77,6 +79,16 @@ public partial class RunMenu : CanvasLayer
     }
 
     public void Close() => _shade.Hide();
+
+    public void ConfirmFailedSave(Action retry, Action proceedWithoutSaving, Action cancel)
+    {
+        Title("Save failed");
+        Text("Your progress since the last successful save could not be written. "
+            + "Continuing will discard those changes and keep the last durable checkpoint on disk.");
+        Button("Retry Save", retry);
+        Button("Proceed Without Saving", proceedWithoutSaving);
+        Button("Cancel", cancel);
+    }
 
     private void Title(string text)
     {

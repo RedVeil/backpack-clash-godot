@@ -4,9 +4,10 @@ using BackpackClash.Simulation.Snapshot;
 
 namespace BackpackClash.Simulation.Saves;
 
-public sealed record RunLoad(RunState? Run, string? Message = null)
+public sealed record RunLoad(RunState? Run, string? Message = null, bool StorageFailure = false)
 {
     public bool RequiresConfirmation => Run is { Over: false } || Run is null && Message != null;
+    public bool CanRetry => StorageFailure;
 }
 
 /// <summary>One synchronous writer per local game. Only validated bytes can become a fallback.</summary>
@@ -26,34 +27,79 @@ public sealed class RunAutosave(IRunSaveStore store, GameConfigRoot config, Prep
         _last = null;
         _blocked = _repair = false;
         Error = null;
-        string? failure = null;
-        foreach (var file in new[] { SaveFile.Active, SaveFile.Backup })
+        if (TryRead(SaveFile.Active, out var run, out var message, out var incompatible, out var storage))
+            return new(run, null);
+        if (incompatible)
         {
-            try
-            {
-                var json = store.Read(file);
-                if (json == null) continue;
-                var save = RunSaveJson.Read(json);
-                var run = RunReconstruction.Restore(save, config, prepared);
-                _last = save;
-                _good = json;
-                _repair = file == SaveFile.Backup;
-                return new(run, _repair ? $"Recovered backup. {failure ?? "Active save missing."}" : null);
-            }
-            catch (IncompatibleSaveException ex)
-            {
-                // A previous configuration must never silently resume through an older backup.
-                failure = ex.Message;
-                break;
-            }
-            catch (Exception ex)
-            {
-                failure ??= ex is IOException or UnauthorizedAccessException
-                    ? $"Cannot read run. {ex.Message}" : "The run save is damaged or incomplete.";
-            }
+            _blocked = true;
+            return new(null, message);
         }
-        _blocked = failure != null;
-        return new(null, failure);
+        if (storage)
+        {
+            _blocked = true;
+            return new(null, message, StorageFailure: true);
+        }
+        var failure = message;
+        if (TryRead(SaveFile.Backup, out run, out message, out incompatible, out storage))
+        {
+            _repair = true;
+            return new(run, $"Recovered backup. {failure ?? "Active save missing."}");
+        }
+        if (incompatible)
+        {
+            _blocked = true;
+            return new(null, message);
+        }
+        if (storage)
+        {
+            _blocked = true;
+            return new(null, message, StorageFailure: true);
+        }
+        if (failure != null)
+        {
+            _blocked = true;
+            return new(null, failure);
+        }
+        return new(null, null);
+    }
+
+    private bool TryRead(
+        SaveFile file,
+        out RunState run,
+        out string? message,
+        out bool incompatible,
+        out bool storage)
+    {
+        run = null!;
+        message = null;
+        incompatible = storage = false;
+        try
+        {
+            var json = store.Read(file);
+            if (json == null) return false;
+            var save = RunSaveJson.Read(json);
+            run = RunReconstruction.Restore(save, config, prepared);
+            _last = save;
+            _good = json;
+            return true;
+        }
+        catch (IncompatibleSaveException ex)
+        {
+            incompatible = true;
+            message = ex.Message;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            storage = true;
+            message = $"Cannot read run. {ex.Message}";
+            return false;
+        }
+        catch (Exception)
+        {
+            message = "The run save is damaged or incomplete.";
+            return false;
+        }
     }
 
     public void Update(RunState run, double seconds, bool paused)

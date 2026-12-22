@@ -193,6 +193,103 @@ public sealed class RunRecoveryTests
         }
     }
 
+    private sealed class BlockingReadStore(MemoryRunSaveStore files) : IRunSaveStore
+    {
+        public bool BlockActive;
+        public string? Read(SaveFile file)
+        {
+            if (file == SaveFile.Active && BlockActive) throw new IOException("Device unavailable");
+            return files.Read(file);
+        }
+        public void Replace(SaveFile file, string json, bool preserveDamaged = false) =>
+            files.Replace(file, json, preserveDamaged);
+    }
+
+    [Fact]
+    public void UnreadableActiveDoesNotRecoverOlderBackup()
+    {
+        var run = Start();
+        var files = new MemoryRunSaveStore();
+        var older = RunSaveJson.Write(RunSave.Capture(run));
+        var newer = RunSaveJson.Write(RunSave.Capture(Execute(run, new PlaceBuildingCommand("barracks", 7, 3, 2))));
+        files.Replace(SaveFile.Backup, older);
+        files.Replace(SaveFile.Active, newer);
+        var store = new BlockingReadStore(files) { BlockActive = true };
+        var load = Open(run, store).Load();
+        Assert.Null(load.Run);
+        Assert.True(load.StorageFailure);
+        Assert.Contains("Device unavailable", load.Message);
+        Assert.Equal(older, files.Read(SaveFile.Backup));
+    }
+
+    [Fact]
+    public void RetryLoadAfterActiveStorageReturns()
+    {
+        var run = Start();
+        var files = new MemoryRunSaveStore();
+        var progressed = Execute(run, new PlaceBuildingCommand("barracks", 7, 3, 2));
+        files.Replace(SaveFile.Active, RunSaveJson.Write(RunSave.Capture(progressed)));
+        files.Replace(SaveFile.Backup, RunSaveJson.Write(RunSave.Capture(run)));
+        var store = new BlockingReadStore(files) { BlockActive = true };
+        var autosave = Open(run, store);
+        Assert.Null(autosave.Load().Run);
+        store.BlockActive = false;
+        var load = autosave.Load();
+        Assert.NotNull(load.Run);
+        Assert.False(load.StorageFailure);
+        Assert.Equal("barracks", load.Run!.City.Buildings[^1].Kind);
+        Assert.Null(load.Message);
+    }
+
+    [Fact]
+    public void FailedFlushLeavesDurableCheckpointUntilConfirmedProceed()
+    {
+        var run = Start();
+        var store = new FailingStore();
+        var saves = Open(run, store);
+        Assert.True(saves.Save(run));
+        var durable = store.Files.Read(SaveFile.Active);
+        run = Execute(run, new PlaceBuildingCommand("barracks", 7, 3, 2));
+        store.Fail = GameplayPhase.Build;
+        Assert.False(saves.Save(run));
+        Assert.False(saves.Save(run));
+        Assert.Equal(durable, store.Files.Read(SaveFile.Active));
+        store.Fail = null;
+        Assert.True(saves.Save(run));
+        Assert.NotEqual(durable, store.Files.Read(SaveFile.Active));
+    }
+
+    [Fact]
+    public void InaccessiblePrimaryBlocksSilentRepairUntilExplicitReplace()
+    {
+        var run = Start();
+        var files = new MemoryRunSaveStore();
+        files.Replace(SaveFile.Active, RunSaveJson.Write(RunSave.Capture(run)));
+        files.Replace(SaveFile.Backup, RunSaveJson.Write(RunSave.Capture(run)));
+        var store = new BlockingReadStore(files) { BlockActive = true };
+        var saves = Open(run, store);
+        Assert.True(saves.Load().StorageFailure);
+        var edited = Execute(run, new PlaceBuildingCommand("barracks", 7, 3, 2));
+        Assert.False(saves.Save(edited));
+        Assert.Equal(files.Read(SaveFile.Active), RunSaveJson.Write(RunSave.Capture(run)));
+        Assert.True(saves.Save(edited, replace: true));
+    }
+
+    [Fact]
+    public void CorruptActiveStillRecoversVerifiedBackup()
+    {
+        var run = Army();
+        var files = new MemoryRunSaveStore();
+        var saves = Open(run, files);
+        Assert.True(saves.Save(run));
+        var committed = Execute(run, new CommitCityCommand());
+        Assert.True(saves.Save(committed));
+        files.Replace(SaveFile.Active, "{");
+        var load = saves.Load();
+        Assert.Equal(GameplayPhase.Committed, load.Run!.Phase);
+        Assert.Contains("Recovered backup", load.Message);
+    }
+
     private sealed class FailingStore : IRunSaveStore
     {
         public readonly MemoryRunSaveStore Files = new();
