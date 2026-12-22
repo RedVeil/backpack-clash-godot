@@ -75,6 +75,9 @@ public sealed record BuildingDefinition(
     public bool IsMilitary => Spawns is not null;
     public bool IsTower => Range is not null && Spawns is null;
     public bool IsEco => GoldPulse is not null;
+    public BuildingCategory Category => IsEco ? BuildingCategory.Economy : IsMilitary ? BuildingCategory.Military
+        : IsTower || Id == "wall" ? BuildingCategory.Defense
+        : Id == ConfigVersion.HeadquartersKind ? BuildingCategory.Headquarters : BuildingCategory.Support;
 }
 
 public sealed record TerrainMovementRule(bool BlocksMovement, double SpeedModifier);
@@ -124,6 +127,7 @@ public abstract record TerritoryConfig
 public sealed class GameConfigRoot
 {
     public JsonElement Body { get; }
+    public ImmutableArray<InfluenceDefinition> Influences { get; }
 
     public int Grid { get; }
     public double StartGold { get; }
@@ -159,6 +163,7 @@ public sealed class GameConfigRoot
         TerritoryConfig? territory)
     {
         Body = body;
+        Influences = InfluenceConfig.Read(body, []);
         Grid = grid;
         StartGold = startGold;
         Stipend = stipend;

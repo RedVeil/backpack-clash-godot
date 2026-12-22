@@ -42,6 +42,8 @@ public partial class CityBuilderUi : CanvasLayer
     private bool _uiBound;
 
     public event Action? LibraryRequested;
+    public event Action? InfluenceDemoRequested;
+    private CheckBox _ranges = null!;
     [Signal] public delegate void FightRequestedEventHandler();
     [Signal] public delegate void ContinueRequestedEventHandler();
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
@@ -266,6 +268,7 @@ public partial class CityBuilderUi : CanvasLayer
     public void SetSession(MapSession session)
     {
         _session = session;
+        _ranges.SetPressedNoSignal(_interaction?.ShowInfluence ?? true);
         RefreshHud();
         RebuildShopRow();
         RefreshSelectionRow();
@@ -341,6 +344,7 @@ public partial class CityBuilderUi : CanvasLayer
             _selectionRow.Visible = true;
             var def = _session.Config.Buildings[moving.Kind];
             _selectionTitle.Text = $"Moving {def.Label}";
+            _selectionTitle.TooltipText = "";
             var fee = CityBuilderInteraction.DisplayedMoveFee(moving, _session.Config);
             _selectionActions.AddChild(InfoChip($"Fee: {fee}g"));
             _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
@@ -356,6 +360,7 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionRow.Visible = true;
         var buildingDef = _session.Config.Buildings[selected.Kind];
         _selectionTitle.Text = buildingDef.Label;
+        _selectionTitle.TooltipText = _interaction.Influence?.Details ?? "";
         var moveFee = CityBuilderInteraction.DisplayedMoveFee(selected, _session.Config);
         var moveBtn = ActionButton($"Move ({moveFee}g)", () =>
         {
@@ -534,7 +539,7 @@ public partial class CityBuilderUi : CanvasLayer
         };
         _selectionRow.AddThemeConstantOverride("separation", 8);
         _selectionRow.AddToGroup("map_ui");
-        _selectionTitle = new Label { Text = "" };
+        _selectionTitle = new Label { Text = "", MouseFilter = Control.MouseFilterEnum.Pass };
         _selectionRow.AddChild(_selectionTitle);
         _selectionActions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         _selectionActions.AddThemeConstantOverride("separation", 6);
@@ -894,6 +899,15 @@ public partial class CityBuilderUi : CanvasLayer
         var own = new CheckBox { Text = "Ownership overlays", ButtonPressed = true };
         own.Toggled += on => { if (_map is not null) _map.Terrain.ShowOwnershipOverlay = on; };
         v.AddChild(own);
+
+        _ranges = new CheckBox { Text = "Show influence ranges", ButtonPressed = true };
+        _ranges.Toggled += on =>
+        {
+            _interaction?.SetInfluenceVisible(on);
+            _map?.NotifyInteractionChanged();
+        };
+        v.AddChild(_ranges);
+        v.AddChild(ActionButton("Synergy demo (temporary)", () => InfluenceDemoRequested?.Invoke()));
 
         _mirrorMatchCheck = new CheckBox { Text = "Mirror match (same city both sides)" };
         v.AddChild(_mirrorMatchCheck);

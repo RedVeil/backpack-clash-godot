@@ -38,6 +38,7 @@ public partial class Main : Node2D
         AddChild(_ui);
 
         _ui.RegenerateRequested += OnRegenerate;
+        _ui.InfluenceDemoRequested += OnInfluenceDemo;
         _ui.FightRequested += OnFight;
         _ui.LibraryRequested += OpenLibrary;
         _ui.ContinueRequested += OnContinue;
@@ -127,13 +128,23 @@ public partial class Main : Node2D
         _ui.SetBattlefieldStatus("Debug map • Progress is temporary. Escape returns to the menu.");
     }
 
+    private void OnInfluenceDemo()
+    {
+        if (_interaction == null || _inBattlePlayback || _inBattlefieldPreview || !FlushRun()) return;
+        BindRun(InfluenceDemo.Create(_interaction.Run.Config), debug: true);
+        _interaction.SelectBuilding("farm-3");
+        _map.NotifyInteractionChanged();
+        _ui.SetBattlefieldStatus("Temporary demo • Move the farm or add an adjacent wall. Escape to discard.");
+    }
+
     private void BindRun(RunState run, bool debug = false)
     {
         _debugMap = debug;
         _ui.ClearOnRegenerate();
         _session = new MapSession(run);
         _interaction = new CityBuilderInteraction(run);
-        _rounds = new RunCoordinator(_interaction, Library!, debug ? null : _saves);
+        _rounds = new RunCoordinator(_interaction,
+            debug ? new SnapshotLibrary(new MemorySnapshotStore()) : Library!, debug ? null : _saves);
         _map.BindInteraction(_interaction);
         if (!_ui.IsBound)
             _ui.Bind(_map, _interaction);
@@ -230,6 +241,11 @@ public partial class Main : Node2D
     private void OpenLibrary()
     {
         if (_inBattlePlayback || _inBattlefieldPreview) return;
+        if (_debugMap && !_rounds.Run.Config.Influences.IsEmpty)
+        {
+            _ui.SetBattlefieldStatus("The demo uses temporary opponents. Use Preview battlefield.");
+            return;
+        }
         var browser = new OpponentBrowser { Name = "OpponentBrowser" };
         _ui.AddChild(browser);
         browser.Open(Library!, _rounds.Run, _lastMatch, (battle, mirror) =>

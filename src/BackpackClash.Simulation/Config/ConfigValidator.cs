@@ -9,7 +9,7 @@ public static class ConfigValidator
     private static readonly string[] RootKeys =
     [
         "buildings", "fight", "grid", "keepOrigin", "lossesToEnd", "scarYield", "shop",
-        "startGold", "stipend", "territory", "units", "upgrades", "winsToEnd",
+        "influences", "startGold", "stipend", "territory", "units", "upgrades", "winsToEnd",
     ];
 
     private static readonly string[] FightKeys =
@@ -84,6 +84,7 @@ public static class ConfigValidator
         var schema2 = JsonPlainObject.HasProperty(value, "territory");
         var buildings = ReadBuildings(value, issues, grid is null ? null : (int)grid, schema2);
         var upgrades = ReadUpgrades(value, issues);
+        InfluenceConfig.Read(value, issues);
         if (JsonPlainObject.HasProperty(value, "territory"))
         {
             var buildingFootprints = buildings?.ToDictionary(

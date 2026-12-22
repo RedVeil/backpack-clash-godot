@@ -21,6 +21,8 @@ internal sealed class Structure
     internal readonly int SumX, SumY;
     internal double Hp, Cooldown, Charge;
     internal int Queue;
+    internal double? GoldPulse;
+    internal int SpawnCount;
     internal bool Alive => Hp > 0;
     internal double Interval => Spec.Interval ?? 0;
 
@@ -31,6 +33,8 @@ internal sealed class Structure
         Key = $"b:{id}";
         Side = side;
         Spec = spec;
+        GoldPulse = spec.GoldPulse;
+        SpawnCount = (int)(spec.SpawnCount ?? 1);
         Cells = [.. cells];
         Output = output;
         Scarred = scarred;
