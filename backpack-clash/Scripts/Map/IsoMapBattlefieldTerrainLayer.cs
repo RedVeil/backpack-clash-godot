@@ -1,4 +1,3 @@
-using BackpackClash.Battlefield;
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Sides;
 using Godot;
@@ -8,16 +7,16 @@ namespace BackpackClash.Map;
 public partial class IsoMapBattlefieldTerrainLayer : Node2D
 {
     private readonly IsometricGrid _grid = new();
-    private BattlefieldPreviewSession? _session;
+    private AssembledBattlefield? _field;
     private readonly List<(int X, int Y, int Sort)> _drawOrder = [];
 
-    public void SetSession(BattlefieldPreviewSession session)
+    public void SetField(AssembledBattlefield field)
     {
-        _session = session;
+        _field = field;
         _drawOrder.Clear();
-        for (var y = 0; y < session.Height; y++)
+        for (var y = 0; y < field.Height; y++)
         {
-            for (var x = 0; x < session.Width; x++)
+            for (var x = 0; x < field.Width; x++)
                 _drawOrder.Add((x, y, _grid.DepthSortKey(x, y)));
         }
 
@@ -27,8 +26,7 @@ public partial class IsoMapBattlefieldTerrainLayer : Node2D
 
     public override void _Draw()
     {
-        if (_session is null) return;
-        var battlefield = _session.Battlefield;
+        if (_field is not { } battlefield) return;
         foreach (var (x, y, _) in _drawOrder)
         {
             var cell = battlefield.CellAt(new BackpackClash.Simulation.Geometry.GridCoord(x, y));

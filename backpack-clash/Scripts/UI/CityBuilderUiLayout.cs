@@ -86,7 +86,7 @@ public static class CityBuilderUiLayout
 
     public static void ApplyTopCenterInset(Control control, float topPx, Vector2 size)
     {
-        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
         control.OffsetTop = topPx;
         control.OffsetBottom = topPx + size.Y;
         var half = size.X * 0.5f;
@@ -98,9 +98,9 @@ public static class CityBuilderUiLayout
 
     public static void ApplyBottomCenterInset(Control control, float marginFromBottom, Vector2 size)
     {
-        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
-        control.OffsetBottom = marginFromBottom;
-        control.OffsetTop = marginFromBottom - size.Y;
+        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
+        control.OffsetBottom = -marginFromBottom;
+        control.OffsetTop = -marginFromBottom - size.Y;
         var half = size.X * 0.5f;
         control.OffsetLeft = -half;
         control.OffsetRight = half;

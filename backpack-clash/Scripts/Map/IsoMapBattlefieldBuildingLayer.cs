@@ -60,6 +60,15 @@ public partial class IsoMapBattlefieldBuildingLayer : Node2D
         _layoutRevision = -1;
     }
 
+    public void ClearBattle()
+    {
+        _battle = null;
+        _frame = null;
+        _preview = null;
+        _drawOrder.Clear();
+        QueueRedraw();
+    }
+
     public override void _Draw()
     {
         if (_preview is not null)

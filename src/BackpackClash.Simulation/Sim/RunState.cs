@@ -24,7 +24,10 @@ public sealed record RunState(
     int FreeLandUnlocks,
     int Round = 1,
     int Wins = 0,
-    int Losses = 0)
+    int Losses = 0,
+    BattleCommitment? Commitment = null,
+    RunEnd? EndReason = null,
+    RoundSettlement? Settlement = null)
 {
     public ProceduralTerritoryConfig Procedural => Prepared.Procedural;
 }

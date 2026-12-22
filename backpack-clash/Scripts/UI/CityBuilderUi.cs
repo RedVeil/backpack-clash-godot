@@ -15,6 +15,7 @@ public partial class CityBuilderUi : CanvasLayer
     private CityBuilderInteraction? _interaction;
     private MapSession? _session;
 
+    private Button _fight = null!;
     private Label _goldLabel = null!;
     private Label _roundLabel = null!;
     private Label _freeLandLabel = null!;
@@ -40,6 +41,8 @@ public partial class CityBuilderUi : CanvasLayer
     private IsoMapController? _subscribedMap;
     private bool _uiBound;
 
+    [Signal] public delegate void FightRequestedEventHandler();
+    [Signal] public delegate void ContinueRequestedEventHandler();
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
     [Signal] public delegate void ResetCameraRequestedEventHandler();
     [Signal] public delegate void BattlefieldPreviewRequestedEventHandler(bool mirrorMatch);
@@ -121,18 +124,6 @@ public partial class CityBuilderUi : CanvasLayer
             AddChild(_battlefieldPanel);
         }
 
-        if (_battleUi is null)
-        {
-            _battleUi = new BattlePlaybackUi { Name = "BattlePlaybackUi", Visible = false };
-            _battleUi.PauseToggled += OnBattlePauseToggled;
-            _battleUi.StepRequested += OnBattleStepRequested;
-            _battleUi.SpeedChanged += _ => EmitSignal(SignalName.BattlePlaybackControlChanged);
-            _battleUi.RestartRequested += () => EmitSignal(SignalName.RestartBattleRequested);
-            _battleUi.ExitToPreviewRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToPreview);
-            _battleUi.ExitToCityRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToCity);
-            AddChild(_battleUi);
-        }
-
         _battlefieldPanel?.SetSession(session);
         if (_battlefieldPanel is not null)
             _battlefieldPanel.Visible = true;
@@ -159,22 +150,44 @@ public partial class CityBuilderUi : CanvasLayer
 
     public void EnterBattlePlaybackMode(Battlefield.BattlePlaybackSession session)
     {
-        EnterBattlefieldPreviewMode(_map!.Battlefield!);
-        _battlefieldPanel?.SetBattlePlayback(session);
-        if (_battleUi is not null)
+        if (session.IsRunBattle)
         {
-            _battleUi.Visible = true;
-            _battleUi.Bind(session);
-            _battleUi.Refresh(session);
+            _chromeColumn.Visible = _debugDock.Visible = _cursorTooltip.Visible = false;
+            _debugPanel.Visible = _legendPanel.Visible = false;
+        }
+        else
+        {
+            EnterBattlefieldPreviewMode(_map!.Battlefield!);
+            _battlefieldPanel?.SetBattlePlayback(session);
+        }
+        if (_battleUi is null)
+        {
+            _battleUi = new BattlePlaybackUi { Name = "BattlePlaybackUi", Visible = false };
+            _battleUi.PauseToggled += OnBattlePauseToggled;
+            _battleUi.StepRequested += OnBattleStepRequested;
+            _battleUi.SpeedChanged += _ => EmitSignal(SignalName.BattlePlaybackControlChanged);
+            _battleUi.RestartRequested += () => EmitSignal(SignalName.RestartBattleRequested);
+            _battleUi.ExitToPreviewRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToPreview);
+            _battleUi.ExitToCityRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToCity);
+            _battleUi.ContinueRequested += () => EmitSignal(SignalName.ContinueRequested);
+            _battleUi.FinishRequested += () =>
+            {
+                _map?.BattleDriver?.FinishBattle();
+                _map?.RefreshBattlePlayback();
+            };
+            AddChild(_battleUi);
         }
 
+        _battleUi.Visible = true;
+        _battleUi.Bind(session);
+        _battleUi.Refresh(session);
         _statusLine.Text = "Battle playback";
     }
 
     public void RefreshBattlePlayback(Battlefield.BattlePlaybackSession session)
     {
         _battleUi?.Refresh(session);
-        _battlefieldPanel?.RefreshBattleUi();
+        if (!session.IsRunBattle) _battlefieldPanel?.RefreshBattleUi();
     }
 
     public void ExitBattlePlaybackMode(bool returnToPreview)
@@ -260,8 +273,17 @@ public partial class CityBuilderUi : CanvasLayer
         UpdateCursorTooltip(GetViewport().GetMousePosition());
     }
 
+    public void SetPreparing(bool preparing)
+    {
+        _fight.Disabled = preparing;
+        _fight.Text = preparing ? "Preparing…" : "Fight";
+    }
+
     public void ClearOnRegenerate()
     {
+        _debugPanel.Visible = _legendPanel.Visible = false;
+        _seedInput.Text = "";
+        if (_mirrorMatchCheck is not null) _mirrorMatchCheck.ButtonPressed = false;
         _statusLine.Text = "";
         _selectionTitle.Text = "";
     }
@@ -287,7 +309,8 @@ public partial class CityBuilderUi : CanvasLayer
     {
         if (_session is null) return;
         _goldLabel.Text = $"Gold: {(int)_session.Gold}";
-        _roundLabel.Text = $"Round: {_session.Round}";
+        var run = _session.Run;
+        _roundLabel.Text = $"Round {run.Round}    Wins {run.Wins}/{run.Config.WinsToEnd}    Losses {run.Losses}/{run.Config.LossesToEnd}";
         _freeLandLabel.Text = $"Free land unlocks: {_session.FreeLandUnlocks}";
     }
 
@@ -337,7 +360,6 @@ public partial class CityBuilderUi : CanvasLayer
         {
             _interaction!.BeginMove(selected.Id);
             _map?.NotifyInteractionChanged();
-            OnInteractionChanged();
         });
         moveBtn.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
         _selectionActions.AddChild(moveBtn);
@@ -358,8 +380,6 @@ public partial class CityBuilderUi : CanvasLayer
                 if (_interaction!.TryUpgradeSelected(into))
                 {
                     _map?.RefreshAfterCommand();
-                    OnInteractionChanged();
-                    RebuildShopRow();
                 }
             };
             _selectionActions.AddChild(btn);
@@ -372,7 +392,6 @@ public partial class CityBuilderUi : CanvasLayer
     {
         _interaction?.CancelModes(keepSelection: false);
         _map?.NotifyInteractionChanged();
-        OnInteractionChanged();
     }
 
     private void RefreshCategoryButtons()
@@ -382,8 +401,6 @@ public partial class CityBuilderUi : CanvasLayer
         {
             btn.ButtonPressed = _interaction.IsCategoryExpanded(cat);
         }
-
-        RebuildShopRow();
     }
 
     private string DescribeModeStatus()
@@ -429,7 +446,11 @@ public partial class CityBuilderUi : CanvasLayer
         h.AddChild(VSep());
         h.AddChild(_freeLandLabel);
         h.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-        _statusLine = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Right };
+        _statusLine = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Right, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 10,
+        };
         h.AddChild(_statusLine);
         return bar;
     }
@@ -483,6 +504,23 @@ public partial class CityBuilderUi : CanvasLayer
         legendStack.AddChild(_legendPanel);
         legendRow.AddChild(legendStack);
         legendRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        _fight = new Button
+        {
+            Name = "Fight", Text = "Fight", CustomMinimumSize = new Vector2(158, 48),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
+            TooltipText = "Commit this city and fight a local mirror. Draws count as losses.",
+        };
+        _fight.AddToGroup("map_ui");
+        _fight.AddThemeFontSizeOverride("font_size", 22);
+        foreach (var (state, color) in new[] { ("normal", "ac4029"), ("hover", "d1532d"),
+                     ("pressed", "792b20"), ("disabled", "4f4f52") })
+        {
+            var style = new StyleBoxFlat { BgColor = new Color(color) };
+            style.SetCornerRadiusAll(7);
+            _fight.AddThemeStyleboxOverride(state, style);
+        }
+        _fight.Pressed += () => EmitSignal(SignalName.FightRequested);
+        legendRow.AddChild(_fight);
         dock.AddChild(legendRow);
 
         _selectionRow = new HBoxContainer
@@ -559,7 +597,6 @@ public partial class CityBuilderUi : CanvasLayer
             {
                 _interaction?.ToggleCategory(local);
                 _map?.NotifyInteractionChanged();
-                OnInteractionChanged();
             };
             _categoryButtons[local] = btn;
             _categoryRow.AddChild(btn);
@@ -572,7 +609,10 @@ public partial class CityBuilderUi : CanvasLayer
     {
         if (_session is null || _interaction is null) return;
         foreach (var child in _shopRow.GetChildren())
+        {
+            _shopRow.RemoveChild(child);
             child.QueueFree();
+        }
 
         var expanded = _interaction.ExpandedCategory;
         _shopScroll.Visible = expanded is not null;
@@ -597,7 +637,6 @@ public partial class CityBuilderUi : CanvasLayer
             {
                 _interaction!.TogglePlace(localKind);
                 _map?.NotifyInteractionChanged();
-                OnInteractionChanged();
             };
             _shopRow.AddChild(btn);
         }
@@ -750,7 +789,6 @@ public partial class CityBuilderUi : CanvasLayer
         {
             toggle();
             _map?.NotifyInteractionChanged();
-            OnInteractionChanged();
         };
         _shopRow.AddChild(btn);
     }
@@ -777,7 +815,7 @@ public partial class CityBuilderUi : CanvasLayer
         if (_interaction is null || _cursorTooltip is null)
             return;
 
-        if (MapInputGuards.IsPointerOverMapUi(GetViewport()))
+        if (!_chromeColumn.Visible || MapInputGuards.IsPointerOverMapUi(GetViewport()))
         {
             _cursorTooltip.Visible = false;
             return;

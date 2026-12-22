@@ -13,6 +13,9 @@ public partial class Main : Node2D
     private CityBuilderUi _ui = null!;
     private CityBuilderInteraction? _interaction;
     private MapSession? _session;
+    private RunCoordinator _rounds = null!;
+    private ViewportInsets BattleInsets => _rounds.Playback is null
+        ? BattlefieldPreviewUiMargins.BattleFrameInsets : new ViewportInsets(32, 64, 32, 80);
     private Vector2 _savedCameraPosition;
     private Vector2 _savedCameraZoom = Vector2.One;
     private bool _inBattlefieldPreview;
@@ -31,6 +34,8 @@ public partial class Main : Node2D
         AddChild(_ui);
 
         _ui.RegenerateRequested += OnRegenerate;
+        _ui.FightRequested += OnFight;
+        _ui.ContinueRequested += OnContinue;
         _ui.ResetCameraRequested += OnResetCamera;
         _ui.BattlefieldPreviewRequested += OnBattlefieldPreviewRequested;
         _ui.ExitBattlefieldPreviewRequested += OnExitBattlefieldPreview;
@@ -39,7 +44,6 @@ public partial class Main : Node2D
         _ui.ExitBattlePlaybackToCity += OnExitBattleToCity;
         _ui.RestartBattleRequested += OnRestartBattle;
         _ui.BattlePlaybackControlChanged += OnBattleControlChanged;
-        _map.TileHovered += OnTileHovered;
         _map.BattlefieldPreviewChanged += OnBattlefieldPreviewChanged;
         _map.BattlePlaybackChanged += OnBattlePlaybackChanged;
 
@@ -54,6 +58,7 @@ public partial class Main : Node2D
         if (MapInputGuards.IsMapUiTextInputFocused(GetViewport())) return;
 
         if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (session.Combat.IsComplete && key.Keycode != Key.Escape) return;
         var ctrl = session.Controller;
         switch (key.Keycode)
         {
@@ -94,7 +99,7 @@ public partial class Main : Node2D
         {
             _map.FrameBattlefieldPreview(
                 GetViewportRect().Size,
-                BattlefieldPreviewUiMargins.BattleFrameInsets);
+                BattleInsets);
             return;
         }
 
@@ -110,7 +115,10 @@ public partial class Main : Node2D
             _map.RefreshFrame(_session, GetViewportRect().Size);
     }
 
-    private void OnRegenerate(string seed) => Regenerate(FindRepoRoot(), seed);
+    private void OnRegenerate(string seed)
+    {
+        if (!_inBattlePlayback && !_inBattlefieldPreview) Regenerate(FindRepoRoot(), seed);
+    }
 
     private void Regenerate(string repoRoot, string seed)
     {
@@ -122,6 +130,7 @@ public partial class Main : Node2D
         _ui.ClearOnRegenerate();
         _session = MapSession.Generate(repoRoot, seed);
         _interaction = new CityBuilderInteraction(_session.Run);
+        _rounds = new RunCoordinator(_interaction);
         _map.BindInteraction(_interaction);
         if (!_ui.IsBound)
             _ui.Bind(_map, _interaction);
@@ -139,7 +148,7 @@ public partial class Main : Node2D
         if (_inBattlePlayback || _inBattlefieldPreview)
         {
             var insets = _inBattlePlayback
-                ? BattlefieldPreviewUiMargins.BattleFrameInsets
+                ? BattleInsets
                 : BattlefieldPreviewUiMargins.FrameInsets;
             _map.FrameBattlefieldPreview(GetViewportRect().Size, insets);
             return;
@@ -149,9 +158,62 @@ public partial class Main : Node2D
         _map.RefreshFrame(_session, GetViewportRect().Size);
     }
 
+    private void OnFight()
+    {
+        if (_inBattlePlayback || _inBattlefieldPreview) return;
+        _ui.SetPreparing(true);
+        try
+        {
+            var validation = _rounds.Fight();
+            if (!validation.Legal)
+            {
+                _ui.SetBattlefieldStatus(validation.Message ?? "Could not prepare battle.");
+                var cell = validation.Output ?? validation.Footprint?.FirstOrDefault();
+                _map.Overlay.SetSelection(cell?.X, cell?.Y);
+                return;
+            }
+        }
+        catch (Exception error)
+        {
+            _ui.SetBattlefieldStatus($"Could not prepare battle — {error.Message}");
+            GD.PushError(error.ToString());
+            return;
+        }
+        finally
+        {
+            _ui.SetPreparing(false);
+        }
+
+        _savedCameraPosition = _map.Camera.Position;
+        _savedCameraZoom = _map.Camera.Zoom;
+        _inBattlePlayback = true;
+        var playback = _rounds.Playback!;
+        _map.EnterBattlePlayback(playback, GetViewportRect().Size, BattleInsets);
+        _ui.EnterBattlePlaybackMode(playback);
+    }
+
+    private void OnContinue()
+    {
+        if (_map.BattleSession is not { IsRunBattle: true } playback) return;
+        var newRun = _rounds.Run.Over;
+        if (!_rounds.Continue(playback)) return;
+        _inBattlePlayback = false;
+        _map.ExitBattlePlayback();
+        _ui.ExitBattlePlaybackMode(false);
+        _session = new MapSession(_rounds.Run);
+        _map.LoadSession(_session, GetViewportRect().Size);
+        if (!newRun)
+        {
+            _map.Camera.Position = _savedCameraPosition;
+            _map.Camera.Zoom = _savedCameraZoom;
+        }
+        else _ui.ClearOnRegenerate();
+        _ui.SetSession(_session);
+    }
+
     private void OnBattlefieldPreviewRequested(bool mirrorMatch)
     {
-        if (_interaction is null) return;
+        if (_interaction is null || _inBattlePlayback || _inBattlefieldPreview) return;
         var playerRun = SyncSessionRunFromInteraction();
         _mirrorMatchForBattle = mirrorMatch;
         _savedCameraPosition = _map.Camera.Position;
@@ -175,7 +237,7 @@ public partial class Main : Node2D
 
     private void OnStartBattleRequested()
     {
-        if (_interaction is null || _map.Battlefield is not { } preview) return;
+        if (_inBattlePlayback || !_inBattlefieldPreview || _interaction is null || _map.Battlefield is not { } preview) return;
         preview.ResetPreviewDestruction();
         _preBattleRunFingerprint = RunLaunchFingerprint.FromRun(SyncSessionRunFromInteraction());
         var playback = BattlePlaybackSession.Start(preview, _preBattleRunFingerprint, _mirrorMatchForBattle);
@@ -183,14 +245,14 @@ public partial class Main : Node2D
         _map.EnterBattlePlayback(
             playback,
             GetViewportRect().Size,
-            BattlefieldPreviewUiMargins.BattleFrameInsets);
+            BattleInsets);
         _ui.EnterBattlePlaybackMode(playback);
         GD.Print("G09a battle playback started");
     }
 
     private void OnRestartBattle()
     {
-        if (_map.BattleSession is not { } current) return;
+        if (_map.BattleSession is not { IsRunBattle: false } current) return;
         var restarted = current.Restart();
         _map.RestartBattlePlayback(restarted);
         _ui.EnterBattlePlaybackMode(restarted);
@@ -215,8 +277,9 @@ public partial class Main : Node2D
 
     private void OnBattlePlaybackChanged()
     {
-        if (_map.BattleSession is { } session)
-            _ui.RefreshBattlePlayback(session);
+        if (_map.BattleSession is not { } session) return;
+        _rounds.OnFrame(session);
+        _ui.RefreshBattlePlayback(session);
     }
 
     private void OnExitBattlefieldPreview() => LeaveBattlefieldPreview(restoreCamera: true);
@@ -242,7 +305,7 @@ public partial class Main : Node2D
 
     private void LeaveBattlePlayback(bool restorePreview, bool restoreCity)
     {
-        if (!_inBattlePlayback) return;
+        if (!_inBattlePlayback || _rounds.Playback is not null) return;
         _inBattlePlayback = false;
         _map.ExitBattlePlayback();
         _ui.ExitBattlePlaybackMode(restorePreview);
@@ -265,8 +328,6 @@ public partial class Main : Node2D
     }
 
     private void OnBattlefieldPreviewChanged() => _ui.NotifyBattlefieldPreviewRefreshed();
-
-    private void OnTileHovered(bool onMap, int x, int y) { }
 
     private RunState SyncSessionRunFromInteraction()
     {

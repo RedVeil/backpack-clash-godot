@@ -21,6 +21,13 @@ public partial class IsoMapBattleEffectsLayer : Node2D
         QueueRedraw();
     }
 
+    public void ClearBattle()
+    {
+        _session = null;
+        _events = null;
+        QueueRedraw();
+    }
+
     public override void _Draw()
     {
         if (_events is null || _session is null) return;

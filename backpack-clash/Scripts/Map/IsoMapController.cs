@@ -93,20 +93,30 @@ public partial class IsoMapController : Node2D
         SetBattleLayersVisible(true);
         _battleUnits!.Visible = true;
         _battleEffects!.Visible = true;
-        _battleTerrain!.SetSession(_battlefield!);
-        FrameBattleViewport(viewportSize, insets);
+        _battleTerrain!.SetField(session.PreparedBattle.Battlefield);
+        _battleMask!.Visible = _battleOverlay!.Visible = !session.IsRunBattle;
+        ClearPointerState();
+        FrameBattlefieldPreview(viewportSize, insets);
         RefreshBattlePlayback();
         EmitSignal(SignalName.BattlePlaybackChanged);
     }
 
     public void ExitBattlePlayback()
     {
+        _battleUnits!.ClearBattle();
+        _battleEffects!.ClearBattle();
         _battle = null;
         _battleDriver = null;
         _selectedUnitId = null;
         _battleUnits!.Visible = false;
         _battleEffects!.Visible = false;
-        if (_battlefield is not null)
+        if (_battlefield is null)
+        {
+            _battleBuildings!.ClearBattle();
+            SetBattleLayersVisible(false);
+            SetCityLayersVisible(true);
+        }
+        else
         {
             _battleBuildings!.SetSession(_battlefield);
             _battleMask!.SetSession(_battlefield);
@@ -134,8 +144,11 @@ public partial class IsoMapController : Node2D
             _selectedUnitId = null;
         _battleDriver.SyncPauseSnap();
         _battleBuildings!.SetBattle(_battle, frame);
-        _battleMask!.SetNavigationView(new CombatNavigationView(_battle));
-        _battleMask.RefreshOverlay();
+        if (!_battle.IsRunBattle)
+        {
+            _battleMask!.SetNavigationView(new CombatNavigationView(_battle));
+            _battleMask.RefreshOverlay();
+        }
         _battleUnits!.SetBattle(_battle, _battleDriver.Motion, _selectedUnitId);
         _battleEffects!.SetEvents(_battleDriver.Events, _battle, _battleDriver.PresentationClock);
         EmitSignal(SignalName.BattlePlaybackChanged);
@@ -147,20 +160,12 @@ public partial class IsoMapController : Node2D
         RefreshBattlePlayback();
     }
 
-    private void FrameBattleViewport(Vector2 viewportSize, ViewportInsets insets)
-    {
-        if (_battlefield is null) return;
-        _camera!.FrameBattlefield(_battlefield.Width, _battlefield.Height, viewportSize, insets);
-        SyncCameraCache();
-        UpdateHoverFromPointerState();
-    }
-
     public void EnterBattlefieldPreview(BattlefieldPreviewSession session, Vector2 viewportSize, ViewportInsets insets)
     {
         _battlefield = session;
         SetCityLayersVisible(false);
         SetBattleLayersVisible(true);
-        _battleTerrain!.SetSession(session);
+        _battleTerrain!.SetField(session.Battlefield);
         _battleBuildings!.SetSession(session);
         _battleMask!.SetSession(session);
         _battleOverlay!.SetSession(session);
@@ -195,8 +200,11 @@ public partial class IsoMapController : Node2D
 
     public void FrameBattlefieldPreview(Vector2 viewportSize, ViewportInsets insets)
     {
-        if (_battlefield is null) return;
-        _camera!.FrameBattlefield(_battlefield.Width, _battlefield.Height, viewportSize, insets);
+        if (_battle is not null)
+            _camera!.FrameBattlefield(_battle.Width, _battle.Height, viewportSize, insets);
+        else if (_battlefield is not null)
+            _camera!.FrameBattlefield(_battlefield.Width, _battlefield.Height, viewportSize, insets);
+        else return;
         SyncCameraCache();
         UpdateHoverFromPointerState();
     }
@@ -227,6 +235,7 @@ public partial class IsoMapController : Node2D
         if (_interaction is not null)
             _preview!.Bind(session, _interaction);
         _overlay!.SetSession(session);
+        _overlay.SetSuppressSingleTileHover(ShouldSuppressTileHover());
         _overlay.SetSelection(null, null);
         ClearPointerState();
         _camera!.FrameMap(session, viewportSize);
@@ -325,7 +334,7 @@ public partial class IsoMapController : Node2D
 
             if (button.ButtonIndex == MouseButton.Left && button.Pressed && !ShouldBlockMapInteraction())
             {
-                if (TryPickTile(GetViewport().GetMousePosition(), out var x, out var y))
+                if (TryPickTile(button.Position, out var x, out var y))
                 {
                     var shift = button.ShiftPressed;
                     var mode = _interaction.Mode;
@@ -480,7 +489,7 @@ public partial class IsoMapController : Node2D
 
         _lastHoverX = x;
         _lastHoverY = y;
-        if (IsBattlefieldPreview)
+        if (IsBattlePlayback || IsBattlefieldPreview)
         {
             _battleOverlay!.SetHover(x, y);
             EmitSignal(SignalName.BattlefieldTileHovered, true, x, y);
@@ -503,7 +512,7 @@ public partial class IsoMapController : Node2D
     {
         if (_lastHoverX is null && _lastHoverY is null && _interaction?.HoverX is null) return;
         _lastHoverX = _lastHoverY = null;
-        if (IsBattlefieldPreview)
+        if (IsBattlePlayback || IsBattlefieldPreview)
         {
             _battleOverlay!.SetHover(null, null);
             EmitSignal(SignalName.BattlefieldTileHovered, false, -1, -1);
@@ -557,7 +566,9 @@ public partial class IsoMapController : Node2D
         x = y = -1;
         if (_camera is null) return false;
         var world = _camera.GetCanvasTransform().AffineInverse() * screenPos;
-        if ((IsBattlefieldPreview || IsBattlePlayback) && _battlefield is not null)
+        if (_battle is not null)
+            return _grid.TryPickTile(world.X, world.Y, _battle.Width, _battle.Height, 0, out x, out y);
+        if (_battlefield is not null)
         {
             return _grid.TryPickTile(
                 world.X,

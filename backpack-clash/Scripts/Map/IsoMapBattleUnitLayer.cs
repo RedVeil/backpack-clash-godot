@@ -54,6 +54,16 @@ public partial class IsoMapBattleUnitLayer : Node2D
         QueueRedraw();
     }
 
+    public void ClearBattle()
+    {
+        _session = null;
+        _motion = null;
+        _livingUnits.Clear();
+        _drawOrder.Clear();
+        _selectedUnitId = null;
+        QueueRedraw();
+    }
+
     public override void _Draw()
     {
         if (_session is null || _motion is null) return;

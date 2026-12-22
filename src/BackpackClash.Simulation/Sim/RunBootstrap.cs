@@ -30,6 +30,16 @@ public static class RunBootstrap
             FreeLandUnlocks: 0);
     }
 
+    public static RunState StartNextRun(RunState finished)
+    {
+        if (!finished.Over) throw new InvalidOperationException("The current run has not ended.");
+        var rng = new Mulberry32Rng(finished.Seed);
+        string seed;
+        do seed = Mulberry32Rng.FormatSeed(rng.NextUint32());
+        while (seed == finished.Seed);
+        return CreateProceduralRun(finished.Config, finished.Prepared, seed);
+    }
+
     private static bool IsRunKey(string value) =>
         value.Length > 0 && value.Length <= 200 && !value.Any(c => c < 0x20);
 }

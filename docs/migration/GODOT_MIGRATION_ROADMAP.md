@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-G09a interactive battle playback is implemented. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+G10 connects the city builder and battle playback into a playable run. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -17,7 +17,7 @@ G09a interactive battle playback is implemented. Each row is a **separate PR** a
 | **G08** | [Simultaneous sand movement resolver](G08_SAND_MOVEMENT.md) | G07 | Movement fixtures, atomic execution, G07 mask integration, deterministic stress tests |
 | **G09** | [Deterministic sand combat and fight loop](G09_SAND_COMBAT.md) | G08 | Targeting, lanes, production, destruction, full replay digests and diagnostics. Intentional differences cover building identity in seed 43 and G06a.2 deployment in seed 53. |
 | **G09a** | Interactive isometric battle playback (Godot) | G09 | `BattlePlaybackTests`; Godot preview → battle smoke |
-| G10 | Godot territory/build presentation | G09 | UI smoke; no new mechanics |
+| **G10** | [Integrated playable round loop and run progression](G10_RUN_PROGRESSION.md) | G06a, G07, G09a | Shared commitment and settlement commands, mirror fights, consecutive rounds, scars, final summary and restart. Draws count as losses. |
 
 ## Workflow
 
@@ -30,5 +30,5 @@ G09a interactive battle playback is implemented. Each row is a **separate PR** a
 
 - Legacy Phaser square-city route as default
 - Flow-field combat as default
-- Balance or mechanic changes
+- Balance or mechanic changes beyond the explicit G10 draw settlement rule
 - Combining multiple migration slices in one PR
