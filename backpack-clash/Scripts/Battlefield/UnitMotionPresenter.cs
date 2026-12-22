@@ -82,6 +82,8 @@ public sealed class UnitMotionPresenter
                 {
                     budget -= remaining;
                     _active.Remove(unitId);
+                    TryStartNextSegment(unitId, tickDurationSeconds);
+                    if (budget <= 0) break;
                 }
             }
         }

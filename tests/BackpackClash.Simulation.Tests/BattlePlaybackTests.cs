@@ -281,6 +281,34 @@ public sealed class BattlePlaybackTests
     }
 
     [Fact]
+    public void AdvanceInterpolation_ChainsNextSegment_WhenElapsedExactlyCompletesDuration()
+    {
+        const double duration = 0.1;
+        var motion = new UnitMotionPresenter();
+        motion.OnTickAdvanced(FrameAt(1, 0, 0), FrameAt(1, 1, 0, moved: true), duration);
+        motion.OnTickAdvanced(FrameAt(1, 1, 0), FrameAt(1, 1, 1, moved: true), duration);
+        motion.OnTickAdvanced(FrameAt(1, 1, 1), FrameAt(1, 2, 1, moved: true), duration);
+        var logical = FrameAt(1, 2, 1).Units[0];
+
+        motion.AdvanceInterpolation(duration, duration);
+        motion.TryGetVisualCenter(1, logical, out var first);
+        Assert.Equal(1.5, first.X, 2);
+        Assert.Equal(0.5, first.Y, 2);
+
+        motion.AdvanceInterpolation(duration, duration);
+        Assert.True(motion.TryGetVisualCenter(1, logical, out var second));
+        Assert.Equal(1.5, second.X, 2);
+        Assert.InRange(second.Y, 0.5, 1.5);
+        Assert.True(second.Y >= first.Y - 0.001);
+
+        motion.AdvanceInterpolation(duration, duration);
+        motion.TryGetVisualCenter(1, logical, out var third);
+        Assert.Equal(2.5, third.X, 2);
+        Assert.Equal(1.5, third.Y, 2);
+        Assert.True(third.X >= second.X - 0.001);
+    }
+
+    [Fact]
     public void MotionPresenter_ConsumesMultipleSegmentsInOneRenderedFrame()
     {
         var motion = new UnitMotionPresenter();
@@ -313,6 +341,9 @@ public sealed class BattlePlaybackTests
             || result.PlayerDestroyedIds.Length > 0
             || result.EnemyDestroyedIds.Length > 0);
     }
+
+    private static BattleFrame FrameAt(int id, int x, int y, bool moved = false) =>
+        FrameWithUnit(id, x, y, x + 9.5, y + 9.5, moved);
 
     private static BattleFrame FrameWithUnit(int id, int x, int y, double targetX, double targetY, bool moved) =>
         new(0, 0, 0, new BattleResources(0, 0),
