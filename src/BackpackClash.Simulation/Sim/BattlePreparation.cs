@@ -1,6 +1,7 @@
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Rng;
 using BackpackClash.Simulation.Sides;
@@ -141,6 +142,8 @@ public static class BattlePreparation
         }
 
         _ = rng.Derive(BattlefieldStreamVersion);
+        FoodNetwork.PrepareClone(config, player, cities[0]);
+        FoodNetwork.PrepareClone(config, opponent, cities[1]);
         return new BattlePreparationResult.Ok(new PreparedBattle(
             cities,
             config,

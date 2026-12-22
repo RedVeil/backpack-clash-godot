@@ -21,7 +21,8 @@ G01–G12 establish the playable port. G13 starts the post-prototype work with r
 | **G11** | [Persistent local opponent library and round matchmaking](G11_OPPONENT_LIBRARY.md) | G06, G07, G09a, G10 | Record committed cities, select deterministic opponents, replay six legal starter profiles, browse and fight snapshots in the debug sandbox. |
 | **G12** | [Persistent run saves and interrupted battle recovery](G12_SAVE_RECOVERY.md) | G09a, G10, G11 | One active run, start and pause menus, phase-safe autosaves, deterministic battle and results restoration, cross-process smoke checks. |
 | **G13** | [Building ranges, adjacencies and synergies](G13_BUILDING_INFLUENCE.md) | G06a, G09, G11, G12 | Deterministic footprint ranges and production modifiers, contextual previews, isolated demo and recovery tests. |
-| G14 | Food production, distribution and priorities | G13 | Allocate capacity across reachable consumers. |
+| **G14** | [Food production, spatial distribution and military priorities](G14_FOOD_ECONOMY.md) | G13 | Fair priority allocation, live production, previews, replay and compatible recordings. |
+| G14a | Food visualization and priority editing | G14 | Inspect supply and preview build-phase priority changes. |
 | G15 | Building upgrades and specializations | G14 | Recompute building effects and production after upgrades. |
 | G16 | AI city building and opponent generation | G15 | Plan cities through shared build commands. |
 | G17 | Round rewards and boons | G16 | Integrate rewards with the run loop. |
