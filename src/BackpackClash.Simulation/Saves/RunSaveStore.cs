@@ -10,6 +10,18 @@ public interface IRunSaveStore
     void Replace(SaveFile file, string json, bool preserveDamaged = false);
 }
 
+/// <summary>Headless smoke hook. Fails active replacement while <see cref="FailActiveWrite"/> is set.</summary>
+public sealed class ToggleFailingRunSaveStore(IRunSaveStore inner) : IRunSaveStore
+{
+    public bool FailActiveWrite;
+    public string? Read(SaveFile file) => inner.Read(file);
+    public void Replace(SaveFile file, string json, bool preserveDamaged = false)
+    {
+        if (FailActiveWrite && file == SaveFile.Active) throw new IOException("Disk full");
+        inner.Replace(file, json);
+    }
+}
+
 public sealed class MemoryRunSaveStore : IRunSaveStore
 {
     private readonly Dictionary<SaveFile, string> _files = [];

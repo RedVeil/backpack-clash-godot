@@ -75,10 +75,13 @@ for size in 1280x720 1600x900 1920x1080; do
   for step in build battle results continue; do
     godot --headless --path backpack-clash --fixed-fps 30 res://scenes/RunRecoveryCheck.tscn -- "$step"
   done
+  for step in close-build close-build-retry close-battle; do
+    godot --headless --path backpack-clash --fixed-fps 30 res://scenes/RunSaveFailureCheck.tscn -- "$step"
+  done
 done
 ```
 
-The four processes compare a digest of the full in-memory save before and after each exit. They exercise city edits, pause, resume, real combat, results inspection, single payment, continuation, cancellation and confirmed replacement with a readable opponent recording. Standalone tests also compare remaining frame digests, navigation masks and a complete military run with repeated restarts against uninterrupted play.
+The four recovery processes compare a digest of the full in-memory save before and after each exit. They exercise city edits, pause, resume, real combat, results inspection, single payment, continuation, cancellation and confirmed replacement with a readable opponent recording. `RunSaveFailureCheck` drives failed window-close prompts during active city building and battle playback, covering retry, cancel, confirmed exit and a successful retry that publishes before quit. Standalone tests also compare remaining frame digests, navigation masks and a complete military run with repeated restarts against uninterrupted play.
 
 ## Limits
 

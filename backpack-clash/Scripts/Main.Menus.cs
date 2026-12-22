@@ -18,6 +18,12 @@ public partial class Main
     private bool _wasPaused;
     private bool _paused;
     private RunLoad _menuLoad = new(null);
+    private SavePromptRestore? _savePromptRestore;
+
+    internal bool IsGameplayEnabled => _map.ProcessMode != ProcessModeEnum.Disabled;
+
+    private readonly record struct SavePromptRestore(
+        RunMenuMode MenuMode, bool DebugMap, RunLoad MenuLoad, bool HadBattle, bool BattlePaused);
 
     private void InitializeMenus(string repoRoot)
     {
@@ -73,7 +79,13 @@ public partial class Main
             || _inBattlefieldPreview || _ui.HasNode("OpponentBrowser")) return;
         if (_menu.Open)
         {
-            if (!_menu.AtStart) Resume();
+            if (_menu.Mode == RunMenuMode.SaveFailed)
+            {
+                if (_savePromptRestore is { } pending) RestoreAfterSavePrompt(pending);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (_menu.Mode == RunMenuMode.Pause) Resume();
         }
         else
         {
@@ -104,7 +116,7 @@ public partial class Main
 
     public override void _Process(double delta)
     {
-        if (!_menu.Open && _rounds.Playback is { } playback)
+        if (_menu.Mode == RunMenuMode.Hidden && _rounds.Playback is { } playback)
         {
             var paused = playback.Controller.Paused;
             if (paused && !_paused) FlushRun();
@@ -114,7 +126,11 @@ public partial class Main
         _menu.Warn(_saves.Error);
     }
 
-    private bool FlushRun() => _menu.Open && _menu.AtStart || _debugMap || _rounds.Flush();
+    private bool FlushRun()
+    {
+        if (_debugMap || _menu.Mode == RunMenuMode.Start) return true;
+        return _rounds.Flush();
+    }
 
     private void WithFlushOrPrompt(Action onProceed)
     {
@@ -123,17 +139,77 @@ public partial class Main
             onProceed();
             return;
         }
-        var atStart = _menu.AtStart;
-        var debug = _debugMap;
-        var snapshot = _menuLoad;
-        _menu.ConfirmFailedSave(
-            retry: () => { if (FlushRun()) onProceed(); },
-            proceedWithoutSaving: onProceed,
-            cancel: () =>
+        var restore = CaptureSavePromptRestore();
+        _savePromptRestore = restore;
+        PauseForSavePrompt(restore);
+        void Retry() => WithFailedSaveChoice(onProceed, restore, retry: true);
+        void Proceed() => WithFailedSaveChoice(onProceed, restore, retry: false);
+        void Cancel() => RestoreAfterSavePrompt(restore);
+        _menu.ConfirmFailedSave(Retry, Proceed, Cancel);
+    }
+
+    private void WithFailedSaveChoice(Action onProceed, SavePromptRestore restore, bool retry)
+    {
+        if (retry)
+        {
+            if (FlushRun())
             {
-                if (atStart) _menu.Start(snapshot);
-                else _menu.Pause(debug);
-            });
+                _savePromptRestore = null;
+                onProceed();
+                return;
+            }
+            PauseForSavePrompt(restore);
+            _menu.ConfirmFailedSave(
+                () => WithFailedSaveChoice(onProceed, restore, retry: true),
+                () => WithFailedSaveChoice(onProceed, restore, retry: false),
+                () => RestoreAfterSavePrompt(restore));
+            return;
+        }
+        _savePromptRestore = null;
+        onProceed();
+    }
+
+    private SavePromptRestore CaptureSavePromptRestore()
+    {
+        var restore = new SavePromptRestore(_menu.Mode, _debugMap, _menuLoad, false, false);
+        if (_rounds.Playback is { } battle)
+            restore = restore with { HadBattle = true, BattlePaused = battle.Controller.Paused };
+        return restore;
+    }
+
+    private void PauseForSavePrompt(SavePromptRestore restore)
+    {
+        EnableGame(false);
+        if (restore is { HadBattle: true, BattlePaused: false } && _rounds.Playback is { } battle)
+        {
+            battle.Controller.Paused = true;
+            _map.BattleDriver?.SyncPauseSnap();
+        }
+    }
+
+    private void RestoreAfterSavePrompt(SavePromptRestore restore)
+    {
+        _savePromptRestore = null;
+        switch (restore.MenuMode)
+        {
+            case RunMenuMode.Start:
+                EnableGame(false);
+                _menu.Start(restore.MenuLoad);
+                break;
+            case RunMenuMode.Pause:
+                EnableGame(false);
+                _menu.Pause(restore.DebugMap);
+                break;
+            default:
+                _menu.Close();
+                EnableGame(true);
+                if (restore.HadBattle && _rounds.Playback is { } battle)
+                {
+                    battle.Controller.Paused = restore.BattlePaused;
+                    _map.RefreshBattlePlayback();
+                }
+                break;
+        }
     }
 
     private void ReturnToStartMenu()

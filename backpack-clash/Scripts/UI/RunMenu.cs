@@ -3,6 +3,8 @@ using Godot;
 
 namespace BackpackClash.UI;
 
+public enum RunMenuMode { Hidden, Start, Pause, SaveFailed }
+
 /// <summary>Modal chrome, separate from the pausable map and playback UI.</summary>
 public partial class RunMenu : CanvasLayer
 {
@@ -14,7 +16,8 @@ public partial class RunMenu : CanvasLayer
         MouseFilter = Control.MouseFilterEnum.Ignore, MaxLinesVisible = 3,
     };
     public bool Open => _shade.Visible;
-    public bool AtStart { get; private set; }
+    public RunMenuMode Mode { get; private set; } = RunMenuMode.Start;
+    public bool AtStart => Mode == RunMenuMode.Start;
     public event Action? NewRun;
     public event Action? Continue;
     public event Action? Resume;
@@ -50,7 +53,7 @@ public partial class RunMenu : CanvasLayer
 
     public void Start(RunLoad load)
     {
-        AtStart = true;
+        Mode = RunMenuMode.Start;
         Title("Backpack Clash");
         if (load.Run is { } run)
             Text($"Round {run.Settlement?.Round ?? run.Round}    •    {run.Wins} wins    •    {run.Losses} losses" +
@@ -71,17 +74,22 @@ public partial class RunMenu : CanvasLayer
 
     public void Pause(bool debug)
     {
-        AtStart = false;
+        Mode = RunMenuMode.Pause;
         Title(debug ? "Debug map" : "Paused");
         Button("Resume", () => Resume?.Invoke());
         Button(debug ? "Discard debug map and return to menu" : "Save and return to menu", () => Return?.Invoke());
         Button("Quit to desktop", () => Quit?.Invoke());
     }
 
-    public void Close() => _shade.Hide();
+    public void Close()
+    {
+        _shade.Hide();
+        Mode = RunMenuMode.Hidden;
+    }
 
     public void ConfirmFailedSave(Action retry, Action proceedWithoutSaving, Action cancel)
     {
+        Mode = RunMenuMode.SaveFailed;
         Title("Save failed");
         Text("Your progress since the last successful save could not be written. "
             + "Continuing will discard those changes and keep the last durable checkpoint on disk.");
