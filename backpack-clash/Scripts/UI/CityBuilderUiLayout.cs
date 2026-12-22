@@ -84,6 +84,30 @@ public static class CityBuilderUiLayout
         control.OffsetTop = marginFromBottom - size.Y;
     }
 
+    public static void ApplyTopCenterInset(Control control, float topPx, Vector2 size)
+    {
+        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        control.OffsetTop = topPx;
+        control.OffsetBottom = topPx + size.Y;
+        var half = size.X * 0.5f;
+        control.OffsetLeft = -half;
+        control.OffsetRight = half;
+        control.GrowHorizontal = Control.GrowDirection.Both;
+        control.CustomMinimumSize = new Vector2(size.X, size.Y);
+    }
+
+    public static void ApplyBottomCenterInset(Control control, float marginFromBottom, Vector2 size)
+    {
+        control.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
+        control.OffsetBottom = marginFromBottom;
+        control.OffsetTop = marginFromBottom - size.Y;
+        var half = size.X * 0.5f;
+        control.OffsetLeft = -half;
+        control.OffsetRight = half;
+        control.GrowHorizontal = Control.GrowDirection.Both;
+        control.CustomMinimumSize = new Vector2(size.X, size.Y);
+    }
+
     public static IReadOnlyList<string> Validate(CityBuilderUi ui, Vector2 viewportSize)
     {
         var errors = new List<string>();

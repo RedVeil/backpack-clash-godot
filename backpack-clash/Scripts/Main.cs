@@ -16,6 +16,9 @@ public partial class Main : Node2D
     private Vector2 _savedCameraPosition;
     private Vector2 _savedCameraZoom = Vector2.One;
     private bool _inBattlefieldPreview;
+    private bool _inBattlePlayback;
+    private RunLaunchFingerprint _preBattleRunFingerprint;
+    private bool _mirrorMatchForBattle;
 
     public override void _Ready()
     {
@@ -31,16 +34,70 @@ public partial class Main : Node2D
         _ui.ResetCameraRequested += OnResetCamera;
         _ui.BattlefieldPreviewRequested += OnBattlefieldPreviewRequested;
         _ui.ExitBattlefieldPreviewRequested += OnExitBattlefieldPreview;
+        _ui.StartBattleRequested += OnStartBattleRequested;
+        _ui.ExitBattlePlaybackToPreview += OnExitBattleToPreview;
+        _ui.ExitBattlePlaybackToCity += OnExitBattleToCity;
+        _ui.RestartBattleRequested += OnRestartBattle;
+        _ui.BattlePlaybackControlChanged += OnBattleControlChanged;
         _map.TileHovered += OnTileHovered;
         _map.BattlefieldPreviewChanged += OnBattlefieldPreviewChanged;
+        _map.BattlePlaybackChanged += OnBattlePlaybackChanged;
 
         GetViewport().SizeChanged += OnViewportResized;
 
         Regenerate(repoRoot, MapSession.NormalizeSeedInput(""));
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!_inBattlePlayback || _map.BattleSession is not { } session) return;
+        if (MapInputGuards.IsMapUiTextInputFocused(GetViewport())) return;
+
+        if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
+        var ctrl = session.Controller;
+        switch (key.Keycode)
+        {
+            case Key.Space:
+                ctrl.Paused = !ctrl.Paused;
+                _map.BattleDriver?.SyncPauseSnap();
+                _map.RefreshBattlePlayback();
+                _ui.RefreshBattlePlayback(session);
+                GetViewport().SetInputAsHandled();
+                break;
+            case Key.Right:
+                if (ctrl.Paused) ctrl.StepOnceWhilePaused();
+                _map.BattleDriver?.SyncPauseSnap();
+                _map.RefreshBattlePlayback();
+                _ui.RefreshBattlePlayback(session);
+                GetViewport().SetInputAsHandled();
+                break;
+            case Key.Equal or Key.KpAdd:
+                ctrl.IncreaseSpeed();
+                _ui.RefreshBattlePlayback(session);
+                GetViewport().SetInputAsHandled();
+                break;
+            case Key.Minus or Key.KpSubtract:
+                ctrl.DecreaseSpeed();
+                _ui.RefreshBattlePlayback(session);
+                GetViewport().SetInputAsHandled();
+                break;
+            case Key.Escape:
+                OnExitBattleToPreview();
+                GetViewport().SetInputAsHandled();
+                break;
+        }
+    }
+
     private void OnViewportResized()
     {
+        if (_inBattlePlayback)
+        {
+            _map.FrameBattlefieldPreview(
+                GetViewportRect().Size,
+                BattlefieldPreviewUiMargins.BattleFrameInsets);
+            return;
+        }
+
         if (_inBattlefieldPreview)
         {
             _map.FrameBattlefieldPreview(
@@ -57,6 +114,8 @@ public partial class Main : Node2D
 
     private void Regenerate(string repoRoot, string seed)
     {
+        if (_inBattlePlayback)
+            LeaveBattlePlayback(restorePreview: false, restoreCity: false);
         if (_inBattlefieldPreview)
             LeaveBattlefieldPreview(restoreCamera: false);
 
@@ -77,11 +136,12 @@ public partial class Main : Node2D
 
     private void OnResetCamera()
     {
-        if (_inBattlefieldPreview)
+        if (_inBattlePlayback || _inBattlefieldPreview)
         {
-            _map.FrameBattlefieldPreview(
-                GetViewportRect().Size,
-                BattlefieldPreviewUiMargins.FrameInsets);
+            var insets = _inBattlePlayback
+                ? BattlefieldPreviewUiMargins.BattleFrameInsets
+                : BattlefieldPreviewUiMargins.FrameInsets;
+            _map.FrameBattlefieldPreview(GetViewportRect().Size, insets);
             return;
         }
 
@@ -93,14 +153,9 @@ public partial class Main : Node2D
     {
         if (_interaction is null) return;
         var playerRun = SyncSessionRunFromInteraction();
-        var staleMapSessionBuildings = _session is null ? -1 : _session.Run.City.Buildings.Count;
-        var runSnapshot = CaptureRunFingerprint(playerRun);
+        _mirrorMatchForBattle = mirrorMatch;
         _savedCameraPosition = _map.Camera.Position;
         _savedCameraZoom = _map.Camera.Zoom;
-
-        GD.Print(
-            $"[battlefield-preview] buildings interaction={playerRun.City.Buildings.Count} " +
-            $"mapSession={staleMapSessionBuildings} (session syncs before prepare)");
 
         if (!BattlefieldPreviewSession.TryCreate(playerRun, mirrorMatch, out var preview, out var error))
         {
@@ -108,29 +163,68 @@ public partial class Main : Node2D
             return;
         }
 
-        var prepared = preview!.OriginalBattle.Buildings;
-        GD.Print(
-            $"[battlefield-preview] prepared buildings player={prepared[0].Count} enemy={prepared[1].Count} " +
-            $"aliveRenderable={preview.AliveBuildingCount()}");
-
         _inBattlefieldPreview = true;
         _map.EnterBattlefieldPreview(
-            preview,
+            preview!,
             GetViewportRect().Size,
             BattlefieldPreviewUiMargins.FrameInsets);
-        _ui.EnterBattlefieldPreviewMode(preview);
+        _ui.EnterBattlefieldPreviewMode(preview!);
 
-        var after = CaptureRunFingerprint(SyncSessionRunFromInteraction());
-        if (!runSnapshot.Equals(after))
-            GD.PrintErr("[battlefield-preview] Run state changed unexpectedly during preview entry.");
+        GD.Print($"G07a battlefield preview ready {preview!.Width}x{preview.Height} mirror={mirrorMatch}");
+    }
 
-        GD.Print($"G07a battlefield preview ready {preview.Width}x{preview.Height} mirror={mirrorMatch}");
+    private void OnStartBattleRequested()
+    {
+        if (_interaction is null || _map.Battlefield is not { } preview) return;
+        preview.ResetPreviewDestruction();
+        _preBattleRunFingerprint = RunLaunchFingerprint.FromRun(SyncSessionRunFromInteraction());
+        var playback = BattlePlaybackSession.Start(preview, _preBattleRunFingerprint, _mirrorMatchForBattle);
+        _inBattlePlayback = true;
+        _map.EnterBattlePlayback(
+            playback,
+            GetViewportRect().Size,
+            BattlefieldPreviewUiMargins.BattleFrameInsets);
+        _ui.EnterBattlePlaybackMode(playback);
+        GD.Print("G09a battle playback started");
+    }
+
+    private void OnRestartBattle()
+    {
+        if (_map.BattleSession is not { } current) return;
+        var restarted = current.Restart();
+        _map.RestartBattlePlayback(restarted);
+        _ui.EnterBattlePlaybackMode(restarted);
+    }
+
+    private void OnExitBattleToPreview()
+    {
+        LeaveBattlePlayback(restorePreview: true, restoreCity: false);
+    }
+
+    private void OnExitBattleToCity()
+    {
+        LeaveBattlePlayback(restorePreview: false, restoreCity: true);
+    }
+
+    private void OnBattleControlChanged()
+    {
+        if (_map.BattleSession is { } session)
+            _ui.RefreshBattlePlayback(session);
+        _map.RefreshBattlePlayback();
+    }
+
+    private void OnBattlePlaybackChanged()
+    {
+        if (_map.BattleSession is { } session)
+            _ui.RefreshBattlePlayback(session);
     }
 
     private void OnExitBattlefieldPreview() => LeaveBattlefieldPreview(restoreCamera: true);
 
     private void LeaveBattlefieldPreview(bool restoreCamera)
     {
+        if (_inBattlePlayback)
+            LeaveBattlePlayback(restorePreview: false, restoreCity: false);
         if (!_inBattlefieldPreview) return;
         _inBattlefieldPreview = false;
         _map.ExitBattlefieldPreview();
@@ -146,6 +240,30 @@ public partial class Main : Node2D
         }
     }
 
+    private void LeaveBattlePlayback(bool restorePreview, bool restoreCity)
+    {
+        if (!_inBattlePlayback) return;
+        _inBattlePlayback = false;
+        _map.ExitBattlePlayback();
+        _ui.ExitBattlePlaybackMode(restorePreview);
+        var after = RunLaunchFingerprint.FromRun(SyncSessionRunFromInteraction());
+        if (!after.Equals(_preBattleRunFingerprint))
+            GD.PrintErr("[battle-playback] Run state changed unexpectedly after battle.");
+
+        if (restoreCity)
+        {
+            _inBattlefieldPreview = false;
+            _map.ExitBattlefieldPreview();
+            _ui.ExitBattlefieldPreviewMode();
+            _map.Camera.Position = _savedCameraPosition;
+            _map.Camera.Zoom = _savedCameraZoom;
+        }
+        else if (restorePreview)
+        {
+            _map.RefreshBattlefieldPreview();
+        }
+    }
+
     private void OnBattlefieldPreviewChanged() => _ui.NotifyBattlefieldPreviewRefreshed();
 
     private void OnTileHovered(bool onMap, int x, int y) { }
@@ -157,11 +275,6 @@ public partial class Main : Node2D
             _session = _session.WithRun(run);
         return run;
     }
-
-    private static RunFingerprint CaptureRunFingerprint(RunState run) =>
-        new(run.Seed, (int)run.City.Gold, run.City.Buildings.Count, run.City.Territory.Map?.Acquired);
-
-    private readonly record struct RunFingerprint(string Seed, int Gold, int BuildingCount, int? Acquired);
 
     private static string FindRepoRoot()
     {

@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using BackpackClash.Simulation.Battlefield;
+using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sides;
@@ -36,7 +38,24 @@ public sealed class BattleSession
     public bool IsComplete => Result != null;
     public BattleDiagnostics? Diagnostics => _world.Stats is { } stats ? new(stats.Peak, stats.Snapshot()) : null;
 
+    /// <summary>Read-only navigation masks after the latest tick (including tick zero).</summary>
+    public NavigationMaskLayers LiveNavigationMasks => _world.Masks;
+
+    public int LiveNavigationRevision => _world.Navigation.Revision;
+
+    public AssembledBattlefield BattlefieldField => _world.Field;
+
     internal CombatWorld World => _world;
+
+    public BattleDecision? FindDecision(int unitId)
+    {
+        foreach (var decision in Current.Decisions)
+        {
+            if (decision.Id == unitId) return decision;
+        }
+
+        return null;
+    }
 
     public BattleSession(PreparedBattle battle, BattleOptions? options = null)
     {

@@ -32,6 +32,7 @@ public partial class CityBuilderUi : CanvasLayer
     private Control _chromeColumn = null!;
     private Control _debugDock = null!;
     private BattlefieldPreviewPanel? _battlefieldPanel;
+    private BattlePlaybackUi? _battleUi;
     private Button? _battlefieldPanelToggle;
     private CheckBox? _mirrorMatchCheck;
     private LineEdit _seedInput = null!;
@@ -43,6 +44,11 @@ public partial class CityBuilderUi : CanvasLayer
     [Signal] public delegate void ResetCameraRequestedEventHandler();
     [Signal] public delegate void BattlefieldPreviewRequestedEventHandler(bool mirrorMatch);
     [Signal] public delegate void ExitBattlefieldPreviewRequestedEventHandler();
+    [Signal] public delegate void StartBattleRequestedEventHandler();
+    [Signal] public delegate void ExitBattlePlaybackToPreviewEventHandler();
+    [Signal] public delegate void ExitBattlePlaybackToCityEventHandler();
+    [Signal] public delegate void RestartBattleRequestedEventHandler();
+    [Signal] public delegate void BattlePlaybackControlChangedEventHandler();
 
     public bool IsBound => _uiBound;
 
@@ -111,7 +117,20 @@ public partial class CityBuilderUi : CanvasLayer
             _battlefieldPanel.Bind(_map);
             _battlefieldPanel.ExitPreviewRequested += () => EmitSignal(SignalName.ExitBattlefieldPreviewRequested);
             _battlefieldPanel.ResetPreviewRequested += OnResetBattlefieldPreviewDestruction;
+            _battlefieldPanel.StartBattleRequested += () => EmitSignal(SignalName.StartBattleRequested);
             AddChild(_battlefieldPanel);
+        }
+
+        if (_battleUi is null)
+        {
+            _battleUi = new BattlePlaybackUi { Name = "BattlePlaybackUi", Visible = false };
+            _battleUi.PauseToggled += OnBattlePauseToggled;
+            _battleUi.StepRequested += OnBattleStepRequested;
+            _battleUi.SpeedChanged += _ => EmitSignal(SignalName.BattlePlaybackControlChanged);
+            _battleUi.RestartRequested += () => EmitSignal(SignalName.RestartBattleRequested);
+            _battleUi.ExitToPreviewRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToPreview);
+            _battleUi.ExitToCityRequested += () => EmitSignal(SignalName.ExitBattlePlaybackToCity);
+            AddChild(_battleUi);
         }
 
         _battlefieldPanel?.SetSession(session);
@@ -127,12 +146,67 @@ public partial class CityBuilderUi : CanvasLayer
         _chromeColumn.Visible = true;
         _debugDock.Visible = true;
         _battlefieldPanel?.ClearSession();
+        _battlefieldPanel?.SetBattlePlayback(null);
         if (_battlefieldPanel is not null)
             _battlefieldPanel.Visible = false;
         if (_battlefieldPanelToggle is not null)
             _battlefieldPanelToggle.Visible = false;
+        if (_battleUi is not null)
+            _battleUi.Visible = false;
         _statusLine.Text = "";
         UpdateCursorTooltip(GetViewport().GetMousePosition());
+    }
+
+    public void EnterBattlePlaybackMode(Battlefield.BattlePlaybackSession session)
+    {
+        EnterBattlefieldPreviewMode(_map!.Battlefield!);
+        _battlefieldPanel?.SetBattlePlayback(session);
+        if (_battleUi is not null)
+        {
+            _battleUi.Visible = true;
+            _battleUi.Bind(session);
+            _battleUi.Refresh(session);
+        }
+
+        _statusLine.Text = "Battle playback";
+    }
+
+    public void RefreshBattlePlayback(Battlefield.BattlePlaybackSession session)
+    {
+        _battleUi?.Refresh(session);
+        _battlefieldPanel?.RefreshBattleUi();
+    }
+
+    public void ExitBattlePlaybackMode(bool returnToPreview)
+    {
+        _battleUi?.Clear();
+        if (_battleUi is not null)
+            _battleUi.Visible = false;
+        _battlefieldPanel?.SetBattlePlayback(null);
+        if (returnToPreview)
+            _statusLine.Text = "Battlefield preview — run state unchanged";
+        else
+            ExitBattlefieldPreviewMode();
+    }
+
+    private void OnBattlePauseToggled()
+    {
+        if (_map?.BattleSession is { } session)
+        {
+            session.Controller.Paused = !session.Controller.Paused;
+            _map.BattleDriver?.SyncPauseSnap();
+        }
+        EmitSignal(SignalName.BattlePlaybackControlChanged);
+    }
+
+    private void OnBattleStepRequested()
+    {
+        if (_map?.BattleSession is { } session && session.Controller.StepOnceWhilePaused())
+        {
+            _map.BattleDriver?.SyncPauseSnap();
+            _map.RefreshBattlePlayback();
+        }
+        EmitSignal(SignalName.BattlePlaybackControlChanged);
     }
 
     public void NotifyBattlefieldPreviewRefreshed()
