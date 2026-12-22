@@ -192,14 +192,20 @@ public partial class CityBuilderUi : CanvasLayer
     private void OnBattlePauseToggled()
     {
         if (_map?.BattleSession is { } session)
+        {
             session.Controller.Paused = !session.Controller.Paused;
+            _map.BattleDriver?.SyncPauseSnap();
+        }
         EmitSignal(SignalName.BattlePlaybackControlChanged);
     }
 
     private void OnBattleStepRequested()
     {
         if (_map?.BattleSession is { } session && session.Controller.StepOnceWhilePaused())
+        {
+            _map.BattleDriver?.SyncPauseSnap();
             _map.RefreshBattlePlayback();
+        }
         EmitSignal(SignalName.BattlePlaybackControlChanged);
     }
 

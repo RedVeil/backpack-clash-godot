@@ -1,5 +1,8 @@
 using BackpackClash.Battlefield;
+using BackpackClash.CityBuilder;
+using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.SandCombat;
+using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
 using Xunit;
 
@@ -7,29 +10,37 @@ namespace BackpackClash.Simulation.Tests;
 
 public sealed class BattlePlaybackTests
 {
-  private static RunState FreshRun(string seed = "mulberry32-1:17")
+    private static RunState FreshRun(string seed = "mulberry32-1:17")
     {
         var (config, prepared) = G07TestSupport.LoadDev();
         return RunBootstrap.CreateProceduralRun(config, prepared, seed);
+    }
+
+    private static RunLaunchFingerprint Fingerprint(RunState run) => RunLaunchFingerprint.FromRun(run);
+
+    [Fact]
+    public void LogicalCenter_UsesOccupiedCells_NotTargetTrace()
+    {
+        var unit = new BattleUnit(
+            1, BattleSide.Player, "guard", [new GridCoord(2, 3)], 10, 10, 0, 0,
+            "engage", "enemy", "u:2", 15.5, 8.5, false);
+        var center = BattleUnitPosition.LogicalCenter(unit);
+        Assert.Equal(2.5, center.X);
+        Assert.Equal(3.5, center.Y);
+        Assert.NotEqual(unit.TargetX, center.X);
     }
 
     [Fact]
     public void PlaybackSpeed_DoesNotChangeFinalOutcome()
     {
         Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out var preview, out _));
-        var baseline = BattlePlaybackSession.Start(
-            preview!,
-            RunLaunchFingerprint.FromRun(FreshRun()),
-            mirrorMatch: false);
-        var baseResult = RunWithSpeed(baseline, speedIndex: 2, totalRealSeconds: 120);
+        var baseline = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), mirrorMatch: false);
+        var baseResult = RunWithSpeed(baseline, speedIndex: 2, maxWallSeconds: 180);
         for (var speed = 0; speed < BattlePlaybackController.SpeedSteps.Length; speed++)
         {
             Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out preview, out _));
-            var session = BattlePlaybackSession.Start(
-                preview!,
-                RunLaunchFingerprint.FromRun(FreshRun()),
-                mirrorMatch: false);
-            var result = RunWithSpeed(session, speed, totalRealSeconds: 120);
+            var session = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), mirrorMatch: false);
+            var result = RunWithSpeed(session, speed, maxWallSeconds: 180);
             Assert.Equal(baseResult.Ticks, result.Ticks);
             Assert.Equal(baseResult.Outcome, result.Outcome);
             Assert.Equal(baseResult.EndReason, result.EndReason);
@@ -40,7 +51,7 @@ public sealed class BattlePlaybackTests
     public void VariableFrameDelta_MatchesContinuousAccumulation()
     {
         Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out var preview, out _));
-        var a = BattlePlaybackSession.Start(preview!, RunLaunchFingerprint.FromRun(FreshRun()), false);
+        var a = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), false);
         var b = a.Restart();
         Advance(a, [(1.0 / 30), (1.0 / 30), (1.0 / 30)]);
         Advance(b, [0.1]);
@@ -49,14 +60,31 @@ public sealed class BattlePlaybackTests
     }
 
     [Fact]
+    public void MultipleTicksPerRenderedFrame_ConsumesEachAttackBatchOnce()
+    {
+        var prepared = G07TestSupport.PrepareFixture(
+            G07TestSupport.LoadFixture("economy/production-seed-13.json"));
+        var session = BattlePlaybackSession.FromPrepared(prepared, Fingerprint(FreshRun()), false);
+        var driver = new BattlefieldBattleDriver(session);
+        session.Controller.MaxTicksPerFrame = 8;
+        var safety = 0;
+        while (!session.Combat.IsComplete && session.Combat.Tick < 250 && safety++ < 500)
+        {
+            driver.ProcessFrame(session.Combat.TickDuration * 4);
+            var ticks = session.Combat.Current.Tick;
+            var before = driver.Events.ActiveAttacks.Count;
+            driver.Events.ConsumeFrame(session.Combat.Current, ticks);
+            driver.Events.ConsumeFrame(session.Combat.Current, ticks);
+            Assert.Equal(before, driver.Events.ActiveAttacks.Count);
+        }
+    }
+
+    [Fact]
     public void Pause_StepAndResume_AdvancesOneTickAtATime()
     {
         var prepared = G07TestSupport.PrepareFixture(
             G07TestSupport.LoadFixture("economy/production-seed-13.json"));
-        var session = BattlePlaybackSession.FromPrepared(
-            prepared,
-            RunLaunchFingerprint.FromRun(FreshRun()),
-            mirrorMatch: false);
+        var session = BattlePlaybackSession.FromPrepared(prepared, Fingerprint(FreshRun()), false);
         Assert.False(session.Combat.IsComplete);
         var startTick = session.Combat.Tick;
         session.Controller.Paused = true;
@@ -66,29 +94,52 @@ public sealed class BattlePlaybackTests
     }
 
     [Fact]
+    public void PausedAndStep_UseLogicalPositionWithoutResidualMotion()
+    {
+        var motion = new UnitMotionPresenter();
+        var before = FrameWithUnit(1, 2, 3, 20.5, 20.5, moved: false);
+        var after = FrameWithUnit(1, 3, 3, 20.5, 20.5, moved: true);
+        motion.OnTickAdvanced(before, after, 0.5);
+        motion.SetSnapLogical(true);
+        motion.TryGetVisualCenter(1, after.Units[0], out var center);
+        Assert.Equal(3.5, center.X);
+        Assert.Equal(3.5, center.Y);
+    }
+
+    [Fact]
+    public void MotionPresenter_InterpolatesMovedUnits_WhenTargetsDiffer()
+    {
+        var motion = new UnitMotionPresenter();
+        var before = FrameWithUnit(1, 2, 3, 20.5, 20.5, moved: false);
+        var after = FrameWithUnit(1, 3, 3, 20.5, 20.5, moved: true);
+        motion.OnTickAdvanced(before, after, 0.5);
+        Assert.True(motion.TryGetVisualCenter(1, after.Units[0], out var center));
+        Assert.Equal(2.5, center.X, 1);
+        Assert.NotEqual(20.5, center.X);
+    }
+
+    [Fact]
     public void Restart_IsDeterministic()
     {
         Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out var preview, out _));
-        var first = BattlePlaybackSession.Start(preview!, RunLaunchFingerprint.FromRun(FreshRun()), false);
+        var first = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), false);
         Advance(first, [2.0]);
         var restarted = first.Restart();
         Advance(restarted, [2.0]);
         Assert.Equal(first.Combat.Tick, restarted.Combat.Tick);
-        Assert.Equal(
-            first.Combat.Current.Units.Length,
-            restarted.Combat.Current.Units.Length);
+        Assert.Equal(first.Combat.Current.Units.Length, restarted.Combat.Current.Units.Length);
     }
 
     [Fact]
     public void AttackEvents_AreConsumedOncePerTick()
     {
         Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out var preview, out _));
-        var session = BattlePlaybackSession.Start(preview!, RunLaunchFingerprint.FromRun(FreshRun()), false);
+        var session = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), false);
         var events = new BattlePresentationEvents();
+        session.Controller.Paused = true;
         while (!session.Combat.IsComplete && session.Combat.Tick < 400)
         {
-            var before = session.Combat.Current;
-            session.Combat.AdvanceTick();
+            if (!session.Controller.StepOnceWhilePaused()) break;
             events.ConsumeFrame(session.Combat.Current, session.Combat.Tick);
             events.Prune(session.Combat.Tick);
             if (session.Combat.Current.Attacks.Length > 0)
@@ -97,49 +148,102 @@ public sealed class BattlePlaybackTests
                 events.ConsumeFrame(session.Combat.Current, session.Combat.Tick);
                 Assert.Equal(countAfterRepeat, events.ActiveAttacks.Count);
             }
-
-            _ = before;
         }
     }
 
     [Fact]
-    public void MotionPresenter_InterpolatesMovedUnits()
+    public void SelectedUnit_ClearsWhenUnitNotAlive()
     {
-        var motion = new UnitMotionPresenter();
-        var before = new BattleFrame(
-            0, 0, 0, new BattleResources(0, 0),
-            [new BattleUnit(1, BackpackClash.Simulation.Sides.BattleSide.Player, "guard", [new(2, 3)], 10, 10, 0, 0,
-                "march", "", null, 2.5, 3.5, false)],
-            [], [], [], [], [],
-            null, null, []);
-        var after = before with
-        {
-            Tick = 1,
-            Units =
-            [
-                new BattleUnit(1, BackpackClash.Simulation.Sides.BattleSide.Player, "guard", [new(3, 3)], 10, 10, 0, 0,
-                    "march", "", null, 3.5, 3.5, true)
-            ],
-        };
-        motion.OnTickAdvanced(before, after, 0.5);
-        Assert.True(motion.TryGetVisualCenter(1, after.Units[0], out var center));
-        Assert.NotEqual(3.5, center.X);
+        int? selected = 7;
+        var frame = new BattleFrame(
+            1, 0.1, 0, new BattleResources(0, 0),
+            [new BattleUnit(7, BattleSide.Player, "guard", [new(1, 1)], 0, 10, 0, 0, "", "", null, 2, 2, false)],
+            [], [], [new(7, BattleSide.Player, "guard", 1, new(1, 1))], [], [], null, null, []);
+        if (!frame.Units.Any(u => u.Id == selected && u.Alive))
+            selected = null;
+        Assert.Null(selected);
     }
 
-  private static BattleResult RunWithSpeed(BattlePlaybackSession session, int speedIndex, double totalRealSeconds)
+    [Fact]
+    public void BuildingHitFlash_UsesDefenderSideKey()
+    {
+        var events = new BattlePresentationEvents();
+        var attack = new BattleAttack(
+            BattleSide.Player, 1, null, null, "barracks-1", default, new(0, 0), new(1, 1), 4);
+        var frame = new BattleFrame(
+            3, 0.3, 0, new BattleResources(0, 0), [], [], [], [], [], [attack],
+            null, null, []);
+        events.ConsumeFrame(frame, 1);
+        Assert.Contains(events.HitFlashes, f => f.BuildingKey == BattlePresentationEvents.BuildingKey(BattleSide.Enemy, "barracks-1"));
+    }
+
+    [Fact]
+    public void OpposingDuplicateBuildingIds_RenderLookupBySide()
+    {
+        Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), mirrorMatch: true, out var preview, out _));
+        var session = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), mirrorMatch: true);
+        var playerIds = session.PreparedBattle.Buildings[0].Select(b => b.Id).ToHashSet();
+        foreach (var id in session.PreparedBattle.Buildings[1].Select(b => b.Id))
+            Assert.Contains(id, playerIds);
+        var frame = session.Combat.Current;
+        var keyed = frame.Buildings.GroupBy(b => (b.Side, b.Id)).Count();
+        Assert.Equal(frame.Buildings.Length, keyed);
+    }
+
+    [Fact]
+    public void ExitBattle_DoesNotMutateCityBuilderRun()
+    {
+        var interaction = new CityBuilderInteraction(FreshRun());
+        var before = Fingerprint(interaction.Run);
+        Assert.True(BattlefieldPreviewSession.TryCreate(interaction.Run, mirrorMatch: false, out var preview, out _));
+        var battle = BattlePlaybackSession.Start(preview!, before, mirrorMatch: false);
+        Advance(battle, [1.5]);
+        var after = Fingerprint(interaction.Run);
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public void RepeatedPlaybackEntryExit_KeepsRunStable()
+    {
+        var interaction = new CityBuilderInteraction(FreshRun());
+        var baseline = Fingerprint(interaction.Run);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.True(BattlefieldPreviewSession.TryCreate(interaction.Run, false, out var preview, out _));
+            var session = BattlePlaybackSession.Start(preview!, baseline, false);
+            Advance(session, [0.5]);
+            _ = session.Restart();
+            Assert.Equal(baseline, Fingerprint(interaction.Run));
+        }
+    }
+
+    [Fact]
+    public void EmptyTileSelection_ReturnsNoUnitMatch()
+    {
+        Assert.False(BattleUnitPosition.OccupiesTile(
+            new BattleUnit(1, BattleSide.Player, "guard", [new(1, 1)], 1, 1, 0, 0, "", "", null, 9, 9, false),
+            5, 5));
+    }
+
+    private static BattleFrame FrameWithUnit(int id, int x, int y, double targetX, double targetY, bool moved) =>
+        new(0, 0, 0, new BattleResources(0, 0),
+            [new BattleUnit(id, BattleSide.Player, "guard", [new(x, y)], 10, 10, 0, 0,
+                "march", "", null, targetX, targetY, moved)],
+            [], [], [], [], [], null, null, []);
+
+    private static BattleResult RunWithSpeed(BattlePlaybackSession session, int speedIndex, double maxWallSeconds)
     {
         var ctrl = session.Controller;
         ctrl.SetSpeedIndex(speedIndex);
         var elapsed = 0.0;
-        while (!session.Combat.IsComplete && elapsed < totalRealSeconds)
+        var step = 1.0 / 60;
+        while (!session.Combat.IsComplete && elapsed < maxWallSeconds)
         {
-            var step = 1.0 / 60;
             ctrl.AccumulateRealTime(step);
             elapsed += step;
         }
 
-        while (!session.Combat.IsComplete)
-            session.Combat.AdvanceTick();
+        Assert.True(session.Combat.IsComplete, "Playback controller should reach battle completion within wall time.");
         return session.Combat.Result!;
     }
 

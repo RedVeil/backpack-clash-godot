@@ -59,11 +59,14 @@ public partial class Main : Node2D
         {
             case Key.Space:
                 ctrl.Paused = !ctrl.Paused;
+                _map.BattleDriver?.SyncPauseSnap();
+                _map.RefreshBattlePlayback();
                 _ui.RefreshBattlePlayback(session);
                 GetViewport().SetInputAsHandled();
                 break;
             case Key.Right:
                 if (ctrl.Paused) ctrl.StepOnceWhilePaused();
+                _map.BattleDriver?.SyncPauseSnap();
                 _map.RefreshBattlePlayback();
                 _ui.RefreshBattlePlayback(session);
                 GetViewport().SetInputAsHandled();

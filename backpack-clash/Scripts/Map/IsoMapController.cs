@@ -129,11 +129,15 @@ public partial class IsoMapController : Node2D
     {
         if (_battle is null || _battleDriver is null) return;
         var frame = _battle.Combat.Current;
+        if (_selectedUnitId is int selected
+            && !frame.Units.Any(u => u.Id == selected && u.Alive))
+            _selectedUnitId = null;
+        _battleDriver.SyncPauseSnap();
         _battleBuildings!.SetBattle(_battle, frame);
         _battleMask!.SetNavigationView(new CombatNavigationView(_battle));
         _battleMask.RefreshOverlay();
         _battleUnits!.SetBattle(_battle, _battleDriver.Motion, _selectedUnitId);
-        _battleEffects!.SetEvents(_battleDriver.Events, _battleDriver.PresentationClock);
+        _battleEffects!.SetEvents(_battleDriver.Events, _battle, _battleDriver.PresentationClock);
         EmitSignal(SignalName.BattlePlaybackChanged);
     }
 
@@ -342,16 +346,6 @@ public partial class IsoMapController : Node2D
     {
         if (_battle is null) return;
 
-        if (@event is InputEventKey { Pressed: true, Echo: false } key)
-        {
-            if (key.Keycode == Key.Escape)
-            {
-                GetViewport().SetInputAsHandled();
-                EmitSignal(SignalName.BattlePlaybackChanged);
-                return;
-            }
-        }
-
         if (@event is InputEventMouseMotion motion)
             RefreshHover(motion.Position);
 
@@ -372,13 +366,15 @@ public partial class IsoMapController : Node2D
     private bool TrySelectUnitAt(int worldX, int worldY)
     {
         if (_battle is null) return false;
-        var frame = _battle.Combat.Current;
-        var match = frame.Units
-            .Where(u => u.Alive && u.Cell.X == worldX && u.Cell.Y == worldY)
-            .OrderBy(u => u.Id)
-            .LastOrDefault();
-        if (!match.Alive) return false;
-        SetSelectedUnit(match.Id);
+        int? matchId = null;
+        foreach (var unit in _battle.Combat.Current.Units)
+        {
+            if (!BattleUnitPosition.OccupiesTile(unit, worldX, worldY)) continue;
+            matchId = unit.Id;
+        }
+
+        if (matchId is not int id) return false;
+        SetSelectedUnit(id);
         return true;
     }
 

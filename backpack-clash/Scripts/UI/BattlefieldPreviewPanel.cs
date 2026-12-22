@@ -188,13 +188,18 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     {
         if (_tileInfo is null || _map?.SelectedUnitId is not int id || _battle is null)
             return;
-        var unit = _battle.Combat.Current.Units.FirstOrDefault(u => u.Id == id);
-        if (!unit.Alive) return;
+        BattleUnit? selected = null;
+        foreach (var unit in _battle.Combat.Current.Units)
+        {
+            if (unit.Id == id) selected = unit;
+        }
+
+        if (selected is not { Alive: true } living) return;
         var decision = _battle.Combat.FindDecision(id);
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"Unit {unit.Id} ({unit.Side}) {unit.Kind}");
-        sb.AppendLine($"HP {(int)unit.Hp}/{(int)unit.MaxHp}  cell {unit.Cell}");
-        sb.AppendLine($"Intent {unit.Intent}  target {unit.Target}");
+        sb.AppendLine($"Unit {living.Id} ({living.Side}) {living.Kind}");
+        sb.AppendLine($"HP {(int)living.Hp}/{(int)living.MaxHp}  cell {living.Cell}");
+        sb.AppendLine($"Intent {living.Intent}  target {living.Target}");
         if (decision is not null)
         {
             sb.AppendLine($"Behavior {decision.Behavior}  aim {decision.AimKey}");

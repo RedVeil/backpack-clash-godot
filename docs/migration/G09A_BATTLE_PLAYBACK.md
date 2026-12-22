@@ -40,7 +40,7 @@ Simulation APIs added for presentation (read-only): `LiveNavigationMasks`, `Live
 
 ## Automated tests
 
-`BattlePlaybackTests` covers speed invariance, variable frame deltas, pause/step, restart determinism, attack de-duplication, and motion segments.
+`BattlePlaybackTests` covers logical vs trace coordinates, speed invariance, variable frame deltas, pause/step snapping, restart determinism, attack/destruction consumption, duplicate building IDs, city run stability, and playback-only completion via `BattlePlaybackController`.
 
 ```bash
 dotnet build BackpackClash.sln -c Release

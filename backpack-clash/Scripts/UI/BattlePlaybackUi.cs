@@ -14,6 +14,8 @@ public partial class BattlePlaybackUi : CanvasLayer
     private Label _units = null!;
     private Label _gold = null!;
     private Label _speedLabel = null!;
+    private PanelContainer _resultsPanel = null!;
+    private Label _resultsBody = null!;
     private BattlePlaybackSession? _session;
 
     [Signal] public delegate void PauseToggledEventHandler();
@@ -25,7 +27,11 @@ public partial class BattlePlaybackUi : CanvasLayer
 
     public void Bind(BattlePlaybackSession session) => _session = session;
 
-    public void Clear() => _session = null;
+    public void Clear()
+    {
+        _session = null;
+        _resultsPanel.Visible = false;
+    }
 
     public override void _Ready()
     {
@@ -39,11 +45,11 @@ public partial class BattlePlaybackUi : CanvasLayer
         var topRow = new HBoxContainer();
         topRow.AddThemeConstantOverride("separation", 16);
         top.AddChild(topRow);
-        _playerHq = Label("Player HQ");
-        _enemyHq = Label("Enemy HQ");
-        _timer = Label("0:00");
-        _units = Label("Units 0 / 0");
-        _gold = Label("Gold 0 / 0");
+        _playerHq = MkLabel("Player HQ");
+        _enemyHq = MkLabel("Enemy HQ");
+        _timer = MkLabel("0:00");
+        _units = MkLabel("Units 0 / 0");
+        _gold = MkLabel("Gold 0 / 0");
         topRow.AddChild(_playerHq);
         topRow.AddChild(_timer);
         topRow.AddChild(_units);
@@ -57,29 +63,48 @@ public partial class BattlePlaybackUi : CanvasLayer
         var controls = new HBoxContainer();
         controls.AddThemeConstantOverride("separation", 8);
         bottom.AddChild(controls);
-        controls.AddChild(MakeButton("Pause", () => EmitSignal(SignalName.PauseToggled)));
-        controls.AddChild(MakeButton("Step", () => EmitSignal(SignalName.StepRequested)));
-        controls.AddChild(MakeButton("S−", () => ChangeSpeed(-1)));
-        _speedLabel = Label("1×");
+        controls.AddChild(MkButton("Pause", () => EmitSignal(SignalName.PauseToggled)));
+        controls.AddChild(MkButton("Step", () => EmitSignal(SignalName.StepRequested)));
+        controls.AddChild(MkButton("S−", () => ChangeSpeed(-1)));
+        _speedLabel = MkLabel("1×");
         controls.AddChild(_speedLabel);
-        controls.AddChild(MakeButton("S+", () => ChangeSpeed(1)));
-        controls.AddChild(MakeButton("Restart", () => EmitSignal(SignalName.RestartRequested)));
-        controls.AddChild(MakeButton("Preview", () => EmitSignal(SignalName.ExitToPreviewRequested)));
-        controls.AddChild(MakeButton("City", () => EmitSignal(SignalName.ExitToCityRequested)));
+        controls.AddChild(MkButton("S+", () => ChangeSpeed(1)));
+        controls.AddChild(MkButton("Restart", () => EmitSignal(SignalName.RestartRequested)));
+        controls.AddChild(MkButton("Preview", () => EmitSignal(SignalName.ExitToPreviewRequested)));
+        controls.AddChild(MkButton("City", () => EmitSignal(SignalName.ExitToCityRequested)));
         root.AddChild(bottom);
+
+        _resultsPanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        _resultsPanel.AddToGroup("map_ui");
+        CityBuilderUiLayout.ApplyTopCenterInset(_resultsPanel, 52f, new Vector2(440, 220));
+        var resultVBox = new VBoxContainer();
+        resultVBox.AddChild(new Label { Text = "Battle results" });
+        _resultsBody = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        resultVBox.AddChild(_resultsBody);
+        var resultActions = new HBoxContainer();
+        resultActions.AddChild(MkButton("Restart", () => EmitSignal(SignalName.RestartRequested)));
+        resultActions.AddChild(MkButton("Inspect", () => _resultsPanel.Visible = false));
+        resultActions.AddChild(MkButton("Preview", () => EmitSignal(SignalName.ExitToPreviewRequested)));
+        resultActions.AddChild(MkButton("City", () => EmitSignal(SignalName.ExitToCityRequested)));
+        resultVBox.AddChild(resultActions);
+        _resultsPanel.AddChild(resultVBox);
+        root.AddChild(_resultsPanel);
     }
 
     public void Refresh(BattlePlaybackSession session)
     {
         _session = session;
         var frame = session.Combat.Current;
-        var cfg = session.PreparedBattle.Config;
-        var playerHq = frame.Buildings.FirstOrDefault(b => b.Side == BattleSide.Player && BuildingCatalog.IsHeadquartersKind(b.Kind));
-        var enemyHq = frame.Buildings.FirstOrDefault(b => b.Side == BattleSide.Enemy && BuildingCatalog.IsHeadquartersKind(b.Kind));
-        _playerHq.Text = playerHq.Alive || playerHq.MaxHp > 0
+        var playerHq = FindHq(frame, BattleSide.Player);
+        var enemyHq = FindHq(frame, BattleSide.Enemy);
+        _playerHq.Text = playerHq is not null
             ? $"Player HQ {(int)playerHq.Hp}/{(int)playerHq.MaxHp}"
             : "Player HQ —";
-        _enemyHq.Text = enemyHq.Alive || enemyHq.MaxHp > 0
+        _enemyHq.Text = enemyHq is not null
             ? $"Enemy HQ {(int)enemyHq.Hp}/{(int)enemyHq.MaxHp}"
             : "Enemy HQ —";
         _timer.Text = FormatTime(frame.Time);
@@ -89,12 +114,37 @@ public partial class BattlePlaybackUi : CanvasLayer
         _gold.Text = $"Gold {(int)frame.Resources.PlayerGold} / {(int)frame.Resources.EnemyGold}";
         _speedLabel.Text = $"{session.Controller.PlaybackSpeed:0.##}×";
         if (session.Combat.IsComplete && session.Combat.Result is { } result)
-            ShowResults(result);
+            ShowResults(result, playerHq, enemyHq);
+        else
+            _resultsPanel.Visible = false;
     }
 
-    private void ShowResults(BattleResult result)
+    private void ShowResults(BattleResult result, BattleBuilding? playerHq, BattleBuilding? enemyHq)
     {
-        _timer.Text = $"{FormatTime(result.Duration)} — {result.Outcome} ({result.EndReason})";
+        var playerDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Player);
+        var enemyDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Enemy);
+        _resultsBody.Text =
+            $"Outcome: {result.Outcome} ({result.EndReason})\n" +
+            $"Duration: {FormatTime(result.Duration)} (tick {result.Ticks})\n" +
+            $"Spawns: {result.PlayerSpawned} / {result.EnemySpawned}\n" +
+            $"Unit deaths: {playerDeaths} / {enemyDeaths}\n" +
+            $"Buildings destroyed: {result.PlayerDestroyedIds.Length} / {result.EnemyDestroyedIds.Length}\n" +
+            $"HQ HP: {(playerHq is null ? "—" : $"{(int)playerHq.Hp}/{(int)playerHq.MaxHp}")} / " +
+            $"{(enemyHq is null ? "—" : $"{(int)enemyHq.Hp}/{(int)enemyHq.MaxHp}")}\n" +
+            $"Gold remaining: {(int)result.PlayerEndGold} / {(int)result.EnemyEndGold}\n" +
+            $"Loot earned: {(int)result.Loot}";
+        _resultsPanel.Visible = true;
+    }
+
+    private static BattleBuilding? FindHq(BattleFrame frame, BattleSide side)
+    {
+        foreach (var building in frame.Buildings)
+        {
+            if (building.Side == side && BuildingCatalog.IsHeadquartersKind(building.Kind))
+                return building;
+        }
+
+        return null;
     }
 
     private void ChangeSpeed(int delta)
@@ -106,9 +156,9 @@ public partial class BattlePlaybackUi : CanvasLayer
         _speedLabel.Text = $"{_session.Controller.PlaybackSpeed:0.##}×";
     }
 
-    private static Label Label(string text) => new() { Text = text };
+    private static Label MkLabel(string text) => new() { Text = text };
 
-    private static Button MakeButton(string text, Action action)
+    private static Button MkButton(string text, Action action)
     {
         var btn = new Button { Text = text, MouseFilter = Control.MouseFilterEnum.Stop };
         btn.Pressed += action;
