@@ -42,6 +42,7 @@ The two production classes are mutually exclusive in the current catalogue. For 
 1. Sort contacts by effect ID and then source ID, both ordinal. Each additive and multiplicative contact qualifies. Keep the first source per unique ID and the largest magnitude among all strongest contacts for the stat. Ties use the first sorted contact.
 2. Starting at the base, add each qualifying additive, strongest and unique magnitude in sorted order. Then multiply by each multiplicative magnitude in sorted order. A factor of 1.5 means fifty percent more.
 3. Cap gold per pulse at the catalogue gold limit. Floor units per batch once and clamp to 1–100. Existing scar, upkeep, blocking and queue rules run afterward. For example, a farm with Trade and one Shelter pays `(6 + 2) × 1.5 = 12` before scars.
+4. Combat and settlement use the same catalogue gold ceiling. `GoldBalance` clamps each battle pulse and the post-battle total from end gold, stipend and loot so saves and snapshots never exceed `ConfigLimits.Gold.Max`.
 
 Only catalogue values and constants enter the calculation. Mutual bonuses cannot feed back into one another. A suppressed contact may win again when another source disappears.
 
@@ -101,8 +102,8 @@ Measured on Linux x64 with .NET SDK 8.0.428, runtime 8.0.34 and Godot 4.6 stable
 | Release solution | Passed with 13 existing test-project warnings from nullable analysis and the Godot source generator |
 | Godot project, Release and Debug | Both passed with zero warnings and zero errors |
 | Clean Godot headless import | Passed |
-| Complete xUnit suite with GODOT_BIN set | 395 passed, 0 failed, 0 skipped |
-| G13 subset, included in total | 36 passed |
+| Complete xUnit suite with GODOT_BIN set | 397 passed, 0 failed, 0 skipped |
+| G13 subset, included in total | 38 passed |
 | Explicit headless matrix | 39 successful processes, 13 per viewport including the G13 scene at all three sizes |
 
 The first combined run exposed a G12 test dependency. G11 had recorded a keep-only city and the G12 close-during-battle check settled immediately against it. The save-failure scene now uses an in-memory library and a barracks mirror. All three viewport runs passed in sequence with the shared G11 reload data.

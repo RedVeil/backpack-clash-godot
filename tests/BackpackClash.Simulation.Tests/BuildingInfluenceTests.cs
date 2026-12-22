@@ -132,6 +132,18 @@ public class BuildingInfluenceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ExtremeAdditiveModifiersCapEachGoldPulse()
+    {
+        var config = Config(Rule("W0", magnitude: 1_000_000_000), Rule("W1", magnitude: 1_000_000_000),
+            Rule("W2", magnitude: 1_000_000_000));
+        var farm = At("farm", 2, 2, "farm");
+        var layout = new BuildingInfluence(config, new([
+            At("w0", 1, 2), At("w1", 2, 2), At("w2", 2, 3), farm,
+        ]));
+        Assert.Equal(ConfigLimits.Gold.Max, layout.Value("farm")!.Final);
+    }
+
+    [Fact]
     public void AllPoliciesComposeFromBaseWithStableWinnersEvenAfterRemoval()
     {
         var config = Config(Rule("Flat"), Rule("Factor", "multiplicative", 1.5), Rule("Unique", "unique", 2),

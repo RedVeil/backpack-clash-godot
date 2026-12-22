@@ -135,7 +135,8 @@ public sealed class BattleSession
                 b.Cooldown += b.Interval;
                 if (b.Spec.IsTower) _towers.Add(b);
                 else if (b.GoldPulse is double gold)
-                    _gold[(int)b.Side] += b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold;
+                    _gold[(int)b.Side] = GoldBalance.Add(_gold[(int)b.Side],
+                        b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold);
                 else if (b.Spec.IsMilitary) spawned = TrySpawn(b, false);
             }
             if (!spawned && b.Queue > 0) TrySpawn(b, true);

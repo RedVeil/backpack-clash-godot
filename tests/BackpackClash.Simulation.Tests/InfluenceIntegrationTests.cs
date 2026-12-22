@@ -1,12 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BackpackClash.Battlefield;
 using BackpackClash.CityBuilder;
+using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Influence;
 using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Saves;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
 using BackpackClash.Simulation.Snapshot;
+using BackpackClash.Simulation.Territory;
 using Xunit;
 
 namespace BackpackClash.Simulation.Tests;
@@ -201,6 +204,64 @@ public class InfluenceIntegrationTests
         var next = Execute(settled, new BeginBuildPhaseCommand());
         Assert.Equal(2, next.Round);
         Assert.Equal(8, BuildingInfluence.ForCity(next.Config, next.City).Value("farm-3")!.Final);
+    }
+
+    [Fact]
+    public void CombatAndSettlementClampGoldToCatalogueLimit()
+    {
+        var original = G07TestSupport.LoadDev().Config;
+        var body = JsonNode.Parse(original.Body.GetRawText())!;
+        body["influences"] = JsonNode.Parse(
+            """
+            [
+              {"id":"Mega","source":"wall","relationship":"adjacent","range":1,
+               "targetKinds":["farm"],"stat":"goldPulse","magnitude":1000000000,"stacking":"additive"}
+            ]
+            """);
+        body["stipend"] = ConfigLimits.Gold.Max;
+        var config = ConfigDocument.DeserializeConfig(body.ToJsonString()).Config;
+        var run = InfluenceDemo.Create(config);
+        var farm = run.City.Buildings.Single(b => b.Id == "farm-3");
+        PlaceBuildingCommand? wallCommand = null;
+        foreach (var cell in farm.Cells)
+        {
+            foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+            {
+                var wall = new PlaceBuildingCommand("wall", cell.X + dx, cell.Y + dy, 0);
+                if (!GameplayCommands.Evaluate(run, wall).Legal) continue;
+                wallCommand = wall;
+                goto wallFound;
+            }
+        }
+        wallFound:
+        Assert.NotNull(wallCommand);
+        run = Execute(run, wallCommand);
+        Assert.Equal(ConfigLimits.Gold.Max,
+            BuildingInfluence.ForCity(config, run.City).Value("farm-3")!.Final);
+
+        run = run with { City = run.City with { Gold = ConfigLimits.Gold.Max - 3 } };
+        run = StartBattle(run);
+        var combat = run.Commitment!.Combat;
+        foreach (var eco in combat.World.Buildings.Where(b => b.Side == BattleSide.Player && b.Spec.IsEco))
+            eco.Cooldown = combat.TickDuration;
+        Assert.True(combat.AdvanceTick());
+        Assert.Equal(ConfigLimits.Gold.Max, combat.Current.Resources.PlayerGold);
+
+        var result = combat.RunToCompletion();
+        Assert.True(SnapshotReconstruction.ValidGold(result.PlayerEndGold));
+        var settled = Execute(run, new ApplyBattleResultCommand(run.Commitment.Id, result));
+        Assert.Equal(ConfigLimits.Gold.Max, settled.City.Gold);
+        Assert.True(SnapshotReconstruction.ValidGold(settled.City.Gold));
+        var snapshot = CitySnapshot.Capture(settled.City, SnapshotRules.For(settled.Config));
+        var city = SnapshotReconstruction.Restore(snapshot, settled.Config, settled.Prepared);
+        Assert.Equal(ConfigLimits.Gold.Max, city.Gold);
+        var store = new MemoryRunSaveStore();
+        var saves = new RunAutosave(store, settled.Config, settled.Prepared);
+        Assert.True(saves.Save(settled), saves.Error);
+        var reloaded = new RunAutosave(store, settled.Config, settled.Prepared).Load().Run!;
+        var next = Execute(reloaded, new BeginBuildPhaseCommand());
+        Assert.Equal(2, next.Round);
+        Assert.True(SnapshotReconstruction.ValidGold(next.City.Gold));
     }
 
     [Fact]
