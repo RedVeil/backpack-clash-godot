@@ -64,12 +64,14 @@ public partial class CityBuilderUi : CanvasLayer
     {
         if (_subscribedMap is not null)
         {
+            _subscribedMap.BattlefieldTileHovered -= BattleHover;
             _subscribedMap.InteractionChanged -= OnInteractionChanged;
             _subscribedMap.PreviewChanged -= OnPreviewChanged;
         }
 
         _map = map;
         _interaction = interaction;
+        map.BattlefieldTileHovered += BattleHover;
         map.InteractionChanged += OnInteractionChanged;
         map.PreviewChanged += OnPreviewChanged;
         _subscribedMap = map;
@@ -114,6 +116,9 @@ public partial class CityBuilderUi : CanvasLayer
 
     public void EnterBattlefieldPreviewMode(Battlefield.BattlefieldPreviewSession session)
     {
+        _shown = null;
+        _map!.Food.Show(null);
+        _hoverCommand = null;
         _chromeColumn.Visible = false;
         _debugDock.Visible = false;
         _cursorTooltip.Visible = false;
@@ -138,6 +143,7 @@ public partial class CityBuilderUi : CanvasLayer
     public void ExitBattlefieldPreviewMode()
     {
         _chromeColumn.Visible = true;
+        RefreshFood();
         _debugDock.Visible = true;
         _battlefieldPanel?.ClearSession();
         _battlefieldPanel?.SetBattlePlayback(null);
@@ -153,6 +159,10 @@ public partial class CityBuilderUi : CanvasLayer
 
     public void EnterBattlePlaybackMode(Battlefield.BattlePlaybackSession session)
     {
+        _shown = null;
+        _map!.Food.Show(null);
+        _battleFood = null;
+        _battleTile = null;
         if (session.IsRunBattle)
         {
             _chromeColumn.Visible = _debugDock.Visible = _cursorTooltip.Visible = false;
@@ -179,9 +189,14 @@ public partial class CityBuilderUi : CanvasLayer
                 _map?.RefreshBattlePlayback();
             };
             AddChild(_battleUi);
+            _battleUi.FoodToggle.Toggled += _ => ShowBattleFood();
         }
 
+        _battleUi.FoodToggle.Visible = session.PreparedBattle.Config.Food != null;
+        _battleUi.FoodToggle.SetPressedNoSignal(false);
+        _battleUi.FoodInfo.Visible = false;
         _battleUi.Visible = true;
+        RefreshBattleFood(session);
         _battleUi.Bind(session);
         _battleUi.Refresh(session);
         _statusLine.Text = "Battle playback";
@@ -189,12 +204,16 @@ public partial class CityBuilderUi : CanvasLayer
 
     public void RefreshBattlePlayback(Battlefield.BattlePlaybackSession session)
     {
+        RefreshBattleFood(session);
         _battleUi?.Refresh(session);
         if (!session.IsRunBattle) _battlefieldPanel?.RefreshBattleUi();
     }
 
     public void ExitBattlePlaybackMode(bool returnToPreview)
     {
+        _battleFood = null;
+        _shown = null;
+        _map!.Food.Show(null);
         _battleUi?.Clear();
         if (_battleUi is not null)
             _battleUi.Visible = false;
@@ -267,11 +286,14 @@ public partial class CityBuilderUi : CanvasLayer
 
     public void SetSession(MapSession session)
     {
+        _shown = null;
+        _foodToggle.SetPressedNoSignal(false);
+        _hoverCommand = null;
         _session = session;
         _ranges.SetPressedNoSignal(_interaction?.ShowInfluence ?? true);
-        RefreshHud();
         RebuildShopRow();
         RefreshSelectionRow();
+        RefreshHud();
         RefreshCategoryButtons();
         _statusLine.Text = "";
         UpdateCursorTooltip(GetViewport().GetMousePosition());
@@ -296,22 +318,23 @@ public partial class CityBuilderUi : CanvasLayer
     {
         if (_session is not null && _interaction is not null)
             _session = _session.WithRun(_interaction.Run);
-        RefreshHud();
         RebuildShopRow();
         RefreshSelectionRow();
+        RefreshHud();
         RefreshCategoryButtons();
         _statusLine.Text = DescribeModeStatus();
     }
 
     private void OnPreviewChanged()
     {
-        RefreshSelectionRow();
+        RefreshFood();
         UpdateCursorTooltip(GetViewport().GetMousePosition());
     }
 
     private void RefreshHud()
     {
         if (_session is null) return;
+        RefreshFood();
         _goldLabel.Text = $"Gold: {(int)_session.Gold}";
         var run = _session.Run;
         _roundLabel.Text = $"Round {run.Round}    Wins {run.Wins}/{run.Config.WinsToEnd}    Losses {run.Losses}/{run.Config.LossesToEnd}";
@@ -320,8 +343,13 @@ public partial class CityBuilderUi : CanvasLayer
 
     private void RefreshSelectionRow()
     {
+        _shown = null;
+        _hoverCommand = null;
         foreach (var child in _selectionActions.GetChildren())
+        {
+            _selectionActions.RemoveChild(child);
             child.QueueFree();
+        }
 
         if (_session is null || _interaction is null)
         {
@@ -369,6 +397,7 @@ public partial class CityBuilderUi : CanvasLayer
         });
         moveBtn.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
         _selectionActions.AddChild(moveBtn);
+        AddPriorities(selected);
 
         foreach (var upgrade in BuildingUpgrade.UpgradeOptions(_session.Config, selected.Kind))
         {
@@ -381,6 +410,8 @@ public partial class CityBuilderUi : CanvasLayer
                 Text = $"{label} ({upgrade.Cost}g)",
                 Disabled = !preview.Legal,
             };
+            btn.TooltipText = preview.Legal ? FoodView.Card(_session.Config, into) : preview.Message ?? "";
+            PreviewOnHover(btn, new UpgradeBuildingCommand(selected.Id, into));
             btn.Pressed += () =>
             {
                 if (_interaction!.TryUpgradeSelected(into))
@@ -451,6 +482,10 @@ public partial class CityBuilderUi : CanvasLayer
         h.AddChild(_roundLabel);
         h.AddChild(VSep());
         h.AddChild(_freeLandLabel);
+        _foodToggle = new Button { Name = "FoodToggle", ToggleMode = true };
+        _foodToggle.AddToGroup("map_ui");
+        _foodToggle.Toggled += _ => RefreshFood();
+        h.AddChild(_foodToggle);
         h.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         _statusLine = new Label
         {
@@ -509,7 +544,21 @@ public partial class CityBuilderUi : CanvasLayer
         legendToggle.Pressed += () => _legendPanel.Visible = !_legendPanel.Visible;
         legendStack.AddChild(_legendPanel);
         legendRow.AddChild(legendStack);
-        legendRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        _foodInfo = new Label
+        {
+            Name = "FoodInfo", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
+        _foodInfo.AddThemeFontSizeOverride("font_size", 14);
+        _foodInfo.AddThemeColorOverride("font_outline_color", new Color("10222b"));
+        _foodInfo.AddThemeConstantOverride("outline_size", 5);
+        legendRow.AddChild(_foodInfo);
+        _shortage = new Label { Name = "FoodWarning", MouseFilter = Control.MouseFilterEnum.Stop };
+        _shortage.AddToGroup("map_ui");
+        _shortage.AddThemeColorOverride("font_color", new Color("ffbf73"));
+        _shortage.AddThemeConstantOverride("outline_size", 5);
+        legendRow.AddChild(_shortage);
         _fight = new Button
         {
             Name = "Fight", Text = "Fight", CustomMinimumSize = new Vector2(158, 48),
@@ -728,7 +777,7 @@ public partial class CityBuilderUi : CanvasLayer
         var description = new Label
         {
             Name = "DescriptionSlot",
-            Text = ShopBuildingDescriptions.TextFor(kind),
+            Text = ShopBuildingDescriptions.TextFor(kind, config),
             MouseFilter = Control.MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -741,6 +790,7 @@ public partial class CityBuilderUi : CanvasLayer
         };
         description.AddThemeFontSizeOverride("font_size", 11);
         description.AddThemeColorOverride("font_color", new Color(0.82f, 0.82f, 0.78f));
+        btn.TooltipText = description.Text;
         card.AddChild(description);
 
         margins.AddChild(card);
@@ -756,8 +806,7 @@ public partial class CityBuilderUi : CanvasLayer
             Text = text,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Left,
-            AutowrapMode = TextServer.AutowrapMode.Off,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ShrinkBegin,
         };

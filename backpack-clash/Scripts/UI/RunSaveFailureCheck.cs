@@ -129,7 +129,11 @@ public partial class RunSaveFailureCheck : Node
     {
         await Press("New Run");
         await Frames(6);
-        PlaceBarracks();
+        // An unsupplied mirror ends at tick zero under G14.
+        var builder = PlaceBarracks();
+        builder.BeginPlace("farm");
+        Require(builder.TryExecuteAt(4, 4, false), "Supply the mirror");
+        _map.RefreshAfterCommand();
         await Press("Fight");
         await Frames(40);
         Require(Run.Phase == GameplayPhase.Battle, "Battle");

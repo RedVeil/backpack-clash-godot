@@ -1,4 +1,5 @@
 using System.Text;
+using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
@@ -17,6 +18,18 @@ public sealed class BattlefieldPreviewSession
     private readonly IReadOnlyList<NavigationBuilding> _navigationBuildings;
 
     private readonly BuildingInfluence?[] _influence = new BuildingInfluence?[2];
+
+    private readonly FoodAllocation?[] _food = new FoodAllocation?[2];
+
+    public FoodAllocation Food(BattleSide side)
+    {
+        int s = (int)side;
+        var city = OriginalBattle.Cities[s];
+        return _food[s] ??= FoodNetwork.ForCity(OriginalBattle.Config, city with
+        {
+            Buildings = city.Buildings.Where((_, i) => IsBuildingAlive(s, i)).ToArray()
+        }).Allocation;
+    }
 
     public BuildingInfluence? Influence(BattleSide side)
     {
@@ -181,6 +194,7 @@ public sealed class BattlefieldPreviewSession
         var nextRevision = MaskManager.Revision + 1;
         MaskManager.RegenerateAfterRemovals(_navigationBuildings, [navIndex], nextRevision);
         _influence[side] = null;
+        _food[side] = null;
         return true;
     }
 
@@ -188,6 +202,7 @@ public sealed class BattlefieldPreviewSession
     {
         MaskManager.Initialize(_navigationBuildings);
         Array.Clear(_influence);
+        Array.Clear(_food);
     }
 
     public string BuildingKind(int side, string buildingId)

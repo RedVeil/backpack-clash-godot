@@ -8,6 +8,8 @@ namespace BackpackClash.UI;
 
 public partial class BattlePlaybackUi : CanvasLayer
 {
+    public Button FoodToggle { get; private set; } = null!;
+    public Label FoodInfo { get; private set; } = null!;
     private Label _mode = null!;
     private Label _title = null!;
     private Button _continue = null!;
@@ -82,7 +84,15 @@ public partial class BattlePlaybackUi : CanvasLayer
         topRow.AddChild(_units);
         topRow.AddChild(_gold);
         topRow.AddChild(_enemyHq);
+        FoodToggle = new Button { Name = "BattleFood", ToggleMode = true };
+        FoodToggle.AddToGroup("map_ui");
+        topRow.AddChild(FoodToggle);
         root.AddChild(top);
+        FoodInfo = new Label { Name = "BattleSupply", Visible = false,
+            HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        FoodInfo.AddThemeConstantOverride("outline_size", 6);
+        CityBuilderUiLayout.ApplyTopCenterInset(FoodInfo, 53, new Vector2(940, 30));
+        root.AddChild(FoodInfo);
 
         var bottom = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         bottom.AddToGroup("map_ui");

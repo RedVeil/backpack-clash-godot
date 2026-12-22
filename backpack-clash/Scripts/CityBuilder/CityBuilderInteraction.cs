@@ -240,10 +240,20 @@ public sealed class CityBuilderInteraction
         return true;
     }
 
-    public bool TryUpgradeSelected(string into)
+    public GameplayCommand? FoodCandidate =>
+        PlacementKind != null && ActivePreview?.Legal == true && HoverX is int x && HoverY is int y
+            ? CommandForTile(x, y) : null;
+
+    public bool TryUpgradeSelected(string into) =>
+        SelectedBuildingId is { } id && ExecuteSelected(new UpgradeBuildingCommand(id, into));
+
+    public bool TrySetPriority(FoodPriority priority) =>
+        Mode == CityInteractionMode.Idle && SelectedBuildingId is { } id &&
+        ExecuteSelected(new SetFoodPriorityCommand(id, priority));
+
+    private bool ExecuteSelected(GameplayCommand command)
     {
-        if (SelectedBuildingId is null) return false;
-        var result = GameplayCommands.Execute(Run, new UpgradeBuildingCommand(SelectedBuildingId, into));
+        var result = GameplayCommands.Execute(Run, command);
         if (result is CommandResult.Rejection) return false;
         Run = ApplySuccess(result);
         CityChanged?.Invoke(Run);

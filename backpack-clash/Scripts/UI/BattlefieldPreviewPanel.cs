@@ -23,6 +23,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     private Label? _diagnostics;
     private BattlePlaybackSession? _battle;
     private int _inspectedRevision;
+    private readonly FoodView?[] _food = new FoodView?[2];
 
     [Signal] public delegate void ExitPreviewRequestedEventHandler();
     [Signal] public delegate void ResetPreviewRequestedEventHandler();
@@ -249,6 +250,16 @@ public partial class BattlefieldPreviewPanel : PanelContainer
         var text = tile.Format(_maskSide);
         if (tile.BuildingId is { } id && tile.BuildingSide is { } side)
         {
+            if (_session.OriginalBattle.Config.Food != null)
+            {
+                var live = _battle?.Combat.Food(side) ?? _session.Food(side);
+                int index = (int)side;
+                if (!ReferenceEquals(_food[index]?.Food, live))
+                    _food[index] = FoodView.Battle(_session.OriginalBattle, live, index);
+                var view = _food[index]!;
+                if (view.Sites.ContainsKey(id))
+                    text = $"{side} {view.Inspect(id, true)}\n{FoodView.Summary(live.Summary)}\n{text}";
+            }
             var layout = _battle == null ? _session.Influence(side) : _battle.Combat.Influence(side);
             if (layout != null)
             {
