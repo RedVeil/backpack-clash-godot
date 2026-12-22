@@ -17,6 +17,7 @@ public partial class BattlePlaybackUi : CanvasLayer
     private PanelContainer _resultsPanel = null!;
     private Label _resultsBody = null!;
     private BattlePlaybackSession? _session;
+    private readonly BattleResultsPresentationState _resultsState = new();
 
     [Signal] public delegate void PauseToggledEventHandler();
     [Signal] public delegate void StepRequestedEventHandler();
@@ -25,11 +26,16 @@ public partial class BattlePlaybackUi : CanvasLayer
     [Signal] public delegate void ExitToPreviewRequestedEventHandler();
     [Signal] public delegate void ExitToCityRequestedEventHandler();
 
-    public void Bind(BattlePlaybackSession session) => _session = session;
+    public void Bind(BattlePlaybackSession session)
+    {
+        _session = session;
+        _resultsState.Reset();
+    }
 
     public void Clear()
     {
         _session = null;
+        _resultsState.Reset();
         _resultsPanel.Visible = false;
     }
 
@@ -87,7 +93,7 @@ public partial class BattlePlaybackUi : CanvasLayer
         resultVBox.AddChild(_resultsBody);
         var resultActions = new HBoxContainer();
         resultActions.AddChild(MkButton("Restart", () => EmitSignal(SignalName.RestartRequested)));
-        resultActions.AddChild(MkButton("Inspect", () => _resultsPanel.Visible = false));
+        resultActions.AddChild(MkButton("Inspect", OnInspectBattlefield));
         resultActions.AddChild(MkButton("Preview", () => EmitSignal(SignalName.ExitToPreviewRequested)));
         resultActions.AddChild(MkButton("City", () => EmitSignal(SignalName.ExitToCityRequested)));
         resultVBox.AddChild(resultActions);
@@ -114,12 +120,27 @@ public partial class BattlePlaybackUi : CanvasLayer
         _gold.Text = $"Gold {(int)frame.Resources.PlayerGold} / {(int)frame.Resources.EnemyGold}";
         _speedLabel.Text = $"{session.Controller.PlaybackSpeed:0.##}×";
         if (session.Combat.IsComplete && session.Combat.Result is { } result)
-            ShowResults(result, playerHq, enemyHq);
+        {
+            _timer.Text = $"{FormatTime(result.Duration)} — {result.Outcome} ({result.EndReason})";
+            if (_resultsState.ShouldShowPanel(true, result.Ticks)
+                && _resultsState.TryPresent(true, result.Ticks))
+                PopulateResults(result, playerHq, enemyHq);
+            _resultsPanel.Visible = _resultsState.ShouldShowPanel(true, result.Ticks);
+        }
         else
+        {
+            _resultsState.Reset();
             _resultsPanel.Visible = false;
+        }
     }
 
-    private void ShowResults(BattleResult result, BattleBuilding? playerHq, BattleBuilding? enemyHq)
+    private void OnInspectBattlefield()
+    {
+        _resultsState.Dismiss();
+        _resultsPanel.Visible = false;
+    }
+
+    private void PopulateResults(BattleResult result, BattleBuilding? playerHq, BattleBuilding? enemyHq)
     {
         var playerDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Player);
         var enemyDeaths = result.UnitDeaths.Count(d => d.Side == BattleSide.Enemy);
@@ -133,7 +154,6 @@ public partial class BattlePlaybackUi : CanvasLayer
             $"{(enemyHq is null ? "—" : $"{(int)enemyHq.Hp}/{(int)enemyHq.MaxHp}")}\n" +
             $"Gold remaining: {(int)result.PlayerEndGold} / {(int)result.EnemyEndGold}\n" +
             $"Loot earned: {(int)result.Loot}";
-        _resultsPanel.Visible = true;
     }
 
     private static BattleBuilding? FindHq(BattleFrame frame, BattleSide side)

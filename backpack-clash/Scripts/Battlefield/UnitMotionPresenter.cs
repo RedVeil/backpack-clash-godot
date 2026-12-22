@@ -48,26 +48,42 @@ public sealed class UnitMotionPresenter
         }
 
         if (_snapLogical) SnapToLogical();
-        else EnsureActive(tickDurationSeconds);
+        else EnsureAllActive(tickDurationSeconds);
     }
 
     public void AdvanceInterpolation(double deltaSeconds, double tickDurationSeconds)
     {
-        if (_snapLogical) return;
-        var finished = new List<int>();
-        foreach (var (id, state) in _active)
+        if (_snapLogical || deltaSeconds <= 0) return;
+        var unitIds = _active.Keys.Concat(_segments.Keys).Distinct().ToList();
+        foreach (var unitId in unitIds)
         {
-            var elapsed = state.Elapsed + deltaSeconds;
-            if (elapsed >= state.Duration)
-                finished.Add(id);
-            else
-                _active[id] = state with { Elapsed = elapsed };
-        }
+            var budget = deltaSeconds;
+            while (budget > 0)
+            {
+                if (!_active.ContainsKey(unitId))
+                {
+                    if (!TryStartNextSegment(unitId, tickDurationSeconds)) break;
+                }
 
-        foreach (var id in finished)
-        {
-            _active.Remove(id);
-            EnsureActive(tickDurationSeconds);
+                if (!_active.TryGetValue(unitId, out var motion)) break;
+                var remaining = motion.Duration - motion.Elapsed;
+                if (remaining <= 0)
+                {
+                    _active.Remove(unitId);
+                    continue;
+                }
+
+                if (budget < remaining)
+                {
+                    _active[unitId] = motion with { Elapsed = motion.Elapsed + budget };
+                    budget = 0;
+                }
+                else
+                {
+                    budget -= remaining;
+                    _active.Remove(unitId);
+                }
+            }
         }
     }
 
@@ -87,14 +103,19 @@ public sealed class UnitMotionPresenter
         return false;
     }
 
-    private void EnsureActive(double tickDurationSeconds)
+    private void EnsureAllActive(double tickDurationSeconds)
     {
-        foreach (var (id, queue) in _segments)
-        {
-            if (_active.ContainsKey(id) || queue.Count == 0) continue;
-            var (fx, fy, tx, ty) = queue.Dequeue();
-            _active[id] = (fx, fy, tx, ty, tickDurationSeconds, 0);
-        }
+        foreach (var id in _segments.Keys)
+            TryStartNextSegment(id, tickDurationSeconds);
+    }
+
+    private bool TryStartNextSegment(int unitId, double tickDurationSeconds)
+    {
+        if (_active.ContainsKey(unitId)) return true;
+        if (!_segments.TryGetValue(unitId, out var queue) || queue.Count == 0) return false;
+        var (fx, fy, tx, ty) = queue.Dequeue();
+        _active[unitId] = (fx, fy, tx, ty, tickDurationSeconds, 0);
+        return true;
     }
 
     private static bool NearlyEqual((double X, double Y) a, (double X, double Y) b) =>

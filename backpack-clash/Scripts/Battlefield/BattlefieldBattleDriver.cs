@@ -30,7 +30,8 @@ public sealed class BattlefieldBattleDriver
         SyncPauseSnap();
     }
 
-    public void SyncPauseSnap() => Motion.SetSnapLogical(Session.Controller.Paused);
+    public void SyncPauseSnap() =>
+        Motion.SetSnapLogical(Session.Controller.Paused || Session.Combat.IsComplete);
 
     public void ProcessFrame(double deltaSeconds)
     {

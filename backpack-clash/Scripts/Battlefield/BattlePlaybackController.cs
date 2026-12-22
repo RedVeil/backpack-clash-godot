@@ -61,8 +61,6 @@ public sealed class BattlePlaybackController
             TickAdvanced?.Invoke(before, _session.Current);
         }
 
-        if (_accumulator > tickDuration * _maxTicksPerFrame)
-            _accumulator = tickDuration * _maxTicksPerFrame;
         return advanced;
     }
 

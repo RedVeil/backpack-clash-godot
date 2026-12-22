@@ -31,15 +31,14 @@ public sealed class BattlePlaybackTests
     }
 
     [Fact]
-    public void PlaybackSpeed_DoesNotChangeFinalOutcome()
+    public void PlaybackSpeed_DoesNotChangeFinalOutcome_OnMilitaryBattle()
     {
-        Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out var preview, out _));
-        var baseline = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), mirrorMatch: false);
+        var baseline = MilitaryBattleSession();
         var baseResult = RunWithSpeed(baseline, speedIndex: 2, maxWallSeconds: 180);
+        AssertCombatOccurred(baseResult);
         for (var speed = 0; speed < BattlePlaybackController.SpeedSteps.Length; speed++)
         {
-            Assert.True(BattlefieldPreviewSession.TryCreate(FreshRun(), false, out preview, out _));
-            var session = BattlePlaybackSession.Start(preview!, Fingerprint(FreshRun()), mirrorMatch: false);
+            var session = MilitaryBattleSession();
             var result = RunWithSpeed(session, speed, maxWallSeconds: 180);
             Assert.Equal(baseResult.Ticks, result.Ticks);
             Assert.Equal(baseResult.Outcome, result.Outcome);
@@ -223,6 +222,96 @@ public sealed class BattlePlaybackTests
         Assert.False(BattleUnitPosition.OccupiesTile(
             new BattleUnit(1, BattleSide.Player, "guard", [new(1, 1)], 1, 1, 0, 0, "", "", null, 9, 9, false),
             5, 5));
+    }
+
+    [Fact]
+    public void ResultsDismissal_SurvivesRepeatedRefresh()
+    {
+        var state = new BattleResultsPresentationState();
+        Assert.True(state.TryPresent(true, 120));
+        state.Dismiss();
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.False(state.ShouldShowPanel(true, 120));
+            Assert.False(state.TryPresent(true, 120));
+        }
+    }
+
+    [Fact]
+    public void ResultsDismissal_ResetsOnNewBattle()
+    {
+        var state = new BattleResultsPresentationState();
+        state.Dismiss();
+        state.Reset();
+        Assert.True(state.ShouldShowPanel(true, 40));
+        Assert.True(state.TryPresent(true, 40));
+    }
+
+    [Fact]
+    public void Accumulator_PreservesBacklogWhenPerFrameCapReached()
+    {
+        var session = MilitaryBattleSession();
+        var tick = session.Combat.TickDuration;
+        session.Controller.MaxTicksPerFrame = 2;
+        var advanced = session.Controller.AccumulateRealTime(tick * 10);
+        Assert.Equal(2, advanced);
+        Assert.Equal(2, session.Combat.Tick);
+        Assert.InRange(session.Controller.Accumulator, tick * 7.5, tick * 8.5);
+        var backlog = session.Controller.Accumulator;
+        var midTick = session.Combat.Tick;
+        session.Controller.AccumulateRealTime(tick * 2);
+        Assert.True(session.Combat.Tick > midTick);
+        Assert.True(session.Controller.Accumulator > 0 || session.Combat.Tick >= midTick + 2);
+        Assert.True(backlog >= tick * 7.5);
+    }
+
+    [Fact]
+    public void LargeFrameDelta_RecoversBacklogAcrossFrames()
+    {
+        var session = MilitaryBattleSession();
+        session.Controller.MaxTicksPerFrame = 3;
+        session.Controller.Paused = false;
+        var tick = session.Combat.TickDuration;
+        var before = session.Combat.Tick;
+        session.Controller.AccumulateRealTime(tick * 20);
+        Assert.True(session.Combat.Tick >= before + 3);
+        var mid = session.Combat.Tick;
+        session.Controller.AccumulateRealTime(tick * 20);
+        Assert.True(session.Combat.Tick > mid);
+    }
+
+    [Fact]
+    public void MotionPresenter_ConsumesMultipleSegmentsInOneRenderedFrame()
+    {
+        var motion = new UnitMotionPresenter();
+        var u = FrameWithUnit(1, 0, 0, 9, 9, false);
+        for (var step = 1; step <= 3; step++)
+        {
+            var before = FrameWithUnit(1, step - 1, 0, 9, 9, false);
+            var after = FrameWithUnit(1, step, 0, 9, 9, true);
+            motion.OnTickAdvanced(before with { Tick = step - 1 }, after with { Tick = step }, 0.1);
+        }
+
+        motion.AdvanceInterpolation(0.35, 0.1);
+        var logical = FrameWithUnit(1, 3, 0, 9, 9, true).Units[0];
+        motion.TryGetVisualCenter(1, logical, out var center);
+        Assert.Equal(3.5, center.X, 1);
+    }
+
+    private static BattlePlaybackSession MilitaryBattleSession()
+    {
+        var prepared = G07TestSupport.PrepareFixture(
+            G07TestSupport.LoadFixture("economy/production-seed-13.json"));
+        return BattlePlaybackSession.FromPrepared(prepared, Fingerprint(FreshRun()), mirrorMatch: false);
+    }
+
+    private static void AssertCombatOccurred(BattleResult result)
+    {
+        Assert.True(result.PlayerSpawned > 0 || result.EnemySpawned > 0);
+        Assert.True(
+            result.UnitDeaths.Length > 0
+            || result.PlayerDestroyedIds.Length > 0
+            || result.EnemyDestroyedIds.Length > 0);
     }
 
     private static BattleFrame FrameWithUnit(int id, int x, int y, double targetX, double targetY, bool moved) =>
