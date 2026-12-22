@@ -62,7 +62,11 @@ public partial class Main
     private void EnableGame(bool enabled)
     {
         _map.ProcessMode = _ui.ProcessMode = enabled ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
-        if (!enabled) GetViewport().GuiReleaseFocus();
+        if (!enabled)
+        {
+            if (_ui.IsBound) _ui.ClearFoodHover();
+            GetViewport().GuiReleaseFocus();
+        }
     }
 
     private void Play(RunState run)

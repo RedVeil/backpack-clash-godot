@@ -1,4 +1,6 @@
 using BackpackClash.Map;
+using BackpackClash.CityBuilder;
+using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Rng;
 using BackpackClash.Simulation.Saves;
 using BackpackClash.Simulation.Sim;
@@ -75,6 +77,9 @@ public partial class RunRecoveryCheck : Node
                 case "results":
                     Require(Count == 1 && _map.BattleSession!.Controller.Paused, "Unpaused or repeated capture");
                     Require(_map.BattleDriver!.Events.ActiveAttacks.Count == 0, "Historical effects");
+                    var food = (Button)_main.FindChild("BattleFood", true, false);
+                    Require(food.IsVisibleInTree() && food.Text.Contains(FoodView.Summary(
+                        _map.BattleSession!.Combat.Food(BattleSide.Player).Summary)), "Recovered food HUD");
                     await Press("Resume");
                     await Press("Finish Battle");
                     Require(Run.Phase == GameplayPhase.Settled && Run.Commitment!.Combat.Result!.PlayerSpawned > 0,

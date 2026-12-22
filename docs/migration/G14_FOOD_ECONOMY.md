@@ -2,7 +2,7 @@
 
 A farm and two barracks in range on grass share six capacity. Each barracks receives three of its four required food and advances at 75% speed. Giving one High priority changes those speeds to 100% and 50%. Losing the farm stops both cooldowns. No inventory fills up, no spawn spends food and no capacity carries into another round.
 
-Gold still pays for purchases, specialization, locked moves, land and clearing. Economic pulses, gold caps, loot and the G10 stipend calculation continue unchanged. Normal military production no longer charges upkeep. This intentionally changes end gold, spawn timing, battle outcomes and later buying power. The G14a overlay and priority controls remain future work.
+Gold still pays for purchases, specialization, locked moves, land and clearing. Economic pulses, gold caps, loot and the G10 stipend calculation continue unchanged. Normal military production no longer charges upkeep. This intentionally changes end gold, spawn timing, battle outcomes and later buying power. See [G14a](G14A_FOOD_UI.md) for the overlay and priority controls.
 
 ## Validated configuration and provisional balance
 

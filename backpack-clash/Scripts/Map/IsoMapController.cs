@@ -54,6 +54,8 @@ public partial class IsoMapController : Node2D
     public int? SelectedUnitId => _selectedUnitId;
     public bool BattlefieldDestructionEnabled { get; set; }
 
+    public FoodLayers Food { get; private set; } = null!;
+
     public override void _Ready()
     {
         _terrain = new IsoMapTerrainLayer { Name = "Terrain" };
@@ -78,6 +80,7 @@ public partial class IsoMapController : Node2D
         AddChild(_battleOverlay);
         AddChild(_battleUnits);
         AddChild(_battleEffects);
+        Food = new(this);
         AddChild(_camera);
         _camera.MakeCurrent();
         _camera.ViewChanged += OnCameraViewChanged;
@@ -555,6 +558,7 @@ public partial class IsoMapController : Node2D
     private void SyncCameraCache()
     {
         if (_camera is null) return;
+        if (_camera.Zoom != _lastCameraZoom) Food.ZoomChanged();
         var moved = _camera.Position != _lastCameraPosition || _camera.Zoom != _lastCameraZoom;
         _lastCameraPosition = _camera.Position;
         _lastCameraZoom = _camera.Zoom;

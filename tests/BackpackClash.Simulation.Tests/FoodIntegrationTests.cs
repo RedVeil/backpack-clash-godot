@@ -120,6 +120,9 @@ public class FoodIntegrationTests
         Assert.Null(upgrade.After); // Only four gold left.
         var funded = run with { City = run.City with { Gold = 100 } };
         Assert.Equal(9, FoodNetwork.Preview(funded, new UpgradeBuildingCommand(Farm, "plantation")).After!.Summary.Available);
+        var upgradeView = FoodView.City(funded, new UpgradeBuildingCommand(Farm, "plantation"))!;
+        Assert.Contains("Capacity 6 → 9", upgradeView.Projection);
+        Assert.Equal(2, upgradeView.ChangedFrom.Count);
         var priority = new SetFoodPriorityCommand(Archery, FoodPriority.High);
         var after = FoodNetwork.Preview(run, priority).After!;
         Assert.Equal(4, after.Consumers[Archery].Received);
@@ -169,11 +172,16 @@ public class FoodIntegrationTests
         run = Execute(run, Infantry, Field);
         Assert.Equal(0.25, Current(run).Producers[Farm].Source.TerrainBonus);
         Assert.Equal(7.5, Current(run).Summary.Available);
+        Assert.Contains("+ 1.5 terrain", FoodView.City(run)!.Inspect(Farm));
         var rotate = new MoveBuildingCommand(Farm, 4, 4, 1);
         Assert.Equal(6, FoodNetwork.Preview(run, rotate).After!.Summary.Available);
         Assert.Equal(6, Current(Execute(run, rotate)).Summary.Available);
         var move = new MoveBuildingCommand(Farm, 15, 15, 1);
         Assert.Equal(6, FoodNetwork.Preview(run, move).After!.Summary.Available);
+        var view = FoodView.City(run, move)!;
+        Assert.Single(view.Food.Producers);
+        Assert.Contains(Barracks, view.ChangedFrom.Keys);
+        Assert.NotEqual(FoodView.City(run)!.Areas[Farm], view.Areas[Farm]);
         var moved = Execute(run, move);
         Assert.Equal(1, moved.City.Buildings[2].Rot);
         Assert.Equal(0, Current(moved).Summary.Allocated);
@@ -287,7 +295,8 @@ public class FoodIntegrationTests
     public void SpeedsChangeOnlyAfterDeathBatchWithoutResetOrCrossCitySupply()
     {
         var run = Pair();
-        var battle = Fight(run);
+        var commitment = Execute(run, new CommitCityCommand(), new BeginBattleCommand()).Commitment!;
+        var battle = commitment.Combat;
         var b = PlayerBuilding(battle, Barracks);
         var original = battle.Food(Player);
         var enemy = battle.Food(Enemy);
@@ -300,6 +309,9 @@ public class FoodIntegrationTests
         Assert.Equal(1, b.ProductionSpeed);
         Assert.Equal(b.Interval - 21 * battle.TickDuration * 0.75, b.Cooldown, 10);
         Assert.Equal(2, battle.Food(Player).Summary.Unused);
+        var live = FoodView.Battle(commitment.Prepared, battle.Food(Player), 0);
+        Assert.False(live.Sites.ContainsKey(Archery));
+        Assert.Contains("100%", live.Inspect(Barracks));
         PlayerBuilding(battle, Farm).Hp = 0;
         var previous = b.Cooldown;
         battle.AdvanceTick();
@@ -307,6 +319,9 @@ public class FoodIntegrationTests
         Assert.Equal(0, b.ProductionSpeed);
         for (int i = 0; i < 100; i++) battle.AdvanceTick();
         Assert.Equal(previous - battle.TickDuration, b.Cooldown);
+        var starved = FoodView.Battle(commitment.Prepared, battle.Food(Player), 0);
+        Assert.Empty(starved.Areas);
+        Assert.Contains("No supplier", starved.Inspect(Barracks));
         Assert.Same(enemy, battle.Food(Enemy));
         Assert.Equal(2, Current(run).Summary.Partial);
         Assert.Equal(4, run.City.Buildings.Count);
@@ -429,6 +444,7 @@ public class FoodIntegrationTests
         for (int i = 0; i < 130; i++) Assert.True(combat.AdvanceTick());
         var resumed = Reload(active);
         var replay = resumed.Commitment!.Combat;
+        Assert.Contains("High", FoodView.Battle(resumed.Commitment.Prepared, replay.Food(Player), 0).Inspect(Barracks));
         Assert.Equal(SnapshotJson.Write(combat.Current), SnapshotJson.Write(replay.Current));
         var result = combat.RunToCompletion();
         Assert.Equal(SnapshotJson.Write(result), SnapshotJson.Write(replay.RunToCompletion()));
