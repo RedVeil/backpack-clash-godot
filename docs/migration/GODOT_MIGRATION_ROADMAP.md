@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-G10 connects the city builder and battle playback into a playable run. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+G11 adds persistent local opponents to the G10 run loop. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -18,6 +18,7 @@ G10 connects the city builder and battle playback into a playable run. Each row 
 | **G09** | [Deterministic sand combat and fight loop](G09_SAND_COMBAT.md) | G08 | Targeting, lanes, production, destruction, full replay digests and diagnostics. Intentional differences cover building identity in seed 43 and G06a.2 deployment in seed 53. |
 | **G09a** | Interactive isometric battle playback (Godot) | G09 | `BattlePlaybackTests`; Godot preview → battle smoke |
 | **G10** | [Integrated playable round loop and run progression](G10_RUN_PROGRESSION.md) | G06a, G07, G09a | Shared commitment and settlement commands, mirror fights, consecutive rounds, scars, final summary and restart. Draws count as losses. |
+| **G11** | [Persistent local opponent library and round matchmaking](G11_OPPONENT_LIBRARY.md) | G06, G07, G09a, G10 | Record committed cities, select deterministic opponents, replay six legal starter profiles, browse and fight snapshots in the debug sandbox. |
 
 ## Workflow
 

@@ -37,7 +37,7 @@ public static partial class GameplayCommands
     public static CommandPreview Evaluate(RunState run, GameplayCommand command) =>
         Evaluate(run, command, out _);
 
-    private static CommandPreview Evaluate(RunState run, GameplayCommand command, out PreparedBattle? battle)
+    private static CommandPreview Evaluate(RunState run, GameplayCommand command, out OpponentMatch? battle)
     {
         battle = null;
         var shape = ParameterIssue(command);
@@ -79,9 +79,9 @@ public static partial class GameplayCommands
         return new CommandResult.Success(Apply(run, command, battle), preview);
     }
 
-    private static RunState Apply(RunState run, GameplayCommand command, PreparedBattle? battle) => command switch
+    private static RunState Apply(RunState run, GameplayCommand command, OpponentMatch? battle) => command switch
     {
-        CommitCityCommand => Commit(run, battle!),
+        CommitCityCommand commit => Commit(run, battle!, commit.Recorder),
         BeginBattleCommand => run with { Phase = GameplayPhase.Battle },
         ApplyBattleResultCommand apply => ApplyFightResult(run, apply.Fight),
         BeginBuildPhaseCommand => BeginBuildPhase(run),

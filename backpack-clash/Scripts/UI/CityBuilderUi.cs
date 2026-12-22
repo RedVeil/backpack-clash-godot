@@ -41,6 +41,7 @@ public partial class CityBuilderUi : CanvasLayer
     private IsoMapController? _subscribedMap;
     private bool _uiBound;
 
+    public event Action? LibraryRequested;
     [Signal] public delegate void FightRequestedEventHandler();
     [Signal] public delegate void ContinueRequestedEventHandler();
     [Signal] public delegate void RegenerateRequestedEventHandler(string seed);
@@ -903,6 +904,11 @@ public partial class CityBuilderUi : CanvasLayer
             EmitSignal(SignalName.BattlefieldPreviewRequested, mirror);
         };
         v.AddChild(preview);
+        v.AddChild(ActionButton("Opponent Library", () =>
+        {
+            _debugPanel.Hide();
+            LibraryRequested?.Invoke();
+        }));
 
         toggle.Pressed += () => _debugPanel.Visible = !_debugPanel.Visible;
         var wrap = new Control

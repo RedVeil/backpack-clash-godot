@@ -1,3 +1,4 @@
+using BackpackClash.Simulation.Snapshot;
 using BackpackClash.Battlefield;
 using BackpackClash.CityBuilder;
 using BackpackClash.Simulation.Sim;
@@ -5,14 +6,19 @@ using BackpackClash.Simulation.Sim;
 namespace BackpackClash;
 
 /// <summary>Publishes a new state to the existing builder only after the whole transition succeeds.</summary>
-public sealed class RunCoordinator(CityBuilderInteraction builder)
+public sealed class RunCoordinator(CityBuilderInteraction builder, SnapshotLibrary library)
 {
+    private readonly IOpponentProvider _provider = new LocalOpponentProvider(library);
+
+    public RunCoordinator(CityBuilderInteraction builder)
+        : this(builder, StarterOpponents.CreateLibrary(builder.Run, new MemorySnapshotStore())) { }
+
     public RunState Run => builder.Run;
     public BattlePlaybackSession? Playback { get; private set; }
 
     public CommandPreview Fight(IOpponentProvider? opponent = null)
     {
-        var commit = GameplayCommands.Execute(Run, new CommitCityCommand(opponent));
+        var commit = GameplayCommands.Execute(Run, new CommitCityCommand(opponent ?? _provider, library));
         if (commit is CommandResult.Rejection rejected) return rejected.Preview;
         var begin = GameplayCommands.Execute(((CommandResult.Success)commit).Run, new BeginBattleCommand());
         if (begin is CommandResult.Rejection failed) return failed.Preview;

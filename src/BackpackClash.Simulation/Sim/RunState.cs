@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using BackpackClash.Simulation.Config;
 
 namespace BackpackClash.Simulation.Sim;
@@ -29,5 +30,7 @@ public sealed record RunState(
     RunEnd? EndReason = null,
     RoundSettlement? Settlement = null)
 {
+    public string InstanceId { get; init; } = Guid.NewGuid().ToString("N");
+    public ImmutableHashSet<string> Encountered { get; init; } = ImmutableHashSet<string>.Empty;
     public ProceduralTerritoryConfig Procedural => Prepared.Procedural;
 }

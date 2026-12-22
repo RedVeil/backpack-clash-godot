@@ -1,3 +1,4 @@
+using BackpackClash.Simulation.Snapshot;
 using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.Simulation.Sim;
@@ -22,6 +23,9 @@ public partial class RunProgressionCheck : Node
             var size = CityBuilderUiLayoutCheck.ResolveViewportSize();
             GetTree().Root.Size = GetTree().Root.ContentScaleSize = size;
             _main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate<Main>();
+            // This regression specifically needs symmetric battles and a tick-zero keep mirror.
+            _main.Opponents = new MirrorOpponentProvider();
+            _main.Library = new SnapshotLibrary(new MemorySnapshotStore());
             AddChild(_main);
             _map = _main.GetNode<IsoMapController>("Map");
             await Frames();

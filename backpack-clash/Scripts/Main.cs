@@ -1,3 +1,4 @@
+using BackpackClash.Simulation.Snapshot;
 using BackpackClash.Battlefield;
 using BackpackClash.CityBuilder;
 using BackpackClash.Map;
@@ -13,6 +14,9 @@ public partial class Main : Node2D
     private CityBuilderUi _ui = null!;
     private CityBuilderInteraction? _interaction;
     private MapSession? _session;
+    internal IOpponentProvider? Opponents { get; set; }
+    internal SnapshotLibrary? Library { get; set; }
+    private string _lastMatch = "No run battle yet.";
     private RunCoordinator _rounds = null!;
     private ViewportInsets BattleInsets => _rounds.Playback is null
         ? BattlefieldPreviewUiMargins.BattleFrameInsets : new ViewportInsets(32, 64, 32, 80);
@@ -35,6 +39,7 @@ public partial class Main : Node2D
 
         _ui.RegenerateRequested += OnRegenerate;
         _ui.FightRequested += OnFight;
+        _ui.LibraryRequested += OpenLibrary;
         _ui.ContinueRequested += OnContinue;
         _ui.ResetCameraRequested += OnResetCamera;
         _ui.BattlefieldPreviewRequested += OnBattlefieldPreviewRequested;
@@ -130,7 +135,9 @@ public partial class Main : Node2D
         _ui.ClearOnRegenerate();
         _session = MapSession.Generate(repoRoot, seed);
         _interaction = new CityBuilderInteraction(_session.Run);
-        _rounds = new RunCoordinator(_interaction);
+        Library ??= StarterOpponents.CreateLibrary(_session.Run,
+            new DirectorySnapshotStore(ProjectSettings.GlobalizePath("user://opponents")), message => GD.PushWarning(message));
+        _rounds = new RunCoordinator(_interaction, Library);
         _map.BindInteraction(_interaction);
         if (!_ui.IsBound)
             _ui.Bind(_map, _interaction);
@@ -164,7 +171,7 @@ public partial class Main : Node2D
         _ui.SetPreparing(true);
         try
         {
-            var validation = _rounds.Fight();
+            var validation = _rounds.Fight(Opponents);
             if (!validation.Legal)
             {
                 _ui.SetBattlefieldStatus(validation.Message ?? "Could not prepare battle.");
@@ -187,6 +194,8 @@ public partial class Main : Node2D
         _savedCameraPosition = _map.Camera.Position;
         _savedCameraZoom = _map.Camera.Zoom;
         _inBattlePlayback = true;
+        var opponent = _rounds.Run.Commitment!.Opponent;
+        _lastMatch = $"Last match • {opponent.Source}  {opponent.Diagnostic}";
         var playback = _rounds.Playback!;
         _map.EnterBattlePlayback(playback, GetViewportRect().Size, BattleInsets);
         _ui.EnterBattlePlaybackMode(playback);
@@ -211,6 +220,21 @@ public partial class Main : Node2D
         _ui.SetSession(_session);
     }
 
+    private void OpenLibrary()
+    {
+        if (_inBattlePlayback || _inBattlefieldPreview) return;
+        var browser = new OpponentBrowser { Name = "OpponentBrowser" };
+        _ui.AddChild(browser);
+        browser.Open(Library!, _rounds.Run, _lastMatch, (battle, mirror) =>
+        {
+            if (_inBattlePlayback || _inBattlefieldPreview) return;
+            _mirrorMatchForBattle = mirror;
+            _savedCameraPosition = _map.Camera.Position;
+            _savedCameraZoom = _map.Camera.Zoom;
+            ShowPreview(BattlefieldPreviewSession.FromPreparedBattle(battle));
+        });
+    }
+
     private void OnBattlefieldPreviewRequested(bool mirrorMatch)
     {
         if (_interaction is null || _inBattlePlayback || _inBattlefieldPreview) return;
@@ -225,14 +249,19 @@ public partial class Main : Node2D
             return;
         }
 
+        ShowPreview(preview!);
+    }
+
+    private void ShowPreview(BattlefieldPreviewSession preview)
+    {
         _inBattlefieldPreview = true;
         _map.EnterBattlefieldPreview(
-            preview!,
+            preview,
             GetViewportRect().Size,
             BattlefieldPreviewUiMargins.FrameInsets);
-        _ui.EnterBattlefieldPreviewMode(preview!);
+        _ui.EnterBattlefieldPreviewMode(preview);
 
-        GD.Print($"G07a battlefield preview ready {preview!.Width}x{preview.Height} mirror={mirrorMatch}");
+        GD.Print($"G07a battlefield preview ready {preview.Width}x{preview.Height} mirror={_mirrorMatchForBattle}");
     }
 
     private void OnStartBattleRequested()

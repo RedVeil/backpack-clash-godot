@@ -4,35 +4,28 @@ using BackpackClash.Simulation.SandCombat;
 
 namespace BackpackClash.Simulation.Sim;
 
-public interface IOpponentProvider
-{
-    CityState SelectOpponent(CityState committedCity, string battleSeed);
-}
-
-/// <summary>G07 clones each city and reflects the opponent during projection.</summary>
-public sealed class MirrorOpponentProvider : IOpponentProvider
-{
-    public CityState SelectOpponent(CityState committedCity, string battleSeed) => committedCity;
-}
-
 /// <summary>One prepared matchup owns exactly one live G09 combat session, even across retained run snapshots.</summary>
 public sealed class BattleCommitment
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private int _phase = (int)GameplayPhase.Committed;
 
-    internal BattleCommitment(RunState run, PreparedBattle prepared)
+    internal BattleCommitment(RunState run, PreparedBattle prepared, OpponentInfo opponent)
     {
         Id = IdFor(run);
+        RunId = run.InstanceId;
         Round = run.Round;
         Seed = run.Seed;
+        Opponent = opponent;
         Prepared = prepared;
         Combat = new BattleSession(prepared);
     }
 
     public string Id { get; }
+    public string RunId { get; }
     public int Round { get; }
     public string Seed { get; }
+    public OpponentInfo Opponent { get; }
     public PreparedBattle Prepared { get; }
     public BattleSession Combat { get; }
 
@@ -40,7 +33,7 @@ public sealed class BattleCommitment
         JsonSerializer.Serialize(new object[] { run.RunKey, run.Seed, run.Round }, Json);
 
     internal bool IsCurrent(RunState run) =>
-        Volatile.Read(ref _phase) == (int)run.Phase && Id == IdFor(run)
+        Volatile.Read(ref _phase) == (int)run.Phase && RunId == run.InstanceId && Id == IdFor(run)
         && ReferenceEquals(run.City, Prepared.Cities[0]) && ReferenceEquals(run.Config, Prepared.Config)
         && ReferenceEquals(run.Prepared, Prepared.Prepared);
 
