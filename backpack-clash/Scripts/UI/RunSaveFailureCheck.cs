@@ -2,6 +2,7 @@ using BackpackClash.Map;
 using BackpackClash.Simulation.Rng;
 using BackpackClash.Simulation.Saves;
 using BackpackClash.Simulation.Sim;
+using BackpackClash.Simulation.Snapshot;
 using Godot;
 
 namespace BackpackClash.UI;
@@ -31,6 +32,8 @@ public partial class RunSaveFailureCheck : Node
             _main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate<Main>();
             _saves = new ToggleFailingRunSaveStore(new DirectoryRunSaveStore(Path.Combine(root, "saves")));
             _main.SaveStore = _saves;
+            _main.Library = new SnapshotLibrary(new MemorySnapshotStore());
+            _main.Opponents = new MirrorOpponentProvider();
             _main.NewRunSeed = Mulberry32Rng.FormatSeed(11);
             AddChild(_main);
             _map = _main.GetNode<IsoMapController>("Map");
@@ -59,16 +62,23 @@ public partial class RunSaveFailureCheck : Node
         }
     }
 
-    private async Task CloseDuringBuild()
+    // A previous G11 check can leave a keep-only opponent and end the fight at tick zero.
+    private CityBuilder.CityBuilderInteraction PlaceBarracks()
     {
-        await Press("New Run");
-        await Frames(6);
         var builder = _map.Interaction ?? throw new InvalidOperationException("Expected city builder");
         builder.BeginPlace("barracks");
         builder.RotatePlacement();
         builder.RotatePlacement();
         Require(builder.TryExecuteAt(7, 3, false), "Barracks");
         _map.RefreshAfterCommand();
+        return builder;
+    }
+
+    private async Task CloseDuringBuild()
+    {
+        await Press("New Run");
+        await Frames(6);
+        var builder = PlaceBarracks();
         await Frames();
         var durable = File.ReadAllText(ActivePath);
         _saves.FailActiveWrite = true;
@@ -100,12 +110,7 @@ public partial class RunSaveFailureCheck : Node
     {
         await Press("New Run");
         await Frames(6);
-        var builder = _map.Interaction ?? throw new InvalidOperationException("Expected city builder");
-        builder.BeginPlace("barracks");
-        builder.RotatePlacement();
-        builder.RotatePlacement();
-        Require(builder.TryExecuteAt(7, 3, false), "Barracks");
-        _map.RefreshAfterCommand();
+        var builder = PlaceBarracks();
         await Frames();
         _saves.FailActiveWrite = true;
         builder.BeginPlace("farm");
@@ -124,6 +129,7 @@ public partial class RunSaveFailureCheck : Node
     {
         await Press("New Run");
         await Frames(6);
+        PlaceBarracks();
         await Press("Fight");
         await Frames(40);
         Require(Run.Phase == GameplayPhase.Battle, "Battle");

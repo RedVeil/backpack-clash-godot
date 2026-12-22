@@ -3,6 +3,7 @@ using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Influence;
 using BackpackClash.Simulation.Rng;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
@@ -14,6 +15,19 @@ namespace BackpackClash.Battlefield;
 public sealed class BattlefieldPreviewSession
 {
     private readonly IReadOnlyList<NavigationBuilding> _navigationBuildings;
+
+    private readonly BuildingInfluence?[] _influence = new BuildingInfluence?[2];
+
+    public BuildingInfluence? Influence(BattleSide side)
+    {
+        if (OriginalBattle.Config.Influences.IsEmpty) return null;
+        int s = (int)side;
+        var city = OriginalBattle.Cities[s];
+        return _influence[s] ??= BuildingInfluence.ForCity(OriginalBattle.Config, city with
+        {
+            Buildings = city.Buildings.Where((_, i) => IsBuildingAlive(s, i)).ToArray()
+        });
+    }
 
     private BattlefieldPreviewSession(
         PreparedBattle originalBattle,
@@ -166,12 +180,14 @@ public sealed class BattlefieldPreviewSession
 
         var nextRevision = MaskManager.Revision + 1;
         MaskManager.RegenerateAfterRemovals(_navigationBuildings, [navIndex], nextRevision);
+        _influence[side] = null;
         return true;
     }
 
     public void ResetPreviewDestruction()
     {
         MaskManager.Initialize(_navigationBuildings);
+        Array.Clear(_influence);
     }
 
     public string BuildingKind(int side, string buildingId)

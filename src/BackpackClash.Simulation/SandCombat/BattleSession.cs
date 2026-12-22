@@ -3,6 +3,7 @@ using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Influence;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
 using BackpackClash.Simulation.Terrain;
@@ -17,6 +18,8 @@ public sealed class BattleSession
     private readonly int _maxTicks;
     private readonly bool _collectDecisions;
     private readonly double[] _gold;
+    private readonly BuildingInfluence?[] _influence = new BuildingInfluence?[2];
+    public BuildingInfluence? Influence(BattleSide side) => _influence[(int)side];
     private readonly int[] _spawned = new int[2];
     private readonly double?[] _keepAt = new double?[2];
     private readonly List<Structure> _towers = [];
@@ -76,6 +79,8 @@ public sealed class BattleSession
         }
         _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
             _config.Fight, [.. buildings], options?.Diagnostics == true);
+        RefreshInfluence(BattleSide.Player);
+        RefreshInfluence(BattleSide.Enemy);
         // Positive Math.round in the reference rounds half-ticks upwards.
         double duration = options?.Duration ?? _config.Fight.Duration;
         if (!double.IsFinite(duration)) throw new ArgumentOutOfRangeException(nameof(options));
@@ -129,8 +134,9 @@ public sealed class BattleSession
             {
                 b.Cooldown += b.Interval;
                 if (b.Spec.IsTower) _towers.Add(b);
-                else if (b.Spec.GoldPulse is double gold)
-                    _gold[(int)b.Side] += b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold;
+                else if (b.GoldPulse is double gold)
+                    _gold[(int)b.Side] = GoldBalance.Add(_gold[(int)b.Side],
+                        b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold);
                 else if (b.Spec.IsMilitary) spawned = TrySpawn(b, false);
             }
             if (!spawned && b.Queue > 0) TrySpawn(b, true);
@@ -164,7 +170,7 @@ public sealed class BattleSession
             if (b.Charge < 1) return false;
             b.Charge--;
             _gold[side] -= cost;
-            b.Queue += (int)(b.Spec.SpawnCount ?? 1) - 1;
+            b.Queue += b.SpawnCount - 1;
         }
 
         var spec = _config.Units[kind];
@@ -199,7 +205,26 @@ public sealed class BattleSession
             _deaths.Add(new(b.Id, b.Side, b.Spec.Id, Tick));
             _removed.Add(i);
         }
-        if (_removed.Count > 0) _world.RemoveBuildings(_removed);
+        if (_removed.Count == 0) return;
+        _world.RemoveBuildings(_removed);
+        // The simultaneous strike batch has settled. Update before capture and the next pulse.
+        if (_config.Influences.IsEmpty) return;
+        if (_removed.Exists(i => _world.Buildings[i].Side == BattleSide.Player)) RefreshInfluence(BattleSide.Player);
+        if (_removed.Exists(i => _world.Buildings[i].Side == BattleSide.Enemy)) RefreshInfluence(BattleSide.Enemy);
+    }
+
+    private void RefreshInfluence(BattleSide side)
+    {
+        if (_config.Influences.IsEmpty) return;
+        var living = _world.Buildings.Where(b => b.Side == side && b.Alive);
+        var space = new BuildingSpace(living.Select(b => new SpatialBuilding(b.Id, b.Spec.Id, b.Spec.Category, b.Cells)));
+        var layout = _influence[(int)side] = new BuildingInfluence(_config, space);
+        foreach (var b in living)
+        {
+            var value = layout.Value(b.Id);
+            if (value?.Stat == ProductionStat.GoldPulse) b.GoldPulse = value.Final;
+            if (value?.Stat == ProductionStat.SpawnCount) b.SpawnCount = (int)value.Final;
+        }
     }
 
     private void FinishIfNeeded()

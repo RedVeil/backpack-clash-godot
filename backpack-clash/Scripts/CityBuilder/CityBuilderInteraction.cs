@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Influence;
 using BackpackClash.Simulation.Sim;
 
 namespace BackpackClash.CityBuilder;
@@ -27,12 +28,25 @@ public sealed class CityBuilderInteraction
     public int? HoverX { get; private set; }
     public int? HoverY { get; private set; }
     public CommandPreview? ActivePreview { get; private set; }
+    public InfluenceView? Influence { get; private set; }
+    public bool ShowInfluence { get; private set; } = true;
+    private BuildingInfluence? _layout;
+    private int _layoutRevision = -1;
+    private (int Revision, string? Selection, string? Kind, int Rotation, int? X, int? Y) _focus;
     public int PreviewRevision { get; private set; }
     public int RunRevision { get; private set; }
 
     public string? ActiveRejection => ActivePreview is { Legal: false } p ? p.Message : null;
 
     public CityBuilderInteraction(RunState run) => Run = run;
+
+    public void SetInfluenceVisible(bool visible)
+    {
+        if (visible == ShowInfluence) return;
+        ShowInfluence = visible;
+        InvalidatePreview();
+        PreviewRevision++;
+    }
 
     public void ResetRun(RunState run)
     {
@@ -268,14 +282,15 @@ public sealed class CityBuilderInteraction
     public string? CursorTooltipText()
     {
         if (Mode == CityInteractionMode.Idle && HoverX is null) return null;
+        var parts = new List<string>();
         if (Mode == CityInteractionMode.Idle && HoverX is int x && HoverY is int y
             && PlacementRuntime.BuildingAt(Run.City.Buildings, x, y) is { Scarred: true } building)
-            return $"{Run.Config.Buildings[building.Kind].Label} • Scarred\n" +
-                   $"Operates at {Run.Config.ScarYield:P0} yield. Survive a battle to recover.";
-        var parts = new List<string>();
+            parts.Add($"{Run.Config.Buildings[building.Kind].Label} • Scarred\n" +
+                   $"Operates at {Run.Config.ScarYield:P0} yield. Survive a battle to recover.");
         var cost = HoverCostSummary();
         if (cost is not null) parts.Add(cost);
         if (ActiveRejection is not null) parts.Add(ActiveRejection);
+        if (Influence != null) parts.Add(Influence.Summary);
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 
@@ -307,9 +322,41 @@ public sealed class CityBuilderInteraction
     private void RecalculatePreview()
     {
         CommandPreview? next = HoverX is int x && HoverY is int y ? PreviewForTile(x, y) : null;
-        if (PreviewsEqual(ActivePreview, next)) return;
+        var previous = Influence;
+        UpdateInfluence(next);
+        if (ReferenceEquals(previous, Influence) && PreviewsEqual(ActivePreview, next)) return;
         ActivePreview = next;
         PreviewRevision++;
+    }
+
+    private void UpdateInfluence(CommandPreview? preview)
+    {
+        if (!ShowInfluence || Run.Config.Influences.IsEmpty || Run.City.Territory.Map is not { } map ||
+            (PlacementKind == null ? SelectedBuildingId == null : preview?.Footprint == null))
+        {
+            Influence = null;
+            return;
+        }
+
+        // A selected building's relationships do not depend on mouse position.
+        var key = (RunRevision, SelectedBuildingId, PlacementKind, PlacementRotation,
+            PlacementKind == null ? null : HoverX, PlacementKind == null ? null : HoverY);
+        if (Influence != null && _focus == key) return;
+        _focus = key;
+        if (_layout == null || _layoutRevision != RunRevision)
+        {
+            _layout = BuildingInfluence.ForCity(Run.Config, Run.City);
+            _layoutRevision = RunRevision;
+        }
+        int width = map.Width + map.NeutralWidth;
+        if (PlacementKind is { } kind && preview is { Footprint: { } cells, BuildingId: { } id })
+        {
+            var candidate = new SpatialBuilding(id, kind, Run.Config.Buildings[kind].Category,
+                [.. cells.Select(c => new GridCoord(c.X, c.Y))]);
+            Influence = new(_layout.Preview(candidate, width, map.Height));
+        }
+        else Influence = SelectedBuilding is { } selected
+            ? new(_layout.Inspect(selected.Id, width, map.Height)) : null;
     }
 
     private static bool PreviewsEqual(CommandPreview? a, CommandPreview? b)

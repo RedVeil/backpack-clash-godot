@@ -75,7 +75,7 @@ public static partial class GameplayCommands
     }
 
     private static double NextGold(RunState run, BattleResult fight) =>
-        fight.PlayerEndGold + run.Config.Stipend + fight.Loot;
+        GoldBalance.Clamp(fight.PlayerEndGold + run.Config.Stipend + fight.Loot);
 
     internal static RunState ApplyFightResult(RunState run, BattleResult fight)
     {

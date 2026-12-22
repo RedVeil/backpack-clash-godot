@@ -1,6 +1,6 @@
 # Godot migration roadmap (scoped PRs)
 
-G12 adds automatic run saves and deterministic battle recovery to the G10 loop and G11 library. Each row is a **separate PR** against `main`. Order follows `docs/migration/GODOT_PORT.md`.
+G01–G12 establish the playable port. G13 starts the post-prototype work with reusable spatial queries and opt-in effects. Each row is a **separate PR** against `main`.
 
 | ID | Scope | Depends on | Acceptance (summary) |
 |---|---|---|---|
@@ -20,6 +20,13 @@ G12 adds automatic run saves and deterministic battle recovery to the G10 loop a
 | **G10** | [Integrated playable round loop and run progression](G10_RUN_PROGRESSION.md) | G06a, G07, G09a | Shared commitment and settlement commands, mirror fights, consecutive rounds, scars, final summary and restart. Draws count as losses. |
 | **G11** | [Persistent local opponent library and round matchmaking](G11_OPPONENT_LIBRARY.md) | G06, G07, G09a, G10 | Record committed cities, select deterministic opponents, replay six legal starter profiles, browse and fight snapshots in the debug sandbox. |
 | **G12** | [Persistent run saves and interrupted battle recovery](G12_SAVE_RECOVERY.md) | G09a, G10, G11 | One active run, start and pause menus, phase-safe autosaves, deterministic battle and results restoration, cross-process smoke checks. |
+| **G13** | [Building ranges, adjacencies and synergies](G13_BUILDING_INFLUENCE.md) | G06a, G09, G11, G12 | Deterministic footprint ranges and production modifiers, contextual previews, isolated demo and recovery tests. |
+| G14 | Food production, distribution and priorities | G13 | Allocate capacity across reachable consumers. |
+| G15 | Building upgrades and specializations | G14 | Recompute building effects and production after upgrades. |
+| G16 | AI city building and opponent generation | G15 | Plan cities through shared build commands. |
+| G17 | Round rewards and boons | G16 | Integrate rewards with the run loop. |
+| G18 | Balance sandbox and automated simulations | G17 | Reproduce and compare simulation runs. |
+| G19 | Visual and UI overhaul | G18 | Refresh presentation and interaction. |
 
 ## Workflow
 
@@ -28,7 +35,7 @@ G12 adds automatic run saves and deterministic battle recovery to the G10 loop a
 3. Wire minimal Godot presentation only when needed for smoke or inspection.
 4. Record reference metadata in fixture `source` blocks; do not change committed fixture bytes without re-export from TypeScript.
 
-## Explicitly out of scope for port PRs
+## Explicitly out of scope for the G01–G12 port
 
 - Legacy Phaser square-city route as default
 - Flow-field combat as default

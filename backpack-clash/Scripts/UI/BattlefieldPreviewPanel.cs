@@ -1,5 +1,6 @@
 using BackpackClash.Battlefield;
 using BackpackClash.Map;
+using BackpackClash.CityBuilder;
 using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sides;
 using Godot;
@@ -21,6 +22,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     private int? _hoverY;
     private Label? _diagnostics;
     private BattlePlaybackSession? _battle;
+    private int _inspectedRevision;
 
     [Signal] public delegate void ExitPreviewRequestedEventHandler();
     [Signal] public delegate void ResetPreviewRequestedEventHandler();
@@ -123,10 +125,18 @@ public partial class BattlefieldPreviewPanel : PanelContainer
         root.AddChild(new Label { Text = "Hovered tile" });
         _tileInfo = new Label
         {
+            Name = "TileInfo",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            CustomMinimumSize = new Vector2(0, 160),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        root.AddChild(_tileInfo);
+        var scroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            CustomMinimumSize = new Vector2(0, 160),
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        root.AddChild(scroll);
+        scroll.AddChild(_tileInfo);
 
         var diagToggle = new CheckBox { Text = "Simulation diagnostics (collapsed)", ButtonPressed = false };
         root.AddChild(diagToggle);
@@ -143,6 +153,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     public void SetBattlePlayback(BattlePlaybackSession? battle)
     {
         _battle = battle;
+        RefreshTileInfo();
         RefreshDiagnostics();
         if (_destructionToggle is not null)
             _destructionToggle.Disabled = battle is not null;
@@ -151,6 +162,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
     public void RefreshBattleUi()
     {
         RefreshDiagnostics();
+        if (_battle != null && _battle.Combat.LiveNavigationRevision != _inspectedRevision) RefreshTileInfo();
         RefreshUnitInspection();
     }
 
@@ -225,6 +237,7 @@ public partial class BattlefieldPreviewPanel : PanelContainer
 
     private void RefreshTileInfo()
     {
+        _inspectedRevision = _battle?.Combat.LiveNavigationRevision ?? 0;
         if (_tileInfo is null) return;
         if (_session is null || _hoverX is not int hx || _hoverY is not int hy)
         {
@@ -232,7 +245,23 @@ public partial class BattlefieldPreviewPanel : PanelContainer
             return;
         }
 
-        _tileInfo.Text = _session.ProbeTile(hx, hy, _maskSide).Format(_maskSide);
+        var tile = _session.ProbeTile(hx, hy, _maskSide);
+        var text = tile.Format(_maskSide);
+        if (tile.BuildingId is { } id && tile.BuildingSide is { } side)
+        {
+            var layout = _battle == null ? _session.Influence(side) : _battle.Combat.Influence(side);
+            if (layout != null)
+            {
+                if (!layout.Space.Buildings.Any(b => b.Id == id))
+                    text = $"{side} {id} destroyed · No active effects";
+                else
+                {
+                    var view = new InfluenceView(layout.Inspect(id, _session.Width, _session.Height));
+                    text = $"{side} influence\n{view.Details}\n\n{text}";
+                }
+            }
+        }
+        _tileInfo.Text = text;
     }
 
     private BattlefieldOverlayKind CurrentOverlay() =>

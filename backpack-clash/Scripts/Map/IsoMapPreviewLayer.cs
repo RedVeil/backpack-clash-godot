@@ -20,6 +20,7 @@ public partial class IsoMapPreviewLayer : Node2D
     private CityInteractionMode _cachedMode = CityInteractionMode.Idle;
     private int _lastPreviewRevision = -1;
     private int _lastRunRevision = -1;
+    internal InfluenceView? DrawnInfluence { get; private set; }
 
     public void Bind(MapSession session, CityBuilderInteraction interaction, bool forceRedraw = true)
     {
@@ -53,6 +54,9 @@ public partial class IsoMapPreviewLayer : Node2D
         if (mode == CityInteractionMode.ClearTerrain)
             DrawClearableTiles();
 
+        DrawnInfluence = _interaction.Influence;
+        if (DrawnInfluence is { } view) DrawInfluence(view);
+
         var source = _interaction.MoveSourceBuilding;
         if (source is not null)
             BuildingVisuals.DrawFootprintFill(
@@ -67,6 +71,26 @@ public partial class IsoMapPreviewLayer : Node2D
         }
 
         DrawPreviewOutput(preview);
+    }
+
+    private void DrawInfluence(InfluenceView view)
+    {
+        foreach (var cell in view.Inspection.Area)
+            DrawColoredPolygon(_grid.DiamondCorners(cell.X, cell.Y).Select(c => new Vector2(c.X, c.Y)).ToArray(),
+                new Color("8275ff42"));
+
+        foreach (var building in _session!.Buildings)
+        {
+            var role = view.Role(building.Id);
+            if (role == InfluenceRole.None) continue;
+            var color = role switch
+            {
+                InfluenceRole.Provider => new Color("ffbf46"),
+                InfluenceRole.Receiver => new Color("42f1ff"),
+                _ => new Color("ff79cf")
+            };
+            BuildingVisuals.DrawFootprintFill(_grid, this, building.Cells, color with { A = 0.18f }, color, 2.5f);
+        }
     }
 
     private void DrawPreviewOutput(CommandPreview? preview)
