@@ -19,6 +19,7 @@ public sealed record FoodRules(FoodPriority DefaultPriority,
     public static GameConfigRoot NormalGame(JsonElement prototype)
     {
         var body = JsonNode.Parse(prototype.GetRawText())!;
+        body["territory"]!["battlefield"]!["combatRules"] = BattlefieldRulesValidation.SandMovementCombatRulesV4;
         body["economy"] = JsonNode.Parse("""
             {
               "version": "spatial-food-v1", "defaultPriority": "normal",

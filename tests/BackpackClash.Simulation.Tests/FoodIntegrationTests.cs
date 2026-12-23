@@ -33,7 +33,7 @@ public class FoodIntegrationTests
         return RunBootstrap.CreateProceduralRun(config, prepared, Seed);
     }
 
-    private static RunState Execute(RunState run, params GameplayCommand[] commands)
+    internal static RunState Execute(RunState run, params GameplayCommand[] commands)
     {
         foreach (var command in commands)
             run = Assert.IsType<CommandResult.Success>(GameplayCommands.Execute(run, command)).Run;
@@ -353,7 +353,7 @@ public class FoodIntegrationTests
     }
 
     [Fact]
-    public void BlockedOutputKeepsReservationAndMissesPulse()
+    public void BlockedOutputKeepsReservationAndEarnedCycle()
     {
         var run = Pair();
         var battle = Fight(run);
@@ -366,8 +366,10 @@ public class FoodIntegrationTests
         Assert.Equal(3, battle.Food(Player).Consumers[Barracks].Received);
         Assert.Equal(3, battle.Food(Player).Consumers[Archery].Received);
         Assert.Equal(0, b.Queue);
-        Assert.Equal(0, b.Charge);
-        Assert.True(b.Cooldown > 2.9);
+        Assert.Equal(1, b.Charge);
+        blocker.Hp = 0;
+        battle.AdvanceTick();
+        Assert.Contains(battle.Current.Spawns, s => s.BuildingId == Barracks);
     }
 
     [Fact]

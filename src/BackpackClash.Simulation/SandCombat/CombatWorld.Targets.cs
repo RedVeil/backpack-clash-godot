@@ -46,11 +46,18 @@ internal sealed partial class CombatWorld
         double radius = attackOnly ? range : Math.Max(u.Spec.AcquisitionRange!.Value, range);
         double radiusSquared = radius * radius;
         bool melee = u.Spec.AttackKind == UnitAttackKind.Melee;
+        bool targetOutputs = melee && _spawnProtection && u.Spec.AttackBuildings;
         Aim? best = null;
         _nearby.Clear();
         _opponents.Clear();
         foreach (var from in u.Cells)
         {
+            // Keep interaction points out of ranged and movement row queries.
+            if (targetOutputs)
+                foreach (var b in _protectedOutputs)
+                    if (b.Alive && b.Side != u.Side && Distance(from, b.Output!.Value.Cell) <= radiusSquared)
+                        _nearby.Add(b);
+
             int extent = (int)Math.Min(radius, Field.Height);
             for (int y = Math.Max(0, from.Y - extent); y <= Math.Min(Field.Height - 1, from.Y + extent); y++)
             foreach (var (cell, other, building) in _rows[y])
@@ -85,6 +92,15 @@ internal sealed partial class CombatWorld
                 nearest = d;
                 acquired = c;
             }
+            if (targetOutputs && b.Output is { } door)
+            {
+                int d = Distance(from, door.Cell);
+                if (d < nearest && d <= radiusSquared && Blocker(from, door.Cell, melee, b) == null)
+                {
+                    nearest = d;
+                    acquired = door.Cell;
+                }
+            }
             if (nearest == int.MaxValue) continue;
             GridCoord? strike = null;
             if (melee)
@@ -92,6 +108,9 @@ internal sealed partial class CombatWorld
                 foreach (var c in b.Cells)
                     if ((strike == null || Distance(from, c) < Distance(from, strike.Value)) && CanStrike(u, from, c, b))
                         strike = c;
+                if (targetOutputs && b.Output is { } output && (strike == null || Distance(from, output.Cell) < Distance(from, strike.Value))
+                    && CanStrike(u, from, output.Cell, b))
+                    strike = output.Cell;
             }
             else
             {

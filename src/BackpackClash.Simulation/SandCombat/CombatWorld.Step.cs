@@ -48,8 +48,12 @@ internal sealed partial class CombatWorld
             p.LaneMax, p.LaneObjectiveSuppresses);
     }
 
-    private bool Navigable(GridCoord cell, SandNavigationMover mover) =>
-        Open(cell) && _byId[mover.Id].Plan.Steps.Contains(mover.Destination[0]);
+    private bool Navigable(GridCoord cell, SandNavigationMover mover)
+    {
+        var unit = _byId[mover.Id];
+        return Open(cell) && !ReservedOutputBlocks(unit.Side, cell)
+            && unit.Plan.Steps.Contains(mover.Destination[0]);
+    }
 
     private bool RemainStationary(SandRemainStationaryContext contest)
     {

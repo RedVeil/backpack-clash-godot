@@ -22,6 +22,7 @@ internal sealed class Structure
     internal double Hp, Cooldown, Charge;
     internal double ProductionSpeed = 1;
     internal int Queue;
+    internal bool SpawnReady => Charge >= 1 || Queue > 0;
     internal double? GoldPulse;
     internal int SpawnCount;
     internal bool Alive => Hp > 0;

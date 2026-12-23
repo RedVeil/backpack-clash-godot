@@ -62,7 +62,7 @@ public static class StarterOpponents
             new("wall", 12, 12), new("wall", 11, 6), [178, 178, 74, 74, 95, 95, 95, 95, 124, 124, 124]),
     ];
 
-    private const string FoodBalance = "17f751fed10893cc45d708239711950ccb96fd645f8f986f91b0cd1648147360";
+    private const string FoodBalance = "538243e83c70482124dc587a4145852556cf5262f1b4552db16a2e6ac84a833d";
 
     internal static readonly Recipe[] FoodProfiles =
     [
