@@ -1156,7 +1156,7 @@
       "stipend": 12,
       "territory": {
         "battlefield": {
-          "combatRules": "procedural-combat:full-map-v2-sand-movement-v3",
+          "combatRules": "procedural-combat:full-map-v2-sand-movement-v4",
           "maxHeight": 64,
           "maxWidth": 128,
           "minHeight": 12,
@@ -1879,7 +1879,7 @@
     },
     "schemaVersion": 2
   },
-  "configFingerprint": "56d5c35bf8b78ef876a108f9ab58b99a607d6d5a35ebf9cac227fe5e2e0cdec1",
+  "configFingerprint": "dfecaae8c2f04cb8708e807188d3d876bfdde52c9d5587b60598cbcb5dca1712",
   "configName": "sandMovementDevelopmentConfig",
   "configSchemaVersion": 2,
   "fight": {

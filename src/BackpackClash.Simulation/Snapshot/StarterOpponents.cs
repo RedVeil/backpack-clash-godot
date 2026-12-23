@@ -7,7 +7,7 @@ namespace BackpackClash.Simulation.Snapshot;
 /// <summary>Compact traces of six fixed runs. StarterReplayTests verifies each transition with G09.</summary>
 public static class StarterOpponents
 {
-    private const string Balance = "56d5c35bf8b78ef876a108f9ab58b99a607d6d5a35ebf9cac227fe5e2e0cdec1";
+    private const string Balance = "dfecaae8c2f04cb8708e807188d3d876bfdde52c9d5587b60598cbcb5dca1712";
 
     internal sealed record Recipe(string Name, uint Seed, PlaceBuildingCommand Military, PlaceBuildingCommand Farm,
         PlaceBuildingCommand Specialty, int SpecialtyRound, PlaceBuildingCommand FirstWall, PlaceBuildingCommand SecondWall,
@@ -62,7 +62,7 @@ public static class StarterOpponents
             new("wall", 12, 12), new("wall", 11, 6), [178, 178, 74, 74, 95, 95, 95, 95, 124, 124, 124]),
     ];
 
-    private const string FoodBalance = "17f751fed10893cc45d708239711950ccb96fd645f8f986f91b0cd1648147360";
+    private const string FoodBalance = "538243e83c70482124dc587a4145852556cf5262f1b4552db16a2e6ac84a833d";
 
     internal static readonly Recipe[] FoodProfiles =
     [

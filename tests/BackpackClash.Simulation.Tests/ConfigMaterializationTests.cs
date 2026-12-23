@@ -45,7 +45,7 @@ public sealed class ConfigMaterializationTests
         Assert.Equal(3, t.Parcel.Buildable!.Rects.Length);
         Assert.Equal(6, t.Parcel.Buildable.Rects[0].MinParcelTiles);
 
-        Assert.Equal("procedural-combat:full-map-v2-sand-movement-v3", t.Battlefield.CombatRules);
+        Assert.Equal("procedural-combat:full-map-v2-sand-movement-v4", t.Battlefield.CombatRules);
         Assert.Equal(8, t.Battlefield.Separation.Min);
         Assert.Equal(0.75, t.Battlefield.Neutral.Cluster.Probability, 3);
         Assert.Equal(7, t.Battlefield.Neutral.Cluster.MaxSize);

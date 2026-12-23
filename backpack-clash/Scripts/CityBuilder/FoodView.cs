@@ -1,6 +1,7 @@
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sim;
 
 namespace BackpackClash.CityBuilder;
@@ -85,7 +86,7 @@ public sealed class FoodView
         return view;
     }
 
-    public static string N(double value) => value.ToString("0.##");
+    public static string N(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     public static string Percent(double value) => value switch
     {
         > 0 and < 0.005 => "<1%",
@@ -117,7 +118,7 @@ public sealed class FoodView
     public string Changes() => string.Join("\n", ChangedFrom.Select(pair =>
         $"{Names[pair.Key]}  {Percent(pair.Value.ProductionSpeed)} → {Percent(Food.Consumers[pair.Key].ProductionSpeed)}"));
 
-    public string Inspect(string? id, bool full = false)
+    public string Inspect(string? id, bool full = false, MilitaryProductionView? production = null)
     {
         if (id == null || !Names.TryGetValue(id, out var name)) return "";
         if (Food.Producers.TryGetValue(id, out var p))
@@ -132,6 +133,12 @@ public sealed class FoodView
             : "From " + string.Join(", ", c.Suppliers.Take(full ? int.MaxValue : 3)
                 .Select(t => $"{Names[t.Link.Producer]} {N(t.Amount)}")) +
                 (!full && c.Suppliers.Length > 3 ? $" +{c.Suppliers.Length - 3} more" : "");
-        return $"{name}    Food {N(c.Received)}/{N(c.Consumer.Demand)}    Food speed {Percent(c.ProductionSpeed)}    {c.Consumer.Priority}    {suppliers}";
+        var line = $"{name}    Food {N(c.Received)}/{N(c.Consumer.Demand)}    Food speed {Percent(c.ProductionSpeed)}    {c.Consumer.Priority}    {suppliers}";
+        if (production is { } prod)
+        {
+            var status = MilitaryProductionStatus.Describe(c, prod.Cycle, prod.SpawnCharge, prod.Queue, prod.OutputBlocked);
+            if (!string.IsNullOrEmpty(status)) line += $"\n{status}";
+        }
+        return line;
     }
 }

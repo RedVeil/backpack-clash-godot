@@ -85,6 +85,15 @@ internal sealed partial class CombatWorld
                 nearest = d;
                 acquired = c;
             }
+            if (nearest == int.MaxValue && b.Output is { } door && melee)
+            {
+                int d = Distance(from, door.Cell);
+                if (d <= radiusSquared && Blocker(from, door.Cell, melee, b) == null)
+                {
+                    nearest = d;
+                    acquired = door.Cell;
+                }
+            }
             if (nearest == int.MaxValue) continue;
             GridCoord? strike = null;
             if (melee)
@@ -92,6 +101,9 @@ internal sealed partial class CombatWorld
                 foreach (var c in b.Cells)
                     if ((strike == null || Distance(from, c) < Distance(from, strike.Value)) && CanStrike(u, from, c, b))
                         strike = c;
+                if (b.Output is { } output && (strike == null || Distance(from, output.Cell) < Distance(from, strike.Value))
+                    && CanStrike(u, from, output.Cell, b))
+                    strike = output.Cell;
             }
             else
             {

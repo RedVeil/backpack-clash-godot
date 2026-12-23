@@ -36,8 +36,14 @@ internal sealed partial class CombatWorld
     private readonly HashSet<Fighter> _opponents = [];
 
     internal CombatWorld(AssembledBattlefield field, TerrainTableRuntime terrain, CombatConfig fight,
-        Structure[] buildings, bool diagnostics)
+        Structure[] buildings, bool diagnostics, bool spawnProtection = false)
     {
+        _spawnProtection = spawnProtection;
+        if (spawnProtection)
+        {
+            _playerOutputReserve = new int[field.Size];
+            _enemyOutputReserve = new int[field.Size];
+        }
         Field = field;
         _sight = new SightTile[field.Size];
         for (int i = 0; i < _sight.Length; i++)
@@ -62,6 +68,7 @@ internal sealed partial class CombatWorld
             SpawnIndices());
         foreach (var b in buildings)
             foreach (var c in b.Cells) _buildingAt[Index(c)] = b;
+        InitializeOutputProtection(buildings);
         NoteRoutes();
     }
 
@@ -78,6 +85,7 @@ internal sealed partial class CombatWorld
         foreach (var i in removed)
             foreach (var cell in Buildings[i].Cells) _buildingAt[Index(cell)] = null;
         Navigation.RegenerateAfterRemovals(Navigation.Buildings, removed, Navigation.Revision + 1, SpawnIndices());
+        AfterBuildingRemovals();
         if (Stats != null) Stats.MaskRegenerations++;
         NoteRoutes();
     }
@@ -113,7 +121,8 @@ internal sealed partial class CombatWorld
 
     internal void Add(Fighter u)
     {
-        if (!Free(u.Cells)) throw new InvalidOperationException("Blocked or occupied spawn.");
+        if (!Free(u.Cells) || !CanStand(u, u.Cell) || Occupied(u, u.Cell))
+            throw new InvalidOperationException("Blocked or occupied spawn.");
         _byId.Add(u.Id, u);
         Units.Add(u);
         foreach (var c in u.Cells) _unitAt[Index(c)] = u;

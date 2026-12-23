@@ -25,6 +25,7 @@ public sealed class BattleSession
     public FoodAllocation Food(BattleSide side) => _food[(int)side].Allocation;
     private readonly int[] _spawned = new int[2];
     private readonly double?[] _keepAt = new double?[2];
+    private readonly bool _deferredProduction;
     private readonly List<Structure> _towers = [];
     private readonly List<int> _removed = [];
     private readonly List<UnitSpawn> _spawns = [];
@@ -66,8 +67,10 @@ public sealed class BattleSession
 
     public BattleSession(PreparedBattle battle, BattleOptions? options = null)
     {
-        if (battle.Prepared.Procedural.Battlefield.CombatRules != BattlefieldRulesValidation.SandMovementCombatRulesV3)
-            throw new ArgumentException("BattleSession requires full-map v2 sand movement v3.", nameof(battle));
+        var combatRules = battle.Prepared.Procedural.Battlefield.CombatRules;
+        if (!CombatRulesFeatures.Supported(combatRules))
+            throw new ArgumentException("BattleSession requires full-map v2 sand movement v3 or v4.", nameof(battle));
+        _deferredProduction = CombatRulesFeatures.SpawnProtectionAndDeferredProduction(combatRules);
         Seed = battle.Seed;
         _config = battle.Config;
         _gold = [battle.Cities[0].Gold, battle.Cities[1].Gold];
@@ -81,7 +84,7 @@ public sealed class BattleSession
                 projected.Cells, projected.Output, placed.Scarred));
         }
         _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
-            _config.Fight, [.. buildings], options?.Diagnostics == true);
+            _config.Fight, [.. buildings], options?.Diagnostics == true, _deferredProduction);
         _food = [battle.Food(BattleSide.Player), battle.Food(BattleSide.Enemy)];
         RefreshProduction(BattleSide.Player);
         RefreshProduction(BattleSide.Enemy);
@@ -134,15 +137,20 @@ public sealed class BattleSession
         {
             if (!b.Alive) continue;
             bool spawned = false;
-            if (b.Interval > 0 && b.ProductionSpeed > 0 && (b.Cooldown -= TickDuration * b.ProductionSpeed) <= 0)
+            bool waiting = _deferredProduction && b.Spec.IsMilitary && b.Charge >= 1;
+            if (b.Interval > 0 && b.ProductionSpeed > 0 && !waiting &&
+                (b.Cooldown -= TickDuration * b.ProductionSpeed) <= 0)
             {
                 b.Cooldown += b.Interval;
                 if (b.Spec.IsTower) _towers.Add(b);
                 else if (b.GoldPulse is double gold)
                     _gold[(int)b.Side] = GoldBalance.Add(_gold[(int)b.Side],
                         b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold);
-                else if (b.Spec.IsMilitary) spawned = TrySpawn(b, false);
+                else if (b.Spec.IsMilitary)
+                    spawned = _deferredProduction ? EarnSpawnCycle(b) : TrySpawn(b, false);
             }
+            if (_deferredProduction && b.Spec.IsMilitary && b.Charge >= 1)
+                spawned |= TrySpawn(b, false);
             if (!spawned && b.Queue > 0) TrySpawn(b, true);
         }
         foreach (var tower in _towers)
@@ -154,6 +162,18 @@ public sealed class BattleSession
         if (b.Output is not { } output) return false;
         // The current catalogue has a single occupied cell per unit.
         return TrySpawn(b, prepaid, [output.Cell]);
+    }
+
+    private bool EarnSpawnCycle(Structure b)
+    {
+        int side = (int)b.Side;
+        double cost = _config.Food == null ? b.Spec.Upkeep ?? 0 : 0;
+        if (_gold[side] < cost || b.Charge >= 1) return false;
+        b.Charge += b.Scarred ? _config.ScarYield : 1;
+        if (b.Charge < 1) return false;
+        if (b.Charge > 1) b.Charge = 1;
+        _gold[side] -= cost;
+        return false;
     }
 
     internal bool TrySpawn(Structure b, bool prepaid, ReadOnlySpan<GridCoord> cells)
@@ -168,12 +188,19 @@ public sealed class BattleSession
         }
         else
         {
-            double cost = _config.Food == null ? b.Spec.Upkeep ?? 0 : 0;
-            if (_gold[side] < cost) return false;
-            b.Charge += b.Scarred ? _config.ScarYield : 1;
-            if (b.Charge < 1) return false;
+            if (_deferredProduction)
+            {
+                if (b.Charge < 1) return false;
+            }
+            else
+            {
+                double cost = _config.Food == null ? b.Spec.Upkeep ?? 0 : 0;
+                if (_gold[side] < cost) return false;
+                b.Charge += b.Scarred ? _config.ScarYield : 1;
+                if (b.Charge < 1) return false;
+                _gold[side] -= cost;
+            }
             b.Charge--;
-            _gold[side] -= cost;
             b.Queue += b.SpawnCount - 1;
         }
 
@@ -241,7 +268,7 @@ public sealed class BattleSession
 
     private static bool SustainsIdleBattle(Structure b) =>
         b is { Alive: true, Interval: > 0 } && (b.Spec.IsEco || b.Spec.IsTower ||
-            b is { Spec.IsMilitary: true } && (b.ProductionSpeed > 0 || b.Queue > 0));
+            b is { Spec.IsMilitary: true } && (b.ProductionSpeed > 0 || b.Queue > 0 || b.Charge >= 1));
 
     private void FinishIfNeeded()
     {

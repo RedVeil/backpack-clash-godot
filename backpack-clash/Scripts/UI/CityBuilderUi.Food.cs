@@ -3,6 +3,7 @@ using BackpackClash.CityBuilder;
 using BackpackClash.Map;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Food;
+using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
@@ -165,12 +166,25 @@ public partial class CityBuilderUi
     private void ShowBattleFood()
     {
         if (_battleFood == null || _battleUi == null) return;
+        var session = _map!.BattleSession;
         var focus = _battleTile is { } tile
             ? _battleFood.Sites.Values.FirstOrDefault(b => b.Cells.Contains(tile))?.Id : null;
         var toggle = _battleUi.FoodToggle;
         SummaryButton(toggle, _battleFood.Food.Summary);
-        _battleUi.FoodInfo.Text = _battleFood.Inspect(focus);
+        MilitaryProductionView? production = null;
+        if (focus != null && session != null)
+        {
+            var frame = session.Combat.Current;
+            var b = frame.Buildings.FirstOrDefault(x => x.Id == focus);
+            if (b is { Alive: true, Cycle: >= 0 })
+            {
+                var blocked = b.Output is { } output && frame.Units.Any(u =>
+                    u.Alive && u.Cells.Contains(output.Cell));
+                production = new(b.Cycle, b.SpawnCharge, b.SpawnQueue, blocked);
+            }
+        }
+        _battleUi.FoodInfo.Text = _battleFood.Inspect(focus, production: production);
         _battleUi.FoodInfo.Visible = focus != null;
-        _map!.Food.Show(_battleFood, focus, toggle.ButtonPressed);
+        _map.Food.Show(_battleFood, focus, toggle.ButtonPressed);
     }
 }

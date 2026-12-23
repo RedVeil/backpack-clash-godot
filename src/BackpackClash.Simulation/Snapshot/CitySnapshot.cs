@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Food;
 using BackpackClash.Simulation.Migration;
+using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sim;
 using BackpackClash.Simulation.Territory;
 
@@ -17,8 +18,10 @@ public sealed record SnapshotRules(int Schema, string Config, string Simulation,
     public static SnapshotRules For(GameConfigRoot config) => Cache.GetValue(config, c =>
     {
         var territory = ((TerritoryConfig.Procedural)c.Territory!).Details;
-        return new(1, Fingerprint.BalanceConfigFingerprint(c.Body), MigrationReference.RulesVersion +
-            (c.Food == null ? ":godot-g10-v1" : ":godot-g14-v1"),
+        var simulation = MigrationReference.RulesVersion + (c.Food == null ? ":godot-g10-v1"
+            : territory.Battlefield.CombatRules == BattlefieldRulesValidation.SandMovementCombatRulesV4
+                ? ":godot-g14b-v1" : ":godot-g14-v1");
+        return new(1, Fingerprint.BalanceConfigFingerprint(c.Body), simulation,
             territory.Battlefield.CombatRules, territory.FullMap.Version);
     });
 }
@@ -67,7 +70,7 @@ public static class SnapshotReconstruction
     internal static CityState Restore(CitySnapshot snapshot, GameConfigRoot config, PreparedProceduralTerritory prepared, bool buildPhase)
     {
         if (snapshot.Rules != SnapshotRules.For(config)
-            || snapshot.Rules.Combat != BattlefieldRulesValidation.SandMovementCombatRulesV3)
+            || !CombatRulesFeatures.Supported(snapshot.Rules.Combat))
             throw new SnapshotValidationException("Incompatible snapshot rules.");
         if (!ValidGold(snapshot.Gold) || snapshot.Buildings.IsDefaultOrEmpty
             || snapshot.NextId <= snapshot.Buildings.Length)

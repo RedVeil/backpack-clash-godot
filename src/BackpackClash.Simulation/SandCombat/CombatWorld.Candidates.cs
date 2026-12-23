@@ -11,7 +11,10 @@ internal sealed partial class CombatWorld
     private bool CanStand(Fighter u, GridCoord at)
     {
         foreach (var c in u.Cells)
-            if (!Open(Shift(c, at.X - u.Cell.X, at.Y - u.Cell.Y))) return false;
+        {
+            var world = Shift(c, at.X - u.Cell.X, at.Y - u.Cell.Y);
+            if (!Open(world) || ReservedOutputBlocks(u.Side, world)) return false;
+        }
         return true;
     }
 
