@@ -2,7 +2,6 @@ using System.Text.Json;
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
-using BackpackClash.Simulation.Migration;
 using BackpackClash.Simulation.Fixtures;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Sim;
@@ -70,19 +69,9 @@ internal static class G07TestSupport
             new TerritoryState(city.GetProperty("territory").GetProperty("startingTileCount").GetInt32(), [], map));
     }
 
-    public static PreparedProceduralTerritory WithCombatRules(PreparedProceduralTerritory prepared, string combatRules) =>
-        prepared with
-        {
-            Procedural = prepared.Procedural with
-            {
-                Battlefield = prepared.Procedural.Battlefield with { CombatRules = combatRules },
-            },
-        };
-
     public static PreparedBattle PrepareFixture(GodotFixture fixture)
     {
         var (config, prepared) = LoadDev();
-        prepared = WithCombatRules(prepared, MigrationReference.CombatRules);
         var player = LoadCity(fixture.Input.GetProperty("player"), config);
         var enemy = LoadCity(fixture.Input.GetProperty("enemy"), config);
         var seed = fixture.Input.GetProperty("battleSeed").GetString()!;

@@ -226,7 +226,7 @@ public class InfluenceIntegrationTests
         var (config, prepared) = G07TestSupport.LoadDev();
         var run = Execute(Demo(), new CommitCityCommand());
         Assert.Empty(config.Influences);
-        Assert.Equal("dfecaae8c2f04cb8708e807188d3d876bfdde52c9d5587b60598cbcb5dca1712", SnapshotRules.For(config).Config);
+        Assert.Equal("56d5c35bf8b78ef876a108f9ab58b99a607d6d5a35ebf9cac227fe5e2e0cdec1", SnapshotRules.For(config).Config);
         var snapshot = CitySnapshot.Capture(run.City, SnapshotRules.For(run.Config));
         Assert.NotEqual(SnapshotRules.For(config), snapshot.Rules);
         Assert.Throws<SnapshotValidationException>(() => SnapshotReconstruction.Restore(snapshot, config, prepared));

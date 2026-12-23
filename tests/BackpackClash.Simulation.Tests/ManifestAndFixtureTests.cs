@@ -12,7 +12,7 @@ public sealed class ManifestAndFixtureTests
     public void ManifestFingerprintMatchesReference()
     {
         var manifest = GodotFixtureLoader.LoadManifest(RepoRoot);
-        Assert.Equal("dfecaae8c2f04cb8708e807188d3d876bfdde52c9d5587b60598cbcb5dca1712", manifest.ConfigFingerprint);
+        Assert.Equal("56d5c35bf8b78ef876a108f9ab58b99a607d6d5a35ebf9cac227fe5e2e0cdec1", manifest.ConfigFingerprint);
         Assert.Equal(MigrationReference.FixtureFormatVersion, manifest.FixtureFormatVersion);
         Assert.Equal(MigrationReference.RngAlgorithm, manifest.Rng);
     }

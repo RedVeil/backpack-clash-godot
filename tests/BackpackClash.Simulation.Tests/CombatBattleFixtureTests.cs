@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Fixtures;
 using BackpackClash.Simulation.Geometry;
-using BackpackClash.Simulation.Migration;
 using BackpackClash.Simulation.SandCombat;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
@@ -47,9 +46,7 @@ public class CombatBattleFixtureTests
         foreach (var kind in new[] { "archery", "crossbowmen", "longbowmen", "skirmishers" })
             body["buildings"]![kind]!["output"] = JsonSerializer.SerializeToNode(new { x = 1, y = -1, facing = 3 });
         var config = ConfigDocument.LoadConfig(JsonSerializer.SerializeToElement(body)).Config;
-        var prepared = G07TestSupport.WithCombatRules(
-            ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)config.Territory!).Details, config.Buildings),
-            MigrationReference.CombatRules);
+        var prepared = ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)config.Territory!).Details, config.Buildings);
         var input = fixture.Input;
         var result = BattlePreparation.PrepareBattle(G07TestSupport.LoadCity(input.GetProperty("player"), config),
             G07TestSupport.LoadCity(input.GetProperty("enemy"), config), config, prepared,

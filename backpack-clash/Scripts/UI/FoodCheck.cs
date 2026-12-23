@@ -149,6 +149,21 @@ public partial class FoodCheck : Node
             Require(food.ButtonPressed && Find<Label>("BattleSupply").Text.Contains("Food speed") &&
                 !Find<Button>("PriorityHigh").IsVisibleInTree(), "Combat inspection");
             Capture("battle");
+
+            // Keep the pointer fixed as the first guard occupies and clears the output.
+            var allocation = battle.Combat.Food(BattleSide.Player);
+            var supply = Find<Label>("BattleSupply");
+            Require(supply.Text.Contains("Producing") && !supply.Text.Contains("Output blocked"), "Open output");
+            while (!battle.Combat.Current.Spawns.Any(s => s.Side == BattleSide.Player && s.BuildingId == "barracks-2"))
+                Require(battle.Controller.StepOnceWhilePaused(), "Expected a barracks spawn");
+            map.RefreshBattlePlayback();
+            Require(supply.Text.Contains("Output blocked"), "Occupied output inspection");
+            var output = battle.PreparedBattle.Buildings[0][1].Output!.Value.Cell;
+            while (battle.Combat.Current.Units.Any(u => u.Alive && u.Cells.Contains(output)))
+                Require(battle.Controller.StepOnceWhilePaused(), "Expected guard to move");
+            map.RefreshBattlePlayback();
+            Require(ReferenceEquals(allocation, battle.Combat.Food(BattleSide.Player)) &&
+                supply.Text.Contains("Producing") && !supply.Text.Contains("Output blocked"), "Cleared output inspection");
             await Press("Step");
             await Press("Finish Battle");
             await Press("Inspect battlefield");

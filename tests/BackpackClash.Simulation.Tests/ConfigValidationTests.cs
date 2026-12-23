@@ -36,7 +36,7 @@ public sealed class ConfigValidationTests
     [Fact]
     public void ManifestTypedCataloguePreservesDevelopmentFingerprint()
     {
-        const string expected = "dfecaae8c2f04cb8708e807188d3d876bfdde52c9d5587b60598cbcb5dca1712";
+        const string expected = "56d5c35bf8b78ef876a108f9ab58b99a607d6d5a35ebf9cac227fe5e2e0cdec1";
         var manifest = GodotFixtureLoader.LoadManifest(RepoRoot);
         var doc = ConfigDocument.LoadConfig(manifest.ConfigDocument.GetProperty("config"));
         Assert.Equal(expected, ConfigDocument.ConfigFingerprint(doc));
@@ -44,7 +44,7 @@ public sealed class ConfigValidationTests
         Assert.True(keep.Footprint.W >= 4);
         Assert.Contains("guard", doc.Config.Units.Keys);
         var territory = Assert.IsType<TerritoryConfig.Procedural>(doc.Config.Territory);
-        Assert.Equal("procedural-combat:full-map-v2-sand-movement-v4", territory.Details.Battlefield.CombatRules);
+        Assert.Equal("procedural-combat:full-map-v2-sand-movement-v3", territory.Details.Battlefield.CombatRules);
         Assert.True(territory.Details.Terrain.ContainsKey("grass"));
         Assert.Equal(0.05, doc.Config.Fight.Tick, 3);
         Assert.Equal(12, doc.Config.Stipend);

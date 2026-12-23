@@ -11,7 +11,7 @@ using BackpackClash.Simulation.Terrain;
 
 namespace BackpackClash.Simulation.SandCombat;
 
-/// <summary>One v3 battle. The caller owns playback timing. Reading state never advances the battle.</summary>
+/// <summary>One deterministic battle. The caller owns playback timing. Reading state never advances the battle.</summary>
 public sealed class BattleSession
 {
     private readonly GameConfigRoot _config;
@@ -137,7 +137,7 @@ public sealed class BattleSession
         {
             if (!b.Alive) continue;
             bool spawned = false;
-            bool waiting = _deferredProduction && b.Spec.IsMilitary && b.Charge >= 1;
+            bool waiting = _deferredProduction && b.Spec.IsMilitary && b.SpawnReady;
             if (b.Interval > 0 && b.ProductionSpeed > 0 && !waiting &&
                 (b.Cooldown -= TickDuration * b.ProductionSpeed) <= 0)
             {
@@ -147,10 +147,13 @@ public sealed class BattleSession
                     _gold[(int)b.Side] = GoldBalance.Add(_gold[(int)b.Side],
                         b.Scarred ? Math.Floor(gold * _config.ScarYield) : gold);
                 else if (b.Spec.IsMilitary)
-                    spawned = _deferredProduction ? EarnSpawnCycle(b) : TrySpawn(b, false);
+                {
+                    if (_deferredProduction) EarnSpawnCycle(b);
+                    else spawned = TrySpawn(b, false);
+                }
             }
             if (_deferredProduction && b.Spec.IsMilitary && b.Charge >= 1)
-                spawned |= TrySpawn(b, false);
+                spawned = TrySpawn(b, false);
             if (!spawned && b.Queue > 0) TrySpawn(b, true);
         }
         foreach (var tower in _towers)
@@ -164,16 +167,14 @@ public sealed class BattleSession
         return TrySpawn(b, prepaid, [output.Cell]);
     }
 
-    private bool EarnSpawnCycle(Structure b)
+    private void EarnSpawnCycle(Structure b)
     {
         int side = (int)b.Side;
         double cost = _config.Food == null ? b.Spec.Upkeep ?? 0 : 0;
-        if (_gold[side] < cost || b.Charge >= 1) return false;
+        if (_gold[side] < cost || b.Charge >= 1) return;
         b.Charge += b.Scarred ? _config.ScarYield : 1;
-        if (b.Charge < 1) return false;
-        if (b.Charge > 1) b.Charge = 1;
+        if (b.Charge < 1) return;
         _gold[side] -= cost;
-        return false;
     }
 
     internal bool TrySpawn(Structure b, bool prepaid, ReadOnlySpan<GridCoord> cells)
@@ -266,9 +267,9 @@ public sealed class BattleSession
         }
     }
 
-    private static bool SustainsIdleBattle(Structure b) =>
+    private bool SustainsIdleBattle(Structure b) =>
         b is { Alive: true, Interval: > 0 } && (b.Spec.IsEco || b.Spec.IsTower ||
-            b is { Spec.IsMilitary: true } && (b.ProductionSpeed > 0 || b.Queue > 0 || b.Charge >= 1));
+            b is { Spec.IsMilitary: true } && (b.ProductionSpeed > 0 || b.Queue > 0 || (_deferredProduction && b.Charge >= 1)));
 
     private void FinishIfNeeded()
     {
@@ -297,7 +298,9 @@ public sealed class BattleSession
     private BattleFrame Capture() => new(Tick, Time, _world.Navigation.Revision, new(_gold[0], _gold[1]),
         [.. _world.Units.Select(Mark)], [.. _world.Buildings.Select(b => new BattleBuilding(
             b.Id, b.Side, b.Spec.Id, b.Cells, b.Output, b.Hp, b.Spec.Hp,
-            !b.Alive || b.Interval <= 0 ? 0 : Math.Clamp(1 - b.Cooldown / b.Interval, 0, 1), b.Charge, b.Queue))],
+            !b.Alive || b.Interval <= 0 ? 0 :
+                _deferredProduction && b.SpawnReady ? 1 :
+                Math.Clamp(1 - b.Cooldown / b.Interval, 0, 1), b.Charge, b.Queue))],
         [.. _spawns], [.. _unitDeaths.Skip(_unitDeathStart)], [.. _deaths.Skip(_deathStart)],
         [.. _world.Attacks], Result?.Outcome, Result?.EndReason,
         _collectDecisions ? [.. _world.Units.Select(_world.Decision)] : []);
