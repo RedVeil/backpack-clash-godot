@@ -1,0 +1,222 @@
+G14b | 3ce0be7f87ba03737630b8e169c481109883a45b | selected console output
+Release build and regression
+tests/BackpackClash.Simulation.Tests/RigidRotationTests.cs(156,14): warning CS8602: Dereference of a possibly null reference. [tests/BackpackClash.Simulation.Tests/BackpackClash.Simulation.Tests.csproj]
+    13 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:20.35
+Passed!  - Failed:     0, Passed:   457, Skipped:     0, Total:   457, Duration: 14 s - BackpackClash.Simulation.Tests.dll (net8.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+Godot Debug build
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.66
+Standalone benchmark filters
+ mixed-vs-military-seed-43 replay=True ticks=1058 duration=52.90s median=33.24ms peak=11 passes=1958 rebuilds=3 safeguards=0 atomicFailures=0
+ ranged-vs-defensive-seed-53 replay=True ticks=805 duration=40.25s median=19.09ms peak=8 passes=1175 rebuilds=1 safeguards=0 atomicFailures=0
+ ranged-vs-defensive-seed-53 replay=False ticks=805 duration=40.25s median=16.65ms peak=8 passes=1175 rebuilds=1 safeguards=0 atomicFailures=0
+ mixed-vs-military-seed-43 replay=False ticks=1058 duration=52.90s median=25.26ms peak=11 passes=1958 rebuilds=3 safeguards=0 atomicFailures=0
+     Passed: 4
+ 288 buildings, median build 0.86 ms, 2000 previews 22.63 ms
+     Passed: 1
+ Early city (200 per sample) 9.677 us/op
+ Dense city (72 links) (100 per sample) 227.845 us/op
+ Complete 24 x 48 (30 per sample) 637.883 us/op
+ Fresh previews (200 per sample) 299.393 us/op
+ Cached previews (2000 per sample) 0.038 us/op
+ Two deaths (100 per sample) 85.123 us/op
+     Passed: 1
+Additional v4 probes (15 measured, 3 warm-ups, .NET thread allocation)
+saved 1200
+prepared v4 medianMs=42.051 maxMs=49.914 medianKiB=10444.3
+v4 with Current each tick medianMs=48.033 maxMs=55.059 medianKiB=14309.6
+restore memory tick 1200 medianMs=40.488 maxMs=46.641 medianKiB=14942.4
+generate 72 starters medianMs=28.362 maxMs=29.720 medianKiB=32210.3
+advance one tick + save memory medianMs=3.976 maxMs=7.240 medianKiB=4821.3
+Godot scene exits by viewport, with output where emitted
+1280x720 UiLayoutCheck  exit=0 [layout] Layout check passed at 1280x720.
+1280x720 BattlefieldPreviewLayoutCheck  exit=0 [battlefield-layout] passed at 1280x720
+1280x720 RunProgressionCheck  exit=0 [G10] Main scene passed at 1280x720
+1280x720 OpponentLibraryCheck  exit=0 [G11] Passed reload=False records=4
+1280x720 InfluenceCheck  exit=0 [G13] Influence check passed at (1280, 720)
+1280x720 FoodCheck  exit=0 [G14a] Food check passed at (1280, 720)
+1280x720 OpponentLibraryCheck reload exit=0 [G11] Passed reload=True records=5
+1280x720 RunRecoveryCheck build exit=0
+1280x720 RunRecoveryCheck battle exit=0
+1280x720 RunRecoveryCheck results exit=0
+1280x720 RunRecoveryCheck continue exit=0
+1280x720 RunSaveFailureCheck close-build exit=0
+1280x720 RunSaveFailureCheck close-build-retry exit=0
+1280x720 RunSaveFailureCheck close-battle exit=0
+1600x900 UiLayoutCheck  exit=0 [layout] Layout check passed at 1600x900.
+1600x900 BattlefieldPreviewLayoutCheck  exit=0 [battlefield-layout] passed at 1600x900
+1600x900 RunProgressionCheck  exit=0 [G10] Main scene passed at 1600x900
+1600x900 OpponentLibraryCheck  exit=0 [G11] Passed reload=False records=4
+1600x900 InfluenceCheck  exit=0 [G13] Influence check passed at (1600, 900)
+1600x900 FoodCheck  exit=0 [G14a] Food check passed at (1600, 900)
+1600x900 OpponentLibraryCheck reload exit=0 [G11] Passed reload=True records=5
+1600x900 RunRecoveryCheck build exit=0
+1600x900 RunRecoveryCheck battle exit=0
+1600x900 RunRecoveryCheck results exit=0
+1600x900 RunRecoveryCheck continue exit=0
+1600x900 RunSaveFailureCheck close-build exit=0
+1600x900 RunSaveFailureCheck close-build-retry exit=0
+1600x900 RunSaveFailureCheck close-battle exit=0
+1920x1080 UiLayoutCheck  exit=0 [layout] Layout check passed at 1920x1080.
+1920x1080 BattlefieldPreviewLayoutCheck  exit=0 [battlefield-layout] passed at 1920x1080
+1920x1080 RunProgressionCheck  exit=0 [G10] Main scene passed at 1920x1080
+1920x1080 OpponentLibraryCheck  exit=0 [G11] Passed reload=False records=4
+1920x1080 InfluenceCheck  exit=0 [G13] Influence check passed at (1920, 1080)
+1920x1080 FoodCheck  exit=0 [G14a] Food check passed at (1920, 1080)
+1920x1080 OpponentLibraryCheck reload exit=0 [G11] Passed reload=True records=5
+1920x1080 RunRecoveryCheck build exit=0
+1920x1080 RunRecoveryCheck battle exit=0
+1920x1080 RunRecoveryCheck results exit=0
+1920x1080 RunRecoveryCheck continue exit=0
+1920x1080 RunSaveFailureCheck close-build exit=0
+1920x1080 RunSaveFailureCheck close-build-retry exit=0
+1920x1080 RunSaveFailureCheck close-battle exit=0
+Recovery checkpoints
+[G12] battle (1280, 720) Battle tick=62 records=1
+[G12] battle (1600, 900) Battle tick=62 records=1
+[G12] battle (1920, 1080) Battle tick=62 records=1
+[G12] build (1280, 720) Build tick= records=0
+[G12] build (1600, 900) Build tick= records=0
+[G12] build (1920, 1080) Build tick= records=0
+[G12] continue (1280, 720) Build tick= records=1
+[G12] continue (1600, 900) Build tick= records=1
+[G12] continue (1920, 1080) Build tick= records=1
+[G12] results (1280, 720) Settled tick=1500 records=1
+[G12] results (1600, 900) Settled tick=1500 records=1
+[G12] results (1920, 1080) Settled tick=1500 records=1
+Post-exit files for isolated close checks (viewport/step, phase, buildings, gold, active tick, backup tick)
+1280x720/close-battle 2 ['keep', 'barracks', 'farm'] 34 0 0
+1280x720/close-build-retry 0 ['keep', 'barracks', 'farm'] 34 None None
+1280x720/close-build 0 ['keep', 'barracks'] 52 None None
+1600x900/close-battle 2 ['keep', 'barracks', 'farm'] 34 0 0
+1600x900/close-build-retry 0 ['keep', 'barracks', 'farm'] 34 None None
+1600x900/close-build 0 ['keep', 'barracks'] 52 None None
+1920x1080/close-battle 2 ['keep', 'barracks', 'farm'] 34 0 0
+1920x1080/close-build-retry 0 ['keep', 'barracks', 'farm'] 34 None None
+1920x1080/close-build 0 ['keep', 'barracks'] 52 None None
+Rendered scene
+Godot Engine v4.6.stable.mono.official.89cea1439 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+[G14a] Food check passed at (1280, 720)
+Seed 11 food priority through tick 600, then unrelated R1 unsupplied Barracks run and R2 lock reproduction, then independent upgrade evaluations
+Normal archery-4=0.75 barracks-2=0.75
+guard archer guard archer guard archer guard archer guard archer guard guard archer
+High archery-4=0.5 barracks-2=1
+guard guard archer guard guard archer guard guard guard archer guard guard archer
+Low archery-4=1 barracks-2=0.5
+archer guard archer archer guard archer archer guard archer guard archer archer
+scripted R1 OpponentInfo { Source = Scripted, ContentId = 261290183bd90c8be4013202d6eda7bbb19846eb5511677816c6844e459384c9, Diagnostic = No fresh Recorded R1 } loss 64g
+10/5 11/5 12/5 13/5 14/5 15/5 16/5 17/5 18/5 19/5 20/5 10/6 11/6 12/6 13/6 14/6 15/6 16/6 17/6 18/6 19/6 20/6 10/7
+unchanged move 7 => 1
+saved=True err=
+reload 1 gold, CommandPreview { Legal = False, Code = output-out-of-bounds, Message = barracks-2 — The output tile is outside your territory., GoldDelta = , BuildingId = barracks-2, Footprint = System.Collections.Generic.List`1[BackpackClash.Simulation.Geometry.FootprintCell], Output = FootprintCell { X = 4, Y = 2 } } move=insufficient-gold
+archery crossbowmen True
+archery longbowmen True
+archery skirmishers True
+barracks guardhouse True
+barracks raiderCamp True
+barracks pikemenCamp True
+farm plantation True
+farm ranch True
+farm supplyDepot True
+magicTower frostTower True
+magicTower flameTower True
+magicTower lightningTower True
+market tradingPost True
+market treasury True
+market merchantGuild True
+smithy armoury True
+smithy weaponsmith True
+smithy engineeringWorkshop True
+stables heavyCavalry True
+stables lightCavalry True
+stables mountedArchers True
+temple hospital True
+temple warShrine True
+temple sanctuary True
+tower archerTower True
+tower cannon True
+tower mortar True
+workshop catapultWorks True
+workshop batteringRam True
+workshop siegeBallista True
+Reversed side trace, mirror controls and empty library seeding
+seed mulberry32-1:1133663413
+first divergence 197
+1 0 guard 37 13 15 aggro u:6 none False
+3 1 archer 35 9 35 attack u:1 none False
+4 0 guard 38 14 55 aggro u:6 none False
+5 0 guard 21 16 55 advance  up False
+6 1 archer 39 14 35 attack u:1 none False
+7 1 archer 49 6 35 advance-charging  up False
+1 0 guard 38 14 15 aggro u:6 none False
+3 1 archer 35 9 35 attack u:1 none False
+4 0 guard 39 15 55 aggro u:6 none False
+5 0 guard 21 16 55 advance  up False
+6 1 archer 39 14 35 attack u:1 none False
+7 1 archer 49 6 35 advance-charging  up False
+loss 1439
+loss 937
+loss 1439
+loss 937
+mirror farm: 1500 ticks, 62 -> 182g
+mirror market: 1500 ticks, 58 -> 182g
+mirror tower: 1500 ticks, 54 -> 66g
+mirror academy: 0 ticks, 52 -> 64g
+mirror smithy: 0 ticks, 60 -> 72g
+mirror temple: 0 ticks, 56 -> 68g
+after empty run 1 Recorded win 82 554
+after empty run 2 Recorded win 130 554
+after empty run 3 Recorded win 178 554
+after empty run 4 Scripted win 265 739
+TypeScript reference, isolated source copy
+tstest
+ Test Files  98 passed | 10 skipped (108)
+      Tests  1243 passed | 12 skipped (1255)
+   Start at  14:53:20
+   Duration  149.49s (tests 94%, import 3%, transform 2%, environment 1%)
+
+tsbuild
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 767ms
+tsbench
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:55:53
+   Duration  25.82s (tests 96%, transform 3%, import 1%)
+
+tsbench:procedural
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:56:19
+   Duration  69.91s (tests 99%, transform 1%)
+
+Isolated project folder without fixtures, five-frame smoke returned 0
+Godot Engine v4.6.stable.mono.official.89cea1439 - https://godotengine.org
+
+ERROR: System.InvalidOperationException: Could not locate fixtures/godot/manifest.json relative to the Godot project.
+   at BackpackClash.Main.FindRepoRoot() in backpack-clash/Scripts/Main.cs:line 408
+   at BackpackClash.Main._Ready() in backpack-clash/Scripts/Main.cs:line 32
+Workshop seed 29 vs Cavalry R2, battle mulberry32-1:1239778351, loss ticks 723
+Ram 1 changed cells 289, unique 6, max X 6 first path (4,15) (4,14) (4,13) (5,13) (6,13) (6,14) (6,13) (6,14) (6,13) (6,14) (6,13) (6,14) (6,13) (6,14) (6,13) (6,14) (6,13) (6,14)
+Ram 4 changed cells 117, unique 9, max X 8 first path (4,15) (4,16) (4,17) (5,17) (6,17) (6,18) (7,18) (7,19) (8,19) (7,19) (8,19) (7,19) (8,19) (7,19) (8,19) (7,19) (8,19) (7,19)
+Ram 7 changed cells 174, unique 5, max X 6 first path (4,15) (4,14) (4,13) (5,13) (6,13) (5,13) (6,13) (5,13) (6,13) (5,13) (6,13) (5,13) (6,13) (5,13) (6,13) (5,13) (6,13) (5,13)
+escape-charging 699
+escape 750
+BattleDiagnostics { PeakLivingUnits = 13, Sand = SandReport { SuccessfulSteps = 1143, RejectedIntentions = 597, StationaryBlockers = 299, ContestedDestinations = 0, AlternativeMovements = 238, DependencyLinks = 75, ResolverPasses = 1364, OccupancySafeguardActivations = 0, AtomicExecutionFailures = 0, TargetDeprioritizations = 1, TrappedExcluded = 0, ExcludedSpawns = 3, MissingForwardRoutes = 0, MaskRegenerations = 2 } }
+open path to neutral at tick 0 (4, 15) (4, 14) (4, 13) (3, 13) (2, 13) (1, 13) (1, 12) (1, 11) (1, 10) (1, 9) (1, 8) (1, 7) (1, 6) (2, 6) (2, 5) (2, 4) (3, 4) (4, 4) (5, 4) (5, 3) (6, 3) (7, 3) (8, 3) (9, 3) (10, 3) (11, 3) (12, 3) (13, 3) (14, 3) (15, 3) (16, 3) (17, 3) (18, 3) (19, 3) (20, 3) (21, 3)
+visited 255
+preparation warnings
