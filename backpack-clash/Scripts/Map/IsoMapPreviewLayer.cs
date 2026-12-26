@@ -151,9 +151,13 @@ public partial class IsoMapPreviewLayer : Node2D
         }
 
         foreach (var (x, y) in _frontierCache)
-            DrawColoredPolygon(
-                _grid.DiamondCorners(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray(),
-                MapPalette.FrontierBuyHighlight);
+        {
+            var center = _grid.GridToWorldCenter(x, y);
+            var inset = _grid.ClosedDiamondOutline(x, y)
+                .Select(c => System.Numerics.Vector2.Lerp(center, c, 0.84f))
+                .Select(c => new Vector2(c.X, c.Y)).ToArray();
+            DrawPolyline(inset, MapPalette.FrontierBuyHighlight, 2.5f, true);
+        }
     }
 
     private void DrawClearableTiles()

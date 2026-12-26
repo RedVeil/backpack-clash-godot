@@ -38,25 +38,19 @@ public partial class IsoMapTerrainLayer : Node2D
     {
         if (_session is null) return;
         var map = _session.Map;
+        var regions = _showOwnershipOverlay ? new TerritoryRegion[map.Width + map.NeutralWidth, map.Height] : null;
         foreach (var (x, y, _) in _drawOrder)
         {
             var tile = _session.TileAt(x, y);
             if (tile is null) continue;
-            DrawDiamond(x, y, MapPalette.Terrain(tile.Value.Terrain));
-            if (_showOwnershipOverlay)
-            {
-                if (x >= map.Width)
-                    DrawDiamond(x, y, MapPalette.NeutralTint);
-                else
-                {
-                    var code = _session.OwnershipCodeAt(x, y);
-                    var frontier = _session.IsPurchaseFrontier(x, y);
-                    var tint = MapPalette.OwnershipTint(code, frontier);
-                    if (tint.A > 0f) DrawDiamond(x, y, tint);
-                }
-            }
+            TerrainVisuals.DrawTile(this, _grid, x, y, tile.Value.Terrain);
+            if (regions is not null)
+                regions[x, y] = x >= map.Width ? TerritoryRegion.Neutral
+                    : _session.OwnershipCodeAt(x, y) is '1' or '2' ? TerritoryRegion.Player
+                    : TerritoryRegion.Unowned;
         }
 
+        if (regions is not null) TerrainVisuals.DrawBorders(this, _grid, regions);
     }
 
     public void RefreshTerritoryView(MapSession session)
@@ -64,13 +58,4 @@ public partial class IsoMapTerrainLayer : Node2D
         _session = session;
         QueueRedraw();
     }
-
-    private void DrawDiamond(int x, int y, Color color)
-    {
-        if (color.A <= 0f) return;
-        DrawColoredPolygon(DiamondPoints(x, y), color);
-    }
-
-    private Vector2[] DiamondPoints(int x, int y) =>
-        _grid.DiamondCorners(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray();
 }

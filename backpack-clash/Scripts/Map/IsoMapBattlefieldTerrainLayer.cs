@@ -27,33 +27,21 @@ public partial class IsoMapBattlefieldTerrainLayer : Node2D
     public override void _Draw()
     {
         if (_field is not { } battlefield) return;
+        var regions = new TerritoryRegion[battlefield.Width, battlefield.Height];
         foreach (var (x, y, _) in _drawOrder)
         {
             var cell = battlefield.CellAt(new BackpackClash.Simulation.Geometry.GridCoord(x, y));
             if (cell is null) continue;
-            DrawDiamond(x, y, MapPalette.Terrain(cell.Terrain));
-
-            var tint = cell switch
+            TerrainVisuals.DrawTile(this, _grid, x, y, cell.Terrain);
+            regions[x, y] = cell switch
             {
-                BattlefieldCell.OwnedCity owned => TeamTint(owned.Owner, 0.16f),
-                BattlefieldCell.LockedCity locked => TeamTint(locked.City, 0.08f),
-                BattlefieldCell.CentralNeutral => MapPalette.NeutralTint,
-                BattlefieldCell.ExtraNeutral extra => TeamTint(extra.City, 0.12f),
-                _ => Colors.Transparent,
+                BattlefieldCell.OwnedCity owned => owned.Owner == BattleSide.Player
+                    ? TerritoryRegion.Player : TerritoryRegion.Enemy,
+                BattlefieldCell.CentralNeutral or BattlefieldCell.ExtraNeutral => TerritoryRegion.Neutral,
+                _ => TerritoryRegion.Unowned,
             };
-            if (tint.A > 0f)
-                DrawDiamond(x, y, tint);
         }
-    }
 
-    private static Color TeamTint(BattleSide side, float alpha) =>
-        side == BattleSide.Player
-            ? new Color(0.2f, 0.55f, 1.0f, alpha)
-            : new Color(1.0f, 0.35f, 0.35f, alpha);
-
-    private void DrawDiamond(int x, int y, Color color)
-    {
-        if (color.A <= 0f) return;
-        DrawColoredPolygon(_grid.DiamondCorners(x, y).Select(c => new Vector2(c.X, c.Y)).ToArray(), color);
+        TerrainVisuals.DrawBorders(this, _grid, regions);
     }
 }
