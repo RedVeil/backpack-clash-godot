@@ -63,6 +63,7 @@ public static class StarterOpponents
     ];
 
     private const string FoodBalance = "538243e83c70482124dc587a4145852556cf5262f1b4552db16a2e6ac84a833d";
+    private const string DeploymentBalance = "7712ca60f7ba56aa528bed8de7d7f141b0a623bbc163ff85076bb021355ac0a1";
 
     internal static readonly Recipe[] FoodProfiles =
     [
@@ -92,7 +93,7 @@ public static class StarterOpponents
         var profiles = SnapshotRules.For(config).Config switch
         {
             Balance => Profiles,
-            FoodBalance => FoodProfiles,
+            FoodBalance or DeploymentBalance => FoodProfiles,
             _ => []
         };
         foreach (var recipe in profiles)

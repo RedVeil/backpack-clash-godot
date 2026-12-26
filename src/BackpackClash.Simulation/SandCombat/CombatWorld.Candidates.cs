@@ -1,4 +1,6 @@
+using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
+using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.SandMovement;
 
@@ -7,6 +9,9 @@ namespace BackpackClash.Simulation.SandCombat;
 internal sealed partial class CombatWorld
 {
     private const int LaneHalfWidth = 2, CenterwardInterval = 3;
+
+    // Global IDs identify replay objects. A simultaneous enemy spawn must not change lane choices.
+    private int LaneOrder(Fighter u) => _reliableDeployment ? u.SpawnOrder : u.Id;
 
     private bool CanStand(Fighter u, GridCoord at)
     {
@@ -83,8 +88,70 @@ internal sealed partial class CombatWorld
             int center = band.MinRow + band.MaxRow;
             order = Math.Abs(2 * (u.Cell.Y - up) - center) - Math.Abs(2 * (u.Cell.Y + down) - center);
         }
-        bool preferDown = order > 0 || order == 0 && ((u.Id + Tick) & 1) == 1;
+        bool preferDown = order > 0 || order == 0 && ((LaneOrder(u) + Tick) & 1) == 1;
         return preferDown ? (1, -1) : (-1, 1);
+    }
+
+    // Cache by army and mask revision. Only the resolver deals with transient unit occupancy.
+    private readonly int[]?[] _escapeDistance = new int[2][];
+
+    private int[] EscapeDistances(BattleSide side)
+    {
+        var grid = NavigationGrid.Create(Field.Width, Field.Height);
+        var open = new byte[grid.Size];
+        for (int i = 0; i < grid.Size; i++)
+            if (Masks.PhysicalBlocked[i] == 0 && _buildingAt[i] == null &&
+                !ReservedOutputBlocks(side, new(i % Field.Width, i / Field.Width)))
+                open[i] = 1;
+        var distances = NavigationGrid.Distances(grid, open, Masks.Sides[(int)side].AdvancePermitted);
+
+        // A lane must reach the far edge. An impassable strip *behind* an enemy town
+        // can eliminate every lane even when physical approaches to that town exist.
+        byte[]? approaches = null;
+        foreach (var b in Buildings)
+        {
+            if (!b.Alive || b.Side == side) continue;
+            foreach (var cell in b.Cells) MarkApproach(cell);
+            if (b.Output is { } output) MarkApproach(output.Cell);
+        }
+        if (approaches != null)
+        {
+            var fallback = NavigationGrid.Distances(grid, open, approaches);
+            for (int i = 0; i < distances.Length; i++)
+                if (distances[i] < 0) distances[i] = fallback[i];
+        }
+        return distances;
+
+        void MarkApproach(GridCoord cell)
+        {
+            foreach (int i in grid.Neighbors.AsSpan(Index(cell) * 4, 4))
+            {
+                if (i < 0 || open[i] == 0 || distances[i] >= 0) continue;
+                approaches ??= new byte[grid.Size];
+                approaches[i] = 1;
+            }
+        }
+    }
+
+    private void Escape(Fighter u, Plan p)
+    {
+        var distances = _escapeDistance[(int)u.Side] ??= EscapeDistances(u.Side);
+        int distance = distances[Index(u.Cell)];
+        if (distance <= 0) return;
+        // Every accepted alternative must make progress. A congested unit can wait.
+        Add(u.Forward, 0);
+        int first = ((LaneOrder(u) + Tick) & 1) == 1 ? 1 : -1;
+        Add(0, first);
+        Add(0, -first);
+        Add(-u.Forward, 0);
+        if (p.Steps.Count > 0 && p.Steps[0].Y != u.Cell.Y)
+            p.Bypass = p.Steps[0].Y > u.Cell.Y ? "down" : "up";
+
+        void Add(int x, int y)
+        {
+            var next = Shift(u.Cell, x, y);
+            if (CanStand(u, next) && distances[Index(next)] == distance - 1) p.Steps.Add(next);
+        }
     }
 
     private void Advance(Fighter u, Plan p)
@@ -92,6 +159,11 @@ internal sealed partial class CombatWorld
         bool escape = u.Memory.Excluded;
         bool fallback = !escape && !Masks.Diagnostics.BySide[(int)u.Side].ForwardRouteExists;
         p.Behavior = escape ? "escape" : fallback ? "fallback" : "advance";
+        if (_reliableDeployment && escape && u.Cells.Length == 1)
+        {
+            Escape(u, p);
+            return;
+        }
         var band = Bands[(int)u.Side];
         var city = Field.CellAt(u.Cell)!.CitySide;
         int dy = band?.Direction(u.Cell.Y) ?? 0;
@@ -107,7 +179,7 @@ internal sealed partial class CombatWorld
             p.LaneMin = u.Cell.Y - LaneHalfWidth;
             p.LaneMax = u.Cell.Y + LaneHalfWidth;
             p.LaneObjectiveSuppresses = suppressed;
-            p.HqAttractionEligible = bias && u.Memory.OrdinarySteps % CenterwardInterval == u.Id % CenterwardInterval;
+            p.HqAttractionEligible = bias && u.Memory.OrdinarySteps % CenterwardInterval == LaneOrder(u) % CenterwardInterval;
             if (p.HqAttractionEligible == true && CenterwardClear(u, dy))
             {
                 p.Centerward = true;

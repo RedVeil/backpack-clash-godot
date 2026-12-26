@@ -69,7 +69,7 @@ public sealed class BattleSession
     {
         var combatRules = battle.Prepared.Procedural.Battlefield.CombatRules;
         if (!CombatRulesFeatures.Supported(combatRules))
-            throw new ArgumentException("BattleSession requires full-map v2 sand movement v3 or v4.", nameof(battle));
+            throw new ArgumentException("BattleSession requires full-map v2 sand movement v3, v4 or v5.", nameof(battle));
         _deferredProduction = CombatRulesFeatures.SpawnProtectionAndDeferredProduction(combatRules);
         Seed = battle.Seed;
         _config = battle.Config;
@@ -84,7 +84,8 @@ public sealed class BattleSession
                 projected.Cells, projected.Output, placed.Scarred));
         }
         _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
-            _config.Fight, [.. buildings], options?.Diagnostics == true, _deferredProduction);
+            _config.Fight, [.. buildings], options?.Diagnostics == true, _deferredProduction,
+            CombatRulesFeatures.ReliableDeployment(combatRules));
         _food = [battle.Food(BattleSide.Player), battle.Food(BattleSide.Enemy)];
         RefreshProduction(BattleSide.Player);
         RefreshProduction(BattleSide.Enemy);
@@ -209,7 +210,7 @@ public sealed class BattleSession
         if (spec.AttackKind == null)
             spec = spec with { AttackKind = UnitAttackKind.Melee, AttackRange = 1,
                 AcquisitionRange = spec.Role == UnitRoleKind.Ranged ? _config.Fight.RangedEngageRange : _config.Fight.EngageRange };
-        var u = new Fighter(_nextId++, b.Side, spec, cells.ToArray());
+        var u = new Fighter(_nextId++, b.Side, spec, cells.ToArray(), _spawned[side] + 1);
         _world.Add(u);
         u.Memory.Previous = u.Cell;
         u.Memory.Excluded = !_world.Permitted(u, u.Cell);

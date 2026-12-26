@@ -18,9 +18,14 @@ public sealed record SnapshotRules(int Schema, string Config, string Simulation,
     public static SnapshotRules For(GameConfigRoot config) => Cache.GetValue(config, c =>
     {
         var territory = ((TerritoryConfig.Procedural)c.Territory!).Details;
-        var simulation = MigrationReference.RulesVersion + (c.Food == null ? ":godot-g10-v1"
-            : territory.Battlefield.CombatRules == BattlefieldRulesValidation.SandMovementCombatRulesV4
-                ? ":godot-g14b-v1" : ":godot-g14-v1");
+        var version = territory.Battlefield.CombatRules switch
+        {
+            BattlefieldRulesValidation.SandMovementCombatRulesV5 => ":godot-deployment-v1",
+            _ when c.Food == null => ":godot-g10-v1",
+            BattlefieldRulesValidation.SandMovementCombatRulesV4 => ":godot-g14b-v1",
+            _ => ":godot-g14-v1",
+        };
+        var simulation = MigrationReference.RulesVersion + version;
         return new(1, Fingerprint.BalanceConfigFingerprint(c.Body), simulation,
             territory.Battlefield.CombatRules, territory.FullMap.Version);
     });

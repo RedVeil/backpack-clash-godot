@@ -19,6 +19,7 @@ internal sealed partial class CombatWorld
     internal readonly NavigationMaskManager Navigation;
     internal NavigationMaskLayers Masks => Navigation.Masks!;
     internal readonly double Dt;
+    private readonly bool _reliableDeployment;
     internal int Tick;
     internal readonly Counters? Stats;
 
@@ -36,8 +37,9 @@ internal sealed partial class CombatWorld
     private readonly HashSet<Fighter> _opponents = [];
 
     internal CombatWorld(AssembledBattlefield field, TerrainTableRuntime terrain, CombatConfig fight,
-        Structure[] buildings, bool diagnostics, bool spawnProtection = false)
+        Structure[] buildings, bool diagnostics, bool spawnProtection = false, bool reliableDeployment = false)
     {
+        _reliableDeployment = reliableDeployment;
         _spawnProtection = spawnProtection;
         if (spawnProtection)
         {
@@ -86,6 +88,7 @@ internal sealed partial class CombatWorld
             foreach (var cell in Buildings[i].Cells) _buildingAt[Index(cell)] = null;
         Navigation.RegenerateAfterRemovals(Navigation.Buildings, removed, Navigation.Revision + 1, SpawnIndices());
         AfterBuildingRemovals();
+        Array.Clear(_escapeDistance);
         if (Stats != null) Stats.MaskRegenerations++;
         NoteRoutes();
     }

@@ -1,4 +1,5 @@
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Sides;
 
 namespace BackpackClash.Simulation.SandMovement;
 
@@ -72,7 +73,7 @@ public sealed partial class SandMovementResolver
                     return new([], 0, "duplicate-id", Diagnostics: _diagnostics);
 
             PrepareBuffers(field);
-            if (!PrepareGeometry(field))
+            if (!PrepareGeometry(field, options?.SideRelativePriority == true))
                 return new([], 0, "overlapping-start", Diagnostics: _diagnostics);
             SortByPriority(field.Tick);
 
@@ -136,7 +137,7 @@ public sealed partial class SandMovementResolver
         Array.Clear(_member, 0, _cellCount);
     }
 
-    private bool PrepareGeometry(SandBattlefield field)
+    private bool PrepareGeometry(SandBattlefield field, bool relative)
     {
         var cursor = 0;
         var next = 0;
@@ -160,7 +161,8 @@ public sealed partial class SandMovementResolver
                 Origin = origin,
                 FirstCandidate = next,
                 CandidateCount = input.Candidates.Count,
-                EvaluationAnchor = EvaluationAnchor(input.OccupiedCells, field.Tick),
+                EvaluationAnchor = EvaluationAnchor(input.OccupiedCells, field.Tick,
+                    relative && input.Side == BattleSide.Enemy ? field.Width : 0),
             };
             for (var c = 0; c < input.Candidates.Count; c++)
             {
@@ -215,12 +217,13 @@ public sealed partial class SandMovementResolver
         return !overlap;
     }
 
-    private static GridCoord EvaluationAnchor(IReadOnlyList<GridCoord> cells, int tick)
+    private static GridCoord EvaluationAnchor(IReadOnlyList<GridCoord> cells, int tick, int reflectWidth = 0)
     {
-        var best = cells.Count > 0 ? cells[0] : default;
+        GridCoord Local(GridCoord c) => reflectWidth == 0 ? c : new(reflectWidth - 1 - c.X, c.Y);
+        var best = cells.Count > 0 ? Local(cells[0]) : default;
         for (var i = 1; i < cells.Count; i++)
         {
-            var cell = cells[i];
+            var cell = Local(cells[i]);
             if (cell.X > best.X || (cell.X == best.X && ((tick & 1) == 0 ? cell.Y < best.Y : cell.Y > best.Y)))
                 best = cell;
         }
@@ -238,6 +241,9 @@ public sealed partial class SandMovementResolver
             if (left.X != right.X) return right.X.CompareTo(left.X);
             if (left.Y != right.Y)
                 return (tick & 1) == 0 ? left.Y.CompareTo(right.Y) : right.Y.CompareTo(left.Y);
+            // Equal relative depth and row put opposing single-cell units an odd
+            // distance apart on an even-width field. They cannot claim one cardinal
+            // destination. Keep the final ordering stable for generic fixture input.
             return string.CompareOrdinal(_input[a].Id.ToString(), _input[b].Id.ToString());
         });
         for (var rank = 0; rank < order.Length; rank++) _units[order[rank]].Priority = rank;

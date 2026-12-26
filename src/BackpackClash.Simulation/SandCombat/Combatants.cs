@@ -65,9 +65,10 @@ internal readonly record struct Aim(string Key, GridCoord From, GridCoord Cell, 
     internal string Label => Unit?.Spec.Id ?? Building!.Spec.Id;
 }
 
-internal sealed class Fighter(int id, BattleSide side, UnitDefinition spec, GridCoord[] cells)
+internal sealed class Fighter(int id, BattleSide side, UnitDefinition spec, GridCoord[] cells, int? spawnOrder = null)
 {
     internal readonly int Id = id;
+    internal readonly int SpawnOrder = spawnOrder ?? id;
     internal readonly BattleSide Side = side;
     internal readonly UnitDefinition Spec = spec;
     internal readonly string Key = $"u:{id}";

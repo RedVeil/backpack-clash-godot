@@ -20,7 +20,7 @@ public static partial class GameplayCommands
         if (BuildClosed(run) is { } closed) return closed;
 
         if (!CombatRulesFeatures.Supported(run.Procedural.Battlefield.CombatRules))
-            return Rejection("unsupported-mode", "Run battles require sand movement v3.", new CommandQuote());
+            return Rejection("unsupported-mode", "Run battles require supported sand movement rules.", new CommandQuote());
 
         // A retained Build value may be delivered again after the library has changed.
         if (command.Recorder?.AlreadyRecorded(run) == true) return StaleBattle();

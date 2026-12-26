@@ -17,7 +17,8 @@ internal sealed partial class CombatWorld
         foreach (var u in Units) _intentions.Add(PlanMovement(u));
 
         var resolved = _resolver.ResolveSandMovements(new(Field.Width, Field.Height, tick, Navigable),
-            _intentions, new(ShouldRemainStationary: RemainStationary));
+            _intentions, new(ShouldRemainStationary: RemainStationary,
+                SideRelativePriority: _reliableDeployment));
         if (Stats != null)
         {
             Stats.OccupancySafeguardActivations += resolved.OccupancySafeguardActivations;

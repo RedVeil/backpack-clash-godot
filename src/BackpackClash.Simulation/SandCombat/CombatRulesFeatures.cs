@@ -5,9 +5,11 @@ namespace BackpackClash.Simulation.SandCombat;
 internal static class CombatRulesFeatures
 {
     internal static bool Supported(string? combatRules) =>
-        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV3
-            or BattlefieldRulesValidation.SandMovementCombatRulesV4;
+        combatRules == BattlefieldRulesValidation.SandMovementCombatRulesV3 || SpawnProtectionAndDeferredProduction(combatRules);
 
     internal static bool SpawnProtectionAndDeferredProduction(string? combatRules) =>
-        combatRules == BattlefieldRulesValidation.SandMovementCombatRulesV4;
+        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV4 or BattlefieldRulesValidation.SandMovementCombatRulesV5;
+
+    internal static bool ReliableDeployment(string? combatRules) =>
+        combatRules == BattlefieldRulesValidation.SandMovementCombatRulesV5;
 }

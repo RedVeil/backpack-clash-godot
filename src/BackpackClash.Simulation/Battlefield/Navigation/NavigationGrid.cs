@@ -41,6 +41,32 @@ public static class NavigationGrid
         }
     }
 
+    /// <summary>Shortest cardinal distance to any open goal. Unreachable cells stay at -1.</summary>
+    internal static int[] Distances(GridNeighborhood grid, byte[] open, byte[] goals)
+    {
+        var distance = new int[grid.Size];
+        Array.Fill(distance, -1);
+        var queue = new int[grid.Size];
+        int length = 0;
+        for (int i = 0; i < grid.Size; i++)
+        {
+            if (open[i] == 0 || goals[i] == 0) continue;
+            distance[i] = 0;
+            queue[length++] = i;
+        }
+        for (int head = 0; head < length; head++)
+        {
+            int cell = queue[head];
+            foreach (int next in grid.Neighbors.AsSpan(cell * 4, 4))
+            {
+                if (next < 0 || open[next] == 0 || distance[next] >= 0) continue;
+                distance[next] = distance[cell] + 1;
+                queue[length++] = next;
+            }
+        }
+        return distance;
+    }
+
     public static void FloodOpen(GridNeighborhood grid, byte[] open, IReadOnlyList<int> seeds, byte[] mark)
     {
         var queue = new int[grid.Size];
