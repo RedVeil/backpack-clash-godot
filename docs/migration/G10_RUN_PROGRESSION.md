@@ -32,9 +32,17 @@ Both evaluation and execution go through `GameplayCommands`. The ID is the JSON 
 
 - Gold becomes `fight.PlayerEndGold + run.Config.Stipend + fight.Loot`. The combat balance already includes production and upkeep. The starting balance never enters the sum again.
 - **A draw stays a draw in combat and counts as one loss in the run.** The frozen implementation left the loss counter unchanged. A draw can therefore end a run in defeat. A win increments wins and a defeat increments losses. The round advances once, including at the cap.
-- The city retains its footprint cells, IDs, upgrades, rotations, outputs, terrain, ownership and remaining land credits. Full maps have no parcel market refresh. Existing buildings incur the configured move fee. New purchases remain unlocked until commitment.
+- The city retains its footprint cells, IDs, upgrades, rotations, outputs, terrain, ownership and remaining land credits. Full maps have no parcel market refresh. Existing buildings stay locked. New purchases remain unlocked until commitment.
 - Combat destruction never removes a city building. Eligible destroyed buildings become or stay scarred. Eligible survivors recover. G09 applies the configured scar yield on subsequent pulses. Look for an amber crack and hover for the effect and recovery rule.
 - The frozen scene settled on Continue. G10 settles before showing the card so inspection and continuation can use the updated record. Finished runs remain Settled and reject further building and combat commands.
+
+## Moving buildings after commitment
+
+A change to the occupied cells or military exit (including its direction) costs the configured move fee for a locked building. Zero-cost specializations use the existing 20g price basis. Confirming an identical layout costs nothing and leaves the saved city untouched.
+
+The builder checks the proposed layout with the old footprint vacated. A locked building cannot move onto another exit or end a move with its own exit occupied, unowned or impassable. Fresh buildings can still temporarily obstruct deployment. The preview flags the affected exit and Fight requires all exits to be clear.
+
+For older Build saves, select the affected military building or the locked building covering its exit. **Move (0g)** allows a legal correction. The waiver depends on the conflict among locked buildings and terrain, so placing a fresh wall over an exit cannot unlock a free relocation. Repairing the conflict restores normal pricing. This changes Build commands only. Save format, combat rules and recorded cities are unchanged.
 
 ## Verification
 

@@ -14,11 +14,42 @@ public static class PlacementRuntime
         int rot) =>
         BuildingPlacement.CellsFor(config.Buildings[kind].Footprint, originX, originY, rot);
 
-    public static int MoveFee(GameConfigRoot config, string kind)
+    public static double MoveFeeBasis(GameConfigRoot config, string kind)
     {
         var cost = BuildingCatalog.RequireBuilding(config, kind).Cost;
-        var priced = cost > 0 ? cost : SimConstants.ZeroCostMoveBasis;
-        return (int)Math.Ceiling(priced * config.ShopMoveFeeFraction);
+        return cost > 0 ? cost : SimConstants.ZeroCostMoveBasis;
+    }
+
+    public static int MoveFee(GameConfigRoot config, string kind) =>
+        (int)Math.Ceiling(MoveFeeBasis(config, kind) * config.ShopMoveFeeFraction);
+
+    /// <summary>Price for a changed layout. Only pre-existing locked conflicts qualify for free repair.</summary>
+    public static int MoveFee(RunState run, PlacedBuilding source)
+    {
+        if (!source.Locked) return 0;
+        // A fresh wall on a door, or a fresh producer pointing at a locked building,
+        // must never turn a normal relocation into a free one.
+        if (CoveredOutput(run, source.Id, source.Cells, lockedOnly: true) is not null) return 0;
+        if (BuildingCatalog.IsMilitaryKind(run.Config, source.Kind))
+        {
+            var locked = run.City with { Buildings = run.City.Buildings.Where(b => b.Locked).ToArray() };
+            if (BuildingFacing.FacingIssue(locked, source, source.Facing, run.Prepared, run.Config) is not null)
+                return 0;
+        }
+        return MoveFee(run.Config, source.Kind);
+    }
+
+    internal static (PlacedBuilding Building, FootprintCell Cell, int Facing)? CoveredOutput(
+        RunState run, string id, IReadOnlyList<FootprintCell> cells, bool lockedOnly = false)
+    {
+        foreach (var b in run.City.Buildings)
+        {
+            if (b.Id == id || (lockedOnly && !b.Locked) || !BuildingCatalog.IsMilitaryKind(run.Config, b.Kind))
+                continue;
+            if (BuildingFacing.ResolvedOutput(b, run.Config) is { } door && cells.Contains(door.Cell))
+                return (b, door.Cell, door.Facing);
+        }
+        return null;
     }
 
     public static PlacedBuilding? BuildingAt(IReadOnlyList<PlacedBuilding> buildings, int x, int y)

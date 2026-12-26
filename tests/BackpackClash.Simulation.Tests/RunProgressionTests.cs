@@ -240,12 +240,12 @@ public class RunProgressionTests
         Assert.Equal(BuildingFacing.ResolvedOutput(building, run.Config), BuildingFacing.ResolvedOutput(locked, next.Config));
         Assert.True(locked.Locked);
         var fee = GameplayCommands.Evaluate(next, new MoveBuildingCommand(locked.Id, locked.X, locked.Y, locked.Rot));
-        Assert.Equal(-PlacementRuntime.MoveFee(next.Config, locked.Kind), fee.GoldDelta);
+        Assert.Equal(0, fee.GoldDelta);
         var wall = FullMapRuntime.MapTiles(next.City.Territory.Map).Select(t => new PlaceBuildingCommand("wall", t.X, t.Y))
             .First(c => GameplayCommands.Evaluate(next, c).Legal);
         var added = Execute(next, wall).City.Buildings.Last();
         Assert.False(added.Locked);
-        Assert.Equal(0, CityBuilderInteraction.DisplayedMoveFee(added, next.Config));
+        Assert.Equal(0, PlacementRuntime.MoveFee(next, added));
         Assert.Equal("wall", added.Kind);
     }
 
