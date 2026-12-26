@@ -71,6 +71,8 @@ public partial class IsoMapPreviewLayer : Node2D
         }
 
         DrawPreviewOutput(preview);
+        if (preview?.OutputWarning is { Cell: { } door } warning && door != preview.Output)
+            BuildingVisuals.DrawMilitaryOutput(_grid, this, door, warning.Facing, blocked: true);
     }
 
     private void DrawInfluence(InfluenceView view)

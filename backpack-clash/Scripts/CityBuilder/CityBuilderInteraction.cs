@@ -217,9 +217,13 @@ public sealed class CityBuilderInteraction
 
         var previousMode = Mode;
         var selectedId = SelectedBuildingId;
-        Run = ApplySuccess(executed);
-        CityChanged?.Invoke(Run);
-        RunRevision++;
+        var updated = ApplySuccess(executed);
+        if (!ReferenceEquals(updated, Run))
+        {
+            Run = updated;
+            CityChanged?.Invoke(Run);
+            RunRevision++;
+        }
         if (previousMode == CityInteractionMode.MoveBuilding)
         {
             SelectedBuildingId = selectedId;
@@ -262,9 +266,6 @@ public sealed class CityBuilderInteraction
         return true;
     }
 
-    public static int DisplayedMoveFee(PlacedBuilding building, GameConfigRoot config) =>
-        building.Locked ? PlacementRuntime.MoveFee(config, building.Kind) : 0;
-
     public LandPriceQuote CurrentLandPrice =>
         TileLand.LandPrice(Run.City.Territory, Run.Procedural.FullMap.Pricing, Run.FreeLandUnlocks);
 
@@ -277,6 +278,7 @@ public sealed class CityBuilderInteraction
             : null;
 
     public bool IsOutputBlocked(CommandPreview? preview) =>
+        preview is { OutputWarning: { } warning } && warning.Cell == preview.Output ||
         preview is { Legal: false, Code: not null } p
         && p.Code.StartsWith("output", StringComparison.Ordinal);
 
@@ -300,6 +302,8 @@ public sealed class CityBuilderInteraction
         var cost = HoverCostSummary();
         if (cost is not null) parts.Add(cost);
         if (ActiveRejection is not null) parts.Add(ActiveRejection);
+        if (ActivePreview is { Legal: true, OutputWarning: { } warning })
+            parts.Add($"{warning.Message}\nClear the exit before fighting.");
         if (Influence != null) parts.Add(Influence.Summary);
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
@@ -376,6 +380,7 @@ public sealed class CityBuilderInteraction
         return a.Legal == b.Legal
                && a.Code == b.Code
                && a.Message == b.Message
+               && a.OutputWarning == b.OutputWarning
                && a.GoldDelta == b.GoldDelta
                && CellsEqual(a.Footprint, b.Footprint)
                && a.Output == b.Output;

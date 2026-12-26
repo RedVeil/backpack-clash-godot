@@ -19,6 +19,8 @@ public sealed record GameplayBuyTileCommand(int X, int Y, int ExpectedPrice) : G
 
 public sealed record GameplayClearTerrainCommand(int X, int Y) : GameplayCommand;
 
+public sealed record BlockedExit(string Message, FootprintCell? Cell, int Facing);
+
 public sealed record CommandPreview(
     bool Legal,
     string? Code,
@@ -26,7 +28,10 @@ public sealed record CommandPreview(
     double? GoldDelta,
     string? BuildingId,
     IReadOnlyList<FootprintCell>? Footprint,
-    FootprintCell? Output);
+    FootprintCell? Output)
+{
+    public BlockedExit? OutputWarning { get; init; }
+}
 
 public abstract record CommandResult
 {
@@ -37,11 +42,13 @@ public abstract record CommandResult
 public static partial class GameplayCommands
 {
     public static CommandPreview Evaluate(RunState run, GameplayCommand command) =>
-        Evaluate(run, command, out _);
+        Evaluate(run, command, out _, out _);
 
-    private static CommandPreview Evaluate(RunState run, GameplayCommand command, out OpponentMatch? battle)
+    private static CommandPreview Evaluate(
+        RunState run, GameplayCommand command, out OpponentMatch? battle, out CityState? movedCity)
     {
         battle = null;
+        movedCity = null;
         var shape = ParameterIssue(command);
         if (shape is not null) return shape;
         return command switch
@@ -51,7 +58,7 @@ public static partial class GameplayCommands
             ApplyBattleResultCommand apply => EvaluateBattle(run, apply),
             BeginBuildPhaseCommand => EvaluateBeginBuild(run),
             PlaceBuildingCommand place => EvaluatePlace(run, place),
-            MoveBuildingCommand move => EvaluateMove(run, move),
+            MoveBuildingCommand move => EvaluateMove(run, move, out movedCity),
             SetFoodPriorityCommand priority => EvaluatePriority(run, priority),
             SetOutputDirectionCommand facing => EvaluateFacing(run, facing),
             UpgradeBuildingCommand upgrade => EvaluateUpgrade(run, upgrade),
@@ -63,7 +70,7 @@ public static partial class GameplayCommands
 
     public static CommandResult Execute(RunState run, GameplayCommand command)
     {
-        var preview = Evaluate(run, command, out var battle);
+        var preview = Evaluate(run, command, out var battle, out var movedCity);
         if (!preview.Legal || preview.Code is not null)
         {
             return new CommandResult.Rejection(
@@ -79,6 +86,8 @@ public static partial class GameplayCommands
             var stale = StaleBattle();
             return new CommandResult.Rejection(run, stale.Code!, stale.Message!, stale);
         }
+        if (movedCity is not null)
+            return new CommandResult.Success(ReferenceEquals(movedCity, run.City) ? run : run with { City = movedCity }, preview);
         return new CommandResult.Success(Apply(run, command, battle), preview);
     }
 
@@ -89,7 +98,6 @@ public static partial class GameplayCommands
         ApplyBattleResultCommand apply => ApplyFightResult(run, apply.Fight),
         BeginBuildPhaseCommand => BeginBuildPhase(run),
         PlaceBuildingCommand place => ApplyPlace(run, place),
-        MoveBuildingCommand move => ApplyMove(run, move),
         SetFoodPriorityCommand change => run with
         {
             City = run.City with
@@ -147,7 +155,9 @@ public static partial class GameplayCommands
         if (door is not null) return Rejection(door.Value.Code, door.Value.Message, quote);
         if (run.City.Gold < cost)
             return Rejection("insufficient-gold", "Not enough gold.", quote);
-        return FootprintRejection(run, command.Kind, command.X, command.Y, command.Rot, quote);
+        var fit = FootprintRejection(run, command.Kind, quote);
+        if (!fit.Legal) return fit;
+        return WarnIfCovered(run, fit);
     }
 
     private static RunState ApplyPlace(RunState run, PlaceBuildingCommand command)
@@ -159,41 +169,65 @@ public static partial class GameplayCommands
         return run with { City = ok.City };
     }
 
-    private static CommandPreview EvaluateMove(RunState run, MoveBuildingCommand command)
+    private static CommandPreview WarnIfCovered(RunState run, CommandPreview preview)
     {
-        var closed = BuildClosed(run);
-        if (closed is not null) return closed;
+        if (PlacementRuntime.CoveredOutput(run, preview.BuildingId!, preview.Footprint!) is not { } covered)
+            return preview;
+        var label = run.Config.Buildings[covered.Building.Kind].Label;
+        var message = $"Blocks {label} exit at ({covered.Cell.X}, {covered.Cell.Y}).";
+        return preview with { OutputWarning = new(message, covered.Cell, covered.Facing) };
+    }
+
+    private static CommandPreview EvaluateMove(RunState run, MoveBuildingCommand command, out CityState? movedCity)
+    {
+        movedCity = null;
+        if (BuildClosed(run) is { } closed) return closed;
         var current = FindBuilding(run, command.BuildingId);
         if (current is null)
             return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
-        var cells = PlacementRuntime.CellsFor(run.Config, current.Kind, command.X, command.Y, command.Rot);
-        var facing = BuildingPlacement.FacingAt(
-            run.Config.Buildings[current.Kind].Footprint, command.Rot, current.Facing);
-        var output = MilitaryOutput(run, current.Kind, command.X, command.Y, command.Rot, facing);
-        var fee = current.Locked ? PlacementRuntime.MoveFee(run.Config, current.Kind) : 0;
+
+        var next = PlacedBuilding.Make(run.Config, current.Kind, current.Id, command.X, command.Y, command.Rot,
+            current.Facing, current.Scarred, current.Locked, current.Priority);
+        var military = BuildingCatalog.IsMilitaryKind(run.Config, current.Kind);
+        var output = military ? BuildingFacing.ResolvedOutput(next, run.Config) : null;
+        var unchanged = SameCells(current.Cells, next.Cells) &&
+            (!military || BuildingFacing.ResolvedOutput(current, run.Config) == output);
+        var fee = unchanged ? 0 : PlacementRuntime.MoveFee(run, current);
         var quote = new CommandQuote
         {
             GoldDelta = -fee,
             BuildingId = current.Id,
-            Footprint = cells,
-            Output = output,
+            Footprint = next.Cells,
+            Output = output?.Cell,
         };
         if (BuildingCatalog.IsHeadquartersKind(current.Kind))
             return Rejection("immovable", "The headquarters cannot be moved.", quote);
-        var fit = FootprintRejection(run, current.Kind, command.X, command.Y, command.Rot, quote, current.Id);
+        var fit = unchanged ? Legal(quote) : FootprintRejection(run, current.Kind, quote, current.Id);
         if (!fit.Legal) return fit;
+
+        // Vacate the source before checking its exit. Check only affected doors so legacy
+        // saves with multiple blocked exits can be repaired one building at a time.
+        var candidate = unchanged ? run.City : run.City with
+        {
+            Buildings = run.City.Buildings.Select(b => b.Id == current.Id ? next : b).ToArray(),
+            Gold = run.City.Gold - fee,
+        };
+        if (military && BuildingFacing.FacingIssue(candidate, next, next.Facing, run.Prepared, run.Config) is { } issue)
+        {
+            var problem = BuildingFacing.OutputProblem(issue);
+            if (current.Locked && !unchanged) return Rejection(problem.Code, problem.Message, quote);
+            fit = fit with { OutputWarning = new(problem.Message, output?.Cell, next.Facing) };
+        }
+        else
+        {
+            fit = WarnIfCovered(run, fit);
+            if (current.Locked && !unchanged && fit.OutputWarning is { } warning)
+                return fit with { Legal = false, Code = "output-blocked", Message = warning.Message };
+        }
         if (run.City.Gold < fee)
             return Rejection("insufficient-gold", "Not enough gold.", quote);
-        return Legal(quote);
-    }
-
-    private static RunState ApplyMove(RunState run, MoveBuildingCommand command)
-    {
-        var moved = PlacementMutations.MoveBuilding(
-            run.City, command.BuildingId, command.X, command.Y, command.Rot, run.Prepared, run.Config);
-        if (moved is not PlacementMutationResult.Ok ok)
-            throw new InvalidOperationException($"moveBuilding rejected a command evaluate accepted: {((PlacementMutationResult.Fail)moved).Reason}");
-        return run with { City = ok.City };
+        movedCity = candidate;
+        return fit;
     }
 
     private static CommandPreview EvaluatePriority(RunState run, SetFoodPriorityCommand command)
@@ -294,14 +328,11 @@ public static partial class GameplayCommands
     private static CommandPreview FootprintRejection(
         RunState run,
         string kind,
-        int originX,
-        int originY,
-        int rot,
         CommandQuote quote,
         string? ignoreId = null)
     {
-        var blocked = PlacementRuntime.FootprintIssue(
-            run.City.Buildings, run.City.Territory, kind, originX, originY, rot, run.Prepared, run.Config, ignoreId);
+        var blocked = PlacementRuntime.FootprintIssueCells(
+            run.City.Buildings, run.City.Territory, kind, quote.Footprint!, run.Prepared, run.Config, ignoreId);
         if (blocked == "bounds")
             return Rejection("out-of-bounds", "The footprint is out of bounds.", quote);
         if (blocked == "overlap")

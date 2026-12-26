@@ -24,6 +24,7 @@ public partial class CityBuilderUi : CanvasLayer
     private HBoxContainer _shopRow = null!;
     private HBoxContainer _categoryRow = null!;
     private HBoxContainer _selectionRow = null!;
+    private Label? _moveFee;
     private Label _selectionTitle = null!;
     private HBoxContainer _selectionActions = null!;
     private PanelContainer _cursorTooltip = null!;
@@ -327,6 +328,7 @@ public partial class CityBuilderUi : CanvasLayer
 
     private void OnPreviewChanged()
     {
+        RefreshMoveFee();
         RefreshFood();
         UpdateCursorTooltip(GetViewport().GetMousePosition());
     }
@@ -341,8 +343,20 @@ public partial class CityBuilderUi : CanvasLayer
         _freeLandLabel.Text = $"Free land unlocks: {_session.FreeLandUnlocks}";
     }
 
+    private void RefreshMoveFee()
+    {
+        if (_moveFee is null) return;
+        _moveFee.Text = _interaction?.ActivePreview switch
+        {
+            { Legal: false } => "Unavailable",
+            { GoldDelta: double delta } => $"Fee: {Math.Abs(delta):0}g",
+            _ => "Choose a tile",
+        };
+    }
+
     private void RefreshSelectionRow()
     {
+        _moveFee = null;
         _shown = null;
         _hoverCommand = null;
         foreach (var child in _selectionActions.GetChildren())
@@ -373,8 +387,9 @@ public partial class CityBuilderUi : CanvasLayer
             var def = _session.Config.Buildings[moving.Kind];
             _selectionTitle.Text = $"Moving {def.Label}";
             _selectionTitle.TooltipText = "";
-            var fee = CityBuilderInteraction.DisplayedMoveFee(moving, _session.Config);
-            _selectionActions.AddChild(InfoChip($"Fee: {fee}g"));
+            _moveFee = InfoChip("");
+            RefreshMoveFee();
+            _selectionActions.AddChild(_moveFee);
             _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
             return;
         }
@@ -389,13 +404,19 @@ public partial class CityBuilderUi : CanvasLayer
         var buildingDef = _session.Config.Buildings[selected.Kind];
         _selectionTitle.Text = buildingDef.Label;
         _selectionTitle.TooltipText = _interaction.Influence?.Details ?? "";
-        var moveFee = CityBuilderInteraction.DisplayedMoveFee(selected, _session.Config);
+        var moveFee = PlacementRuntime.MoveFee(_interaction.Run, selected);
         var moveBtn = ActionButton($"Move ({moveFee}g)", () =>
         {
             _interaction!.BeginMove(selected.Id);
             _map?.NotifyInteractionChanged();
         });
         moveBtn.Disabled = BuildingCatalog.IsHeadquartersKind(selected.Kind);
+        if (!moveBtn.Disabled && selected.Locked)
+            moveBtn.TooltipText = moveFee == 0
+                ? "Clear the blocked exit with a free move."
+                : $"Moving or rotating costs {_session.Config.ShopMoveFeeFraction:P0} of " +
+                  $"{PlacementRuntime.MoveFeeBasis(_session.Config, selected.Kind)}g, rounded up.\n" +
+                  "Keeping the same layout is free.";
         _selectionActions.AddChild(moveBtn);
         AddPriorities(selected);
 

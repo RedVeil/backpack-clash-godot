@@ -93,6 +93,7 @@ public partial class RunRecoveryCheck : Node
                     Require(Run.City.Gold == gold && Run.Wins + Run.Losses == 1, "Wrong reward");
                     await Press("Continue to next round");
                     Require(Run.Round == 2 && Run.City.Gold == gold && Run.Phase == GameplayPhase.Build, "Repeated reward");
+                    await CheckLockedMove();
                     await Escape();
                     CheckMenu(size);
                     await Press("Save and return to menu");
@@ -116,6 +117,32 @@ public partial class RunRecoveryCheck : Node
             GD.PrintErr(ex);
             GetTree().Quit(1);
         }
+    }
+
+    private async Task CheckLockedMove()
+    {
+        Vector2 Tile(int x, int y)
+        {
+            var center = new IsometricGrid().GridToWorldCenter(x, y);
+            return _map.GetCanvasTransform() * new Vector2(center.X, center.Y);
+        }
+        var original = Run;
+        await Click(Tile(4, 4));
+        await Press($"Move ({PlacementRuntime.MoveFee(Run.Config, "farm")}g)");
+        await Click(Tile(4, 3));
+        Require(_map.Interaction!.ActivePreview?.Code == "output-blocked" &&
+            ReferenceEquals(original, Run), "Moving the farm over the Barracks exit should be rejected");
+        await Press("Cancel");
+        await Click(Tile(7, 3));
+        await Press("Move (6g)");
+        GetViewport().PushInput(new InputEventMouseMotion { Position = Tile(7, 3) }, true);
+        await Frames();
+        Require(_main.FindChildren("*", "Label", true, false).OfType<Label>()
+            .Any(l => l.IsVisibleInTree() && l.Text == "Fee: 0g"), "Unchanged move fee");
+        await Click(Tile(7, 3));
+        Require(ReferenceEquals(original, Run) && _map.Interaction.Mode == CityInteractionMode.Idle,
+            "Unchanged move changed the city or stayed active");
+        await Press("Cancel");
     }
 
     private void CheckMenu(Vector2I size)

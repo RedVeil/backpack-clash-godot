@@ -182,7 +182,7 @@ public sealed class CityBuilderInteractionTests
         Assert.True(session.TryExecuteAt(0, 4, keepModeAfterSuccess: false));
         var farm = session.Run.City.Buildings.First(b => b.Kind == "farm");
         Assert.False(farm.Locked);
-        Assert.Equal(0, CityBuilderInteraction.DisplayedMoveFee(farm, session.Run.Config));
+        Assert.Equal(0, PlacementRuntime.MoveFee(session.Run, farm));
     }
 
     [Fact]
