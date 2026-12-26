@@ -477,19 +477,21 @@ public partial class CityBuilderUi : CanvasLayer
         if (ShopCatalog.IsUnfinished(_session.Config, selected.Kind))
             _selectionActions.AddChild(InfoChip("Support unavailable"));
         else
-            ShowUpgrades(_interaction.Run, selected);
+            BuildUpgradeChoices(_interaction.Run, selected);
 
         _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
     }
 
-    private void ShowUpgrades(RunState run, PlacedBuilding selected)
+    private void BuildUpgradeChoices(RunState run, PlacedBuilding selected)
     {
         foreach (var option in BuildingUpgrade.UpgradeOptions(run.Config, selected.Kind))
         {
             if (ShopCatalog.IsUnfinished(run.Config, option.Into)) continue;
-            if (!_upgrades.Visible)
+            if (_upgrades.GetChildCount() == 0)
             {
-                _upgrades.Visible = true;
+                var toggle = new Button { Text = "Upgrades", ToggleMode = true };
+                toggle.Toggled += open => _upgrades.Visible = open;
+                _selectionActions.AddChild(toggle);
                 var guide = new Label
                 {
                     Text = "Permanent upgrade\nBase stats\nCurrent → new",
@@ -693,7 +695,6 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionActions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         _selectionActions.AddThemeConstantOverride("separation", 6);
         _selectionRow.AddChild(_selectionActions);
-        dock.AddChild(_selectionRow);
         _upgrades = new HBoxContainer
         {
             Name = "UpgradeChoices", Visible = false, MouseFilter = Control.MouseFilterEnum.Stop,
@@ -702,6 +703,7 @@ public partial class CityBuilderUi : CanvasLayer
         _upgrades.AddThemeConstantOverride("separation", 8);
         _upgrades.AddToGroup("map_ui");
         dock.AddChild(_upgrades);
+        dock.AddChild(_selectionRow);
 
         _shopScroll = new ScrollContainer
         {
@@ -904,7 +906,7 @@ public partial class CityBuilderUi : CanvasLayer
         var description = new Label
         {
             Name = "DescriptionSlot",
-            Text = ShopBuildingDescriptions.TextFor(kind, config),
+            Text = ShopBuildingDescriptions.Summary(kind),
             MouseFilter = Control.MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -917,7 +919,7 @@ public partial class CityBuilderUi : CanvasLayer
         };
         description.AddThemeFontSizeOverride("font_size", 13);
         description.AddThemeColorOverride("font_color", new Color(0.82f, 0.82f, 0.78f));
-        btn.TooltipText = description.Text + (def.IsMilitary
+        btn.TooltipText = ShopBuildingDescriptions.TextFor(kind, config) + (def.IsMilitary
             ? "\nShortages, scars and blocked exits can delay deployment." : "");
         card.AddChild(description);
 
@@ -947,7 +949,7 @@ public partial class CityBuilderUi : CanvasLayer
     {
         var label = new Label
         {
-            Text = affordable ? $"{cost}g" : $"{cost}g · Need gold",
+            Text = $"{cost}g",
             MouseFilter = Control.MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Left,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,

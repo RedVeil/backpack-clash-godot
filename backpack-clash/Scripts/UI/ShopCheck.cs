@@ -82,6 +82,9 @@ public partial class ShopCheck : Node
         builder.SelectBuilding(site.Id);
         map.RefreshAfterCommand();
         await Frames();
+        Require(!Buttons().Any(b => b.Name.ToString().StartsWith("Shop_") ||
+            b.Name.ToString().StartsWith("Upgrade_")), "Selecting a building should close the shop");
+        await Click(Buttons().Single(b => b.Text == "Upgrades"));
         var choices = Buttons().Where(b => b.Name.ToString().StartsWith("Upgrade_")).ToArray();
         Require(choices.Length == 3 && choices.All(b => b.Text.Contains('→')
             && GetViewport().GetVisibleRect().Encloses(b.GetGlobalRect())), $"Comparison for {kind}");
@@ -97,6 +100,10 @@ public partial class ShopCheck : Node
         }
         else Require(builder.Run.City.Gold == gold - cost && builder.Run.City.Buildings[^1].Kind == into
             && !Buttons().Any(b => b.Name.ToString().StartsWith("Upgrade_")), $"Purchase {into}");
+        await Click(Buttons().Single(b => b.Text == category));
+        Require(builder.SelectedBuildingId == null && Buttons().Any(b => b.Name == $"Shop_{kind}") &&
+            !Buttons().Any(b => b.Text == "Upgrades" || b.Name.ToString().StartsWith("Upgrade_")),
+            "Browsing must hide upgrades");
         main.QueueFree();
         await Frames();
     }

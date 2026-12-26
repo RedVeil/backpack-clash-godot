@@ -69,7 +69,7 @@ public sealed class CityBuilderInteraction
             return;
         }
 
-        if (ExpandedCategory is not null && ExpandedCategory != category)
+        if (ExpandedCategory is not null || SelectedBuildingId is not null)
             CancelModes(keepSelection: false);
         ExpandedCategory = category;
         SelectedCategory = category;
@@ -85,6 +85,7 @@ public sealed class CityBuilderInteraction
 
     public void SelectBuilding(string? buildingId)
     {
+        if (buildingId is not null) ExpandedCategory = null;
         SelectedBuildingId = buildingId;
         if (Mode is CityInteractionMode.MoveBuilding or CityInteractionMode.PlaceBuilding)
             CancelModes(keepSelection: true);

@@ -28,6 +28,20 @@ public static class ShopBuildingDescriptions
         _ => "Single target"
     };
 
+    public static string Summary(string kind) => kind switch
+    {
+        "farm" => "Produces food and gold",
+        "market" => "Earns gold and supplies food",
+        "barracks" => "Produces melee units",
+        "archery" => "Produces ranged units",
+        "stables" => "Produces fast cavalry",
+        "workshop" => "Produces siege rams",
+        "tower" => "Shoots at enemy units",
+        "magicTower" => "Blasts enemy units with magic",
+        "wall" => "Blocks movement",
+        _ => ""
+    };
+
     public static string TextFor(string kind, GameConfigRoot config)
     {
         var b = config.Buildings[kind];

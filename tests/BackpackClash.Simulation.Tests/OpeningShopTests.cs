@@ -25,6 +25,10 @@ public sealed class OpeningShopTests
         var choices = 0;
         foreach (var kind in kinds)
         {
+            var summary = ShopBuildingDescriptions.Summary(kind);
+            Assert.False(string.IsNullOrWhiteSpace(summary));
+            Assert.DoesNotContain(summary, char.IsDigit);
+            Assert.DoesNotContain('\n', summary);
             Assert.Contains("HP", ShopBuildingDescriptions.TextFor(kind, config));
             foreach (var option in BuildingUpgrade.UpgradeOptions(config, kind))
             {

@@ -68,7 +68,7 @@ public partial class FoodCheck : Node
             await Press("Military");
             var card = Find<Button>("Shop_barracks");
             var description = (Label)card.FindChild("DescriptionSlot", true, false);
-            Require(description.Text.Contains("Requires 4 Food") &&
+            Require(card.TooltipText.Contains("Requires 4 Food") &&
                 description.GetLineCount() <= description.GetVisibleLineCount() &&
                 card.GetGlobalRect().Encloses(description.GetGlobalRect()), "Shop description clipped");
             CheckRow(card.GetParent<Control>());
@@ -91,6 +91,8 @@ public partial class FoodCheck : Node
             builder.SelectBuilding("farm-3");
             map.RefreshAfterCommand();
             await Frames();
+            await Point(main.FindChildren("*", "Button", true, false).OfType<Button>()
+                .Single(b => b.IsVisibleInTree() && b.Text == "Upgrades"), true);
             var upgrade = main.FindChildren("*", "Button", true, false).OfType<Button>()
                 .First(b => b.IsVisibleInTree() && b.Text.StartsWith("Plantation"));
             await Point(upgrade, false);
