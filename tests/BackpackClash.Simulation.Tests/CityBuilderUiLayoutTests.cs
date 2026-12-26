@@ -25,8 +25,8 @@ public sealed class CityBuilderUiLayoutTests
     {
         Assert.Equal(48, CityBuilderUiLayout.HudHeightPx);
         Assert.Equal(56f, CityBuilderUiLayout.ShopPreviewSize);
-        Assert.Equal(200f, CityBuilderUiLayout.ShopButtonMinWidth);
-        Assert.Equal(140f, CityBuilderUiLayout.ShopButtonMinHeight);
+        Assert.Equal(264f, CityBuilderUiLayout.ShopButtonMinWidth);
+        Assert.Equal(176f, CityBuilderUiLayout.ShopButtonMinHeight);
         Assert.Equal(28f, CityBuilderUiLayout.ShopIconSize);
     }
 

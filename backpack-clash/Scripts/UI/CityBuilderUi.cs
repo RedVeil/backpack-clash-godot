@@ -27,6 +27,7 @@ public partial class CityBuilderUi : CanvasLayer
     private ScrollContainer _shopScroll = null!;
     private HBoxContainer _shopRow = null!;
     private HBoxContainer _categoryRow = null!;
+    private HBoxContainer _upgrades = null!;
     private HBoxContainer _selectionRow = null!;
     private Label? _moveFee;
     private Label _selectionTitle = null!;
@@ -402,6 +403,12 @@ public partial class CityBuilderUi : CanvasLayer
 
     private void RefreshSelectionRow()
     {
+        _upgrades.Visible = false;
+        foreach (var child in _upgrades.GetChildren())
+        {
+            _upgrades.RemoveChild(child);
+            child.QueueFree();
+        }
         _moveFee = null;
         _shown = null;
         _hoverCommand = null;
@@ -449,7 +456,8 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionRow.Visible = true;
         var buildingDef = _session.Config.Buildings[selected.Kind];
         _selectionTitle.Text = buildingDef.Label;
-        _selectionTitle.TooltipText = _interaction.Influence?.Details ?? "";
+        _selectionTitle.TooltipText = (ShopBuildingDescriptions.TextFor(selected.Kind, _session.Config)
+            + "\n" + _interaction.Influence?.Details).TrimEnd();
         var moveFee = PlacementRuntime.MoveFee(_interaction.Run, selected);
         var moveBtn = ActionButton($"Move ({moveFee}g)", () =>
         {
@@ -466,30 +474,57 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionActions.AddChild(moveBtn);
         AddPriorities(selected);
 
-        foreach (var upgrade in BuildingUpgrade.UpgradeOptions(_session.Config, selected.Kind))
-        {
-            var into = upgrade.Into;
-            var preview = GameplayCommands.Evaluate(
-                _interaction.Run, new UpgradeBuildingCommand(selected.Id, into));
-            var label = _session.Config.Buildings[into].Label;
-            var btn = new Button
-            {
-                Text = $"{label} ({upgrade.Cost}g)",
-                Disabled = !preview.Legal,
-            };
-            btn.TooltipText = preview.Legal ? FoodView.Card(_session.Config, into) : preview.Message ?? "";
-            PreviewOnHover(btn, new UpgradeBuildingCommand(selected.Id, into));
-            btn.Pressed += () =>
-            {
-                if (_interaction!.TryUpgradeSelected(into))
-                {
-                    _map?.RefreshAfterCommand();
-                }
-            };
-            _selectionActions.AddChild(btn);
-        }
+        if (ShopCatalog.IsUnfinished(_session.Config, selected.Kind))
+            _selectionActions.AddChild(InfoChip("Support unavailable"));
+        else
+            ShowUpgrades(_interaction.Run, selected);
 
         _selectionActions.AddChild(ActionButton("Cancel", CancelAll));
+    }
+
+    private void ShowUpgrades(RunState run, PlacedBuilding selected)
+    {
+        foreach (var option in BuildingUpgrade.UpgradeOptions(run.Config, selected.Kind))
+        {
+            if (ShopCatalog.IsUnfinished(run.Config, option.Into)) continue;
+            if (!_upgrades.Visible)
+            {
+                _upgrades.Visible = true;
+                var guide = new Label
+                {
+                    Text = "Permanent upgrade\nBase stats\nCurrent → new",
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                guide.AddThemeFontSizeOverride("font_size", 14);
+                guide.AddThemeColorOverride("font_color", new Color("ffce83"));
+                guide.AddThemeConstantOverride("outline_size", 5);
+                _upgrades.AddChild(guide);
+            }
+
+            var command = new UpgradeBuildingCommand(selected.Id, option.Into);
+            var preview = GameplayCommands.Evaluate(run, command);
+            var changes = ShopBuildingDescriptions.Compare(run.Config, selected.Kind, option.Into);
+            var button = new Button
+            {
+                Name = $"Upgrade_{option.Into}",
+                Text = $"{option.Label}  ·  {option.Cost}g" + (preview.Legal ? "" :
+                    preview.Code == "insufficient-gold" ? $"  ·  Need {option.Cost - run.City.Gold}g more" : "  ·  Unavailable")
+                    + "\n" + changes,
+                Disabled = !preview.Legal,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                TooltipText = ((preview.Message ?? "") + "\n" + ShopBuildingDescriptions.TextFor(option.Into, run.Config)).Trim(),
+            };
+            StyleShopButton(button);
+            button.AddThemeFontSizeOverride("font_size", 14);
+            button.AddThemeColorOverride("font_disabled_color", new Color("bfc6ce"));
+            PreviewOnHover(button, command);
+            button.Pressed += () =>
+            {
+                if (_interaction!.TryUpgradeSelected(option.Into))
+                    _map?.RefreshAfterCommand();
+            };
+            _upgrades.AddChild(button);
+        }
     }
 
     private void CancelAll()
@@ -659,6 +694,14 @@ public partial class CityBuilderUi : CanvasLayer
         _selectionActions.AddThemeConstantOverride("separation", 6);
         _selectionRow.AddChild(_selectionActions);
         dock.AddChild(_selectionRow);
+        _upgrades = new HBoxContainer
+        {
+            Name = "UpgradeChoices", Visible = false, MouseFilter = Control.MouseFilterEnum.Stop,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        _upgrades.AddThemeConstantOverride("separation", 8);
+        _upgrades.AddToGroup("map_ui");
+        dock.AddChild(_upgrades);
 
         _shopScroll = new ScrollContainer
         {
@@ -762,6 +805,24 @@ public partial class CityBuilderUi : CanvasLayer
         }
     }
 
+    private static void StyleShopButton(Button button)
+    {
+        foreach (var (state, background, accent) in new[]
+        {
+            ("normal", "1c2935", "52758a"), ("hover", "283e51", "ffd37b"),
+            ("pressed", "284448", "83e5c1"), ("disabled", "292d34", "535964")
+        })
+        {
+            var style = new StyleBoxFlat
+            {
+                BgColor = new Color(background), BorderColor = new Color(accent), BorderWidthTop = 3,
+                ContentMarginTop = 6, ContentMarginBottom = 6
+            };
+            style.SetCornerRadiusAll(5);
+            button.AddThemeStyleboxOverride(state, style);
+        }
+    }
+
     private Button CreateShopBuildingButton(
         string kind,
         BuildingDefinition def,
@@ -783,6 +844,7 @@ public partial class CityBuilderUi : CanvasLayer
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
 
+        StyleShopButton(btn);
         var pad = (int)CityBuilderUiLayout.ShopCardPaddingPx;
         var margins = new MarginContainer
         {
@@ -834,7 +896,7 @@ public partial class CityBuilderUi : CanvasLayer
         };
         titleColumn.AddThemeConstantOverride("separation", 2);
         titleColumn.AddChild(CreateShopTitleLabel(def.Label));
-        titleColumn.AddChild(CreateShopPriceLabel(def.Cost));
+        titleColumn.AddChild(CreateShopPriceLabel(def.Cost, affordable));
         top.AddChild(titleColumn);
 
         card.AddChild(top);
@@ -853,9 +915,10 @@ public partial class CityBuilderUi : CanvasLayer
             SizeFlagsStretchRatio = CityBuilderUiLayout.ShopCardBottomStretchRatio,
             CustomMinimumSize = new Vector2(0, CityBuilderUiLayout.ShopCardDescriptionHeightPx),
         };
-        description.AddThemeFontSizeOverride("font_size", 11);
+        description.AddThemeFontSizeOverride("font_size", 13);
         description.AddThemeColorOverride("font_color", new Color(0.82f, 0.82f, 0.78f));
-        btn.TooltipText = description.Text;
+        btn.TooltipText = description.Text + (def.IsMilitary
+            ? "\nShortages, scars and blocked exits can delay deployment." : "");
         card.AddChild(description);
 
         margins.AddChild(card);
@@ -880,17 +943,17 @@ public partial class CityBuilderUi : CanvasLayer
         return label;
     }
 
-    private static Label CreateShopPriceLabel(double cost)
+    private static Label CreateShopPriceLabel(double cost, bool affordable)
     {
         var label = new Label
         {
-            Text = $"{cost}g",
+            Text = affordable ? $"{cost}g" : $"{cost}g · Need gold",
             MouseFilter = Control.MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Left,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         label.AddThemeFontSizeOverride("font_size", 13);
-        label.AddThemeColorOverride("font_color", new Color(0.95f, 0.78f, 0.22f));
+        label.AddThemeColorOverride("font_color", affordable ? new Color("f5c739") : new Color("ff9880"));
         return label;
     }
 

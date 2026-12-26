@@ -93,7 +93,7 @@ public sealed class CityBuilderInteraction
 
     public void TogglePlace(string kind)
     {
-        if (!ShopCatalog.IsShopKind(Run.Config, kind)) return;
+        if (!ShopCatalog.CanBuy(Run.Config, kind)) return;
         if (Mode == CityInteractionMode.PlaceBuilding && PlacementKind == kind)
         {
             CancelModes(keepSelection: false);
@@ -105,7 +105,7 @@ public sealed class CityBuilderInteraction
 
     public void BeginPlace(string kind)
     {
-        if (!ShopCatalog.IsShopKind(Run.Config, kind)) return;
+        if (!ShopCatalog.CanBuy(Run.Config, kind)) return;
         SelectedBuildingId = null;
         PlacementKind = kind;
         PlacementRotation = 0;
