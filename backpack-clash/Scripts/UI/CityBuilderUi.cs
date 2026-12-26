@@ -554,13 +554,7 @@ public partial class CityBuilderUi : CanvasLayer
         _legendPanel.AddToGroup("map_ui");
         var legendVBox = new VBoxContainer();
         _legendPanel.AddChild(legendVBox);
-        foreach (var kind in TerrainKinds.All)
-        {
-            var row = new HBoxContainer();
-            row.AddChild(new ColorRect { CustomMinimumSize = new Vector2(16, 16), Color = MapPalette.Terrain(kind) });
-            row.AddChild(new Label { Text = kind });
-            legendVBox.AddChild(row);
-        }
+        TerrainVisuals.AddLegend(legendVBox);
 
         legendToggle.Pressed += () => _legendPanel.Visible = !_legendPanel.Visible;
         legendStack.AddChild(_legendPanel);
@@ -966,7 +960,7 @@ public partial class CityBuilderUi : CanvasLayer
         var grid = new CheckBox { Text = "Grid lines" };
         grid.Toggled += on => { if (_map is not null) _map.Overlay.ShowGridLines = on; };
         v.AddChild(grid);
-        var own = new CheckBox { Text = "Ownership overlays", ButtonPressed = true };
+        var own = new CheckBox { Text = "Ownership borders", ButtonPressed = true };
         own.Toggled += on => { if (_map is not null) _map.Terrain.ShowOwnershipOverlay = on; };
         v.AddChild(own);
 

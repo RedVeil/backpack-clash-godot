@@ -144,20 +144,9 @@ public partial class MapViewerUi : CanvasLayer
         v.AddChild(_frontierCount);
 
         v.AddChild(new Label { Text = "Terrain legend" });
-        foreach (var kind in TerrainKinds.All)
-        {
-            var row = new HBoxContainer();
-            var swatch = new ColorRect
-            {
-                CustomMinimumSize = new Vector2(18, 18),
-                Color = MapPalette.Terrain(kind),
-            };
-            row.AddChild(swatch);
-            row.AddChild(new Label { Text = kind, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
-            v.AddChild(row);
-        }
+        TerrainVisuals.AddLegend(v);
 
-        _ownershipToggle = new CheckBox { Text = "Ownership overlays", ButtonPressed = true };
+        _ownershipToggle = new CheckBox { Text = "Ownership borders", ButtonPressed = true };
         _ownershipToggle.Toggled += on =>
         {
             if (_map is not null) _map.Terrain.ShowOwnershipOverlay = on;
