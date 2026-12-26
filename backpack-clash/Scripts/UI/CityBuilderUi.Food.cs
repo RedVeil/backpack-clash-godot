@@ -91,7 +91,8 @@ public partial class CityBuilderUi
         if (_projected != null) details += "\n" + view.Projection;
         _foodInfo.Text = details.Trim();
         if (_interaction.SelectedBuildingId == focus && focus != null && _projected == null && view.Food.Consumers.ContainsKey(focus))
-            _selectionTitle.TooltipText = view.Inspect(focus, true) + "\nFood speed excludes scars and output blocks.\n" +
+            _selectionTitle.TooltipText = ShopBuildingDescriptions.TextFor(view.Sites[focus].Kind, run.Config) + "\n" +
+                view.Inspect(focus, true) + "\nFood speed excludes scars and output blocks.\n" +
                 _interaction.Influence?.Details;
     }
 

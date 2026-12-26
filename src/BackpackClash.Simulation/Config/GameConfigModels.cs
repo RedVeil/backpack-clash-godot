@@ -51,6 +51,7 @@ public sealed record UnitDefinition(
     double? AcquisitionRange)
 {
     public bool IsMilitary => AttackKind is not null;
+    public bool TargetsUnits => Order == UnitOrderKind.Hunt || PeelToUnits;
 }
 
 public sealed record BuildingDefinition(

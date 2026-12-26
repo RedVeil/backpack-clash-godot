@@ -139,6 +139,8 @@ public static partial class GameplayCommands
         if (closed is not null) return closed;
         if (!ShopCatalog.IsShopKind(run.Config, command.Kind))
             return Rejection("not-shop-kind", "Only shop buildings can be bought.", new CommandQuote());
+        if (ShopCatalog.IsUnfinished(run.Config, command.Kind))
+            return Rejection("unfinished", "Support effects are unavailable.", new CommandQuote());
         var facing = BuildingPlacement.FacingAt(
             run.Config.Buildings[command.Kind].Footprint, command.Rot, 0);
         var cost = BuildingCatalog.RequireBuilding(run.Config, command.Kind).Cost;
@@ -280,6 +282,8 @@ public static partial class GameplayCommands
         var current = FindBuilding(run, command.BuildingId);
         if (current is null)
             return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
+        if (ShopCatalog.IsUnfinished(run.Config, current.Kind) || ShopCatalog.IsUnfinished(run.Config, command.Into))
+            return Rejection("unfinished", "Support effects are unavailable.", new CommandQuote());
         var option = BuildingUpgrade.UpgradeOptions(run.Config, current.Kind)
             .FirstOrDefault(row => row.Into == command.Into);
         var output = MilitaryOutputCells(run, current.Kind, current.Cells, current.Rot, current.Facing);

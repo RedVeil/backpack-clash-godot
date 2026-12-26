@@ -8,7 +8,7 @@ internal sealed partial class CombatWorld
 {
     private static readonly GridCoord[] Cardinals = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
 
-    private static bool TargetsUnits(Fighter u) => u.Spec.Order == UnitOrderKind.Hunt || u.Spec.PeelToUnits;
+    private static bool TargetsUnits(Fighter u) => u.Spec.TargetsUnits;
 
     private int BuildingRank(Fighter u, Structure b) => u.Spec.Order switch
     {

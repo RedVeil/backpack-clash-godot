@@ -28,7 +28,8 @@ public static class ShopCategories
         var list = new List<string>();
         foreach (var kind in shop.Kinds)
         {
-            if (!config.Buildings.TryGetValue(kind, out var def)) continue;
+            if (!ShopCatalog.CanBuy(config, kind)) continue;
+            var def = config.Buildings[kind];
             if (CategoryFor(def, kind) == category)
                 list.Add(kind);
         }

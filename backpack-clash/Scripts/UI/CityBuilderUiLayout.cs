@@ -7,11 +7,11 @@ namespace BackpackClash.UI;
 public static class CityBuilderUiLayout
 {
     public const int HudHeightPx = 48;
-    public const float ShopButtonMinWidth = 200f;
-    public const float ShopButtonMinHeight = 140f;
+    public const float ShopButtonMinWidth = 230f;
+    public const float ShopButtonMinHeight = 124f;
     public const float ShopCardPaddingPx = 6f;
     public const float ShopCardTopSectionHeightPx = 77f;
-    public const float ShopCardDescriptionHeightPx = 51f;
+    public const float ShopCardDescriptionHeightPx = 30f;
     public const float ShopCardTopStretchRatio = 3f;
     public const float ShopCardBottomStretchRatio = 2f;
     /// <summary>Fallback draw area when layout has not resolved shop preview size yet.</summary>
