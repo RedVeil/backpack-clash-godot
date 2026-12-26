@@ -30,7 +30,7 @@ public class SpawnProtectionTests
     private static BattleSession OpenBattle()
     {
         var commitment = ActiveRun().Commitment!;
-        Assert.Equal(BattlefieldRulesValidation.SandMovementCombatRulesV4,
+        Assert.Equal(BattlefieldRulesValidation.SandMovementCombatRulesV5,
             commitment.Prepared.Prepared.Procedural.Battlefield.CombatRules);
         return commitment.Combat;
     }

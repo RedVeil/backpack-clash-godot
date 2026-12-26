@@ -1,4 +1,5 @@
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.Sides;
 
 namespace BackpackClash.Simulation.SandMovement;
 
@@ -15,8 +16,11 @@ public sealed partial class SandMovementResolver
             {
                 var rival = _claim[cell];
                 if (rival < 0 || rival == u) continue;
-                // The projected anchor always uses the top of the rightmost column, even on odd ticks.
-                var projected = EvaluationAnchor(_input[rival].Candidates[_units[rival].Rank].DestinationCells, 0);
+                // The callback consumes a world coordinate, even when priority uses forward depth.
+                bool reflect = options.SideRelativePriority && _input[rival].Side == BattleSide.Enemy;
+                var projected = EvaluationAnchor(_input[rival].Candidates[_units[rival].Rank].DestinationCells, 0,
+                    reflect ? _width : 0);
+                if (reflect) projected = new(_width - 1 - projected.X, projected.Y);
                 if (!shouldStay(new(_input[u], _input[rival], _input[u].Candidates[unit.Rank], projected))) break;
                 unit.Status = Status.Stay;
                 _rejected++;

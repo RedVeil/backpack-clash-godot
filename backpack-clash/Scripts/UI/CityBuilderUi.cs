@@ -16,6 +16,10 @@ public partial class CityBuilderUi : CanvasLayer
     private MapSession? _session;
 
     private Button _fight = null!;
+    private Button _deployment = null!;
+    private RunState? _deploymentRun;
+    private IReadOnlyList<DeploymentWarning> _warnings = [];
+    private int _warningIndex;
     private Label _goldLabel = null!;
     private Label _roundLabel = null!;
     private Label _freeLandLabel = null!;
@@ -339,8 +343,50 @@ public partial class CityBuilderUi : CanvasLayer
         RefreshFood();
         _goldLabel.Text = $"Gold: {(int)_session.Gold}";
         var run = _session.Run;
+        RefreshDeployment(run);
         _roundLabel.Text = $"Round {run.Round}    Wins {run.Wins}/{run.Config.WinsToEnd}    Losses {run.Losses}/{run.Config.LossesToEnd}";
         _freeLandLabel.Text = $"Free land unlocks: {_session.FreeLandUnlocks}";
+    }
+
+    private void RefreshDeployment(RunState run)
+    {
+        if (ReferenceEquals(_deploymentRun, run)) return;
+        _deploymentRun = run;
+        _warnings = DeploymentPreview.Inspect(run);
+        _warningIndex = 0;
+        _deployment.Visible = _warnings.Count > 0;
+        if (!_deployment.Visible) return;
+        var summary = _warnings[0].Risk switch
+        {
+            DeploymentRisk.Blocked => "Exit blocked",
+            DeploymentRisk.Sealed => "No route",
+            DeploymentRisk.Detour => "Detour",
+            _ => "Shared exit",
+        };
+        _deployment.Text = $"! {summary}" + (_warnings.Count > 1 ? $" +{_warnings.Count - 1}" : "");
+        _deployment.SelfModulate = _warnings[0].Risk == DeploymentRisk.Blocked
+            ? new Color("ff9980") : new Color("ffcf80");
+        _deployment.TooltipText = string.Join("\n", _warnings.Select(w => WarningText(run, w))) +
+            "\nClick to select each affected building.";
+    }
+
+    private static string WarningText(RunState run, DeploymentWarning warning)
+    {
+        var site = run.City.Buildings.First(b => b.Id == warning.BuildingId);
+        var position = warning.Exit is { } c ? $" ({c.X}, {c.Y})" : "";
+        return $"{run.Config.Buildings[site.Kind].Label}{position} — {warning.Message}";
+    }
+
+    private void InspectDeployment()
+    {
+        if (_interaction == null || _warnings.Count == 0) return;
+        var warning = _warnings[_warningIndex];
+        _warningIndex = (_warningIndex + 1) % _warnings.Count;
+        _interaction.CancelModes();
+        _interaction.SelectBuilding(warning.BuildingId);
+        _map!.NotifyInteractionChanged();
+        _map.Overlay.SetSelection(warning.Exit?.X, warning.Exit?.Y);
+        _statusLine.Text = WarningText(_interaction.Run, warning);
     }
 
     private void RefreshMoveFee()
@@ -580,11 +626,15 @@ public partial class CityBuilderUi : CanvasLayer
         _shortage.AddThemeColorOverride("font_color", new Color("ffbf73"));
         _shortage.AddThemeConstantOverride("outline_size", 5);
         legendRow.AddChild(_shortage);
+        _deployment = new Button { Name = "DeploymentWarning", Visible = false };
+        _deployment.AddToGroup("map_ui");
+        _deployment.Pressed += InspectDeployment;
+        legendRow.AddChild(_deployment);
         _fight = new Button
         {
             Name = "Fight", Text = "Fight", CustomMinimumSize = new Vector2(158, 48),
             SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
-            TooltipText = "Commit this city and fight a local mirror. Draws count as losses.",
+            TooltipText = "Commit this city and fight. Clear blocked exits first. Draws count as losses.",
         };
         _fight.AddToGroup("map_ui");
         _fight.AddThemeFontSizeOverride("font_size", 22);

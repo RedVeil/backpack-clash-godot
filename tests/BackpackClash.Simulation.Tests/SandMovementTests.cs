@@ -44,6 +44,24 @@ public sealed partial class SandMovementTests
     }
 
     [Fact]
+    public void RelativePriorityKeepsTheSameWinnerAfterReflectionAndInputReordering()
+    {
+        var relative = new SandResolverOptions(SideRelativePriority: true);
+        // On the 12-column field the attacker is 7 columns from home, the defender 2.
+        var left = East("attacker", 7);
+        var right = West("defender", 9) with { Side = BattleSide.Enemy };
+        var reflectedLeft = East("defender", 2);
+        var reflectedRight = West("attacker", 4) with { Side = BattleSide.Enemy };
+        Assert.Equal("defender", Assert.Single(Resolve([left, right]).Accepted).Id.Name);
+        foreach (var pair in new[] { new[] { left, right }, new[] { reflectedLeft, reflectedRight } })
+        {
+            Assert.Equal("attacker", Assert.Single(Resolve(pair, options: relative).Accepted).Id.Name);
+            Array.Reverse(pair);
+            Assert.Equal("attacker", Assert.Single(Resolve(pair, options: relative).Accepted).Id.Name);
+        }
+    }
+
+    [Fact]
     public void IsolatedMove_ReportsFinalEmptyPassAndLeavesInputUntouched()
     {
         var unit = East(5, 2);

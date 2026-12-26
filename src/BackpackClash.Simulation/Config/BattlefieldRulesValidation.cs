@@ -13,6 +13,7 @@ public static class BattlefieldRulesValidation
     public const string SandMovementCombatRulesV2 = "procedural-combat:full-map-v2-sand-movement-v2";
     public const string SandMovementCombatRulesV3 = "procedural-combat:full-map-v2-sand-movement-v3";
     public const string SandMovementCombatRulesV4 = "procedural-combat:full-map-v2-sand-movement-v4";
+    public const string SandMovementCombatRulesV5 = "procedural-combat:full-map-v2-sand-movement-v5";
 
     public static bool IsFullMapCombatRules(string? value) =>
         value is FullMapCombatRules or FullMapCombatRulesV2;
@@ -22,7 +23,7 @@ public static class BattlefieldRulesValidation
 
     public static bool IsSandMovementCombatRules(string? value) =>
         value is SandMovementCombatRules or SandMovementCombatRulesV2 or SandMovementCombatRulesV3
-            or SandMovementCombatRulesV4;
+            or SandMovementCombatRulesV4 or SandMovementCombatRulesV5;
 
     public static bool SupportedCombatRulesValue(string? value) =>
         value is "procedural-combat:v1"

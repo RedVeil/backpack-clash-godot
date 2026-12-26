@@ -57,7 +57,8 @@ public readonly record struct SandRemainStationaryContext(
 public sealed record SandResolverOptions(
     int MaxPasses = SandMovementResolver.DefaultMaxPasses,
     bool Diagnostics = false,
-    Func<SandRemainStationaryContext, bool>? ShouldRemainStationary = null);
+    Func<SandRemainStationaryContext, bool>? ShouldRemainStationary = null,
+    bool SideRelativePriority = false);
 
 public sealed record SandResolutionResult(
     IReadOnlyList<SandResolvedMove> Accepted,
