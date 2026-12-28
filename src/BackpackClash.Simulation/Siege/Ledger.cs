@@ -25,9 +25,36 @@ public sealed class Ledger
         return _kingdom with { Posts = _kingdom.Posts.RemoveAll(marked.Contains) };
     }
 
+    // Explicit, undoable recovery. Preserve earlier orders first, rebuild the
+    // ledger from sources up, then withdraw only invalid posts.
+    public Kingdom Trim()
+    {
+        var next = _kingdom;
+        foreach (var b in _kingdom.City)
+            foreach (var p in b.Recipes) next = next.Set(b.Id, p, 0);
+        var supply = new Ledger(next);
+        var net = Goods.ToDictionary(p => p, supply.Net);
+        foreach (var b in _kingdom.City.OrderBy(b => b.Kind))
+        {
+            int room = b.Limit;
+            foreach (var p in b.Recipes)
+            {
+                int n = Math.Min(room, b.Order(p));
+                var inputs = p.Craft().Needs;
+                while (n > 0 && inputs.Any(x => p.Cost(x.Input, x.Amount, n) > net[x.Input])) n--;
+                foreach (var (input, amount) in inputs) net[input] -= p.Cost(input, amount, n);
+                if (p < Product.Militia) net[p] += n;
+                next = next.Set(b.Id, p, n);
+                room -= n;
+            }
+        }
+        return new Ledger(next).WithdrawMarked();
+    }
+
     public Ledger(Kingdom k)
     {
         _kingdom = k;
+        if (k.City.IsEmpty) Errors.Add(new("Place your free Keep first."));
         foreach (var b in k.City)
         {
             var spec = b.Kind.Spec();
@@ -37,7 +64,7 @@ public sealed class Ledger
             {
                 Entries.Add(new(b, p, b.Order(p), p));
                 foreach (var (input, amount) in p.Craft().Needs)
-                    Entries.Add(new(b, input, -amount * b.Order(p), p));
+                    Entries.Add(new(b, input, -p.Cost(input, amount, b.Order(p)), p));
             }
             if (b.First + b.Second > b.Limit)
                 Errors.Add(new($"Cut {b.Kind.Title()} #{b.Id} to {b.Limit} total.", b));
@@ -49,10 +76,10 @@ public sealed class Ledger
         var remaining = Troops.ToDictionary(p => p, Made);
         foreach (var post in k.Posts)
         {
-            bool excess = --remaining[post.Unit] < 0;
+
             if (k.Blocked(post) != null || post.Cells.Any(c => !taken.Add(c.Index())))
                 Errors.Add(new($"Blocked {post.Unit} • erase or move.", Post: post));
-            else if (excess)
+            else if (--remaining[post.Unit] < 0)
                 Errors.Add(new($"Excess {post.Unit} • erase or recruit.", Post: post));
         }
     }

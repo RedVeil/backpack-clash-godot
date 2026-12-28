@@ -1,4 +1,3 @@
-using BackpackClash.Map;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Saves;
 using BackpackClash.Simulation.Siege;
@@ -17,19 +16,34 @@ public partial class CastleSiege : Node2D
     private Settings _settings = new();
     private Page _page;
     private Overlay _overlay;
-    private bool _away, _pan, _paint, _erase, _changed, _paused, _follow, _reportAway;
+    private bool _away, _pan, _paint, _erase, _changed, _paused, _reportAway;
     private int _speed = 1, _rotation, _selected, _scroll, _reportScroll;
     private Site? _build;
     private int? _move;
     private Product? _brush;
     private Product _resource;
-    private Vector2 _pointer, _offset;
-    private float _zoom = 1;
+    private Vector2 _pointer;
+    private sealed class Camera
+    {
+        public Vector2 Offset;
+        public float Zoom = 1;
+    }
+    private Camera[] _cameras = [new(), new(), new()];
+    private Camera View => _max.HasValue ? _expanded : _cameras[Planning ? 0 : _away ? 1 : 2];
+    private float _zoom { get => View.Zoom; set => View.Zoom = value; }
+    private Vector2 _offset { get => View.Offset; set => View.Offset = value; }
+    private int _size = 1;
+    private bool _box;
+    private GridCoord? _anchor;
+    private bool? _max;
+    private Camera _expanded = new();
+    private readonly Control[] _windows = new Control[2];
+    private CanvasItem _surface = null!;
+    private bool Founding => Planning && _game.Player.City.IsEmpty;
     private double _clock, _noticeTime;
     private string _notice = "", _error = "";
     private readonly List<(Rect2 Area, Action Action, string Hint)> _buttons = [];
     private Action<float>? _slide;
-    private readonly IsometricGrid _iso = new();
     private Kingdom City => _away ? _game.Cpu : _game.Player;
     private Front Field => _away ? _game.Away : _game.Home;
     private bool Planning => _game.Phase == Phase.Planning;
@@ -38,33 +52,51 @@ public partial class CastleSiege : Node2D
     {
         get
         {
-            var v = (_pointer - Center - _offset) / ScaleFactor;
-            var (x, y) = _iso.WorldToGridFloat(v.X, v.Y);
-            return new(Mathf.RoundToInt(x + 26.5f), Mathf.RoundToInt(y + 10));
+            var v = _pointer - Center - _offset;
+            return new(Mathf.RoundToInt(v.Cross(AxisY) / AxisX.Cross(AxisY) + 26.5f),
+                Mathf.RoundToInt(AxisX.Cross(v) / AxisX.Cross(AxisY) + 10));
         }
     }
 
-    private static readonly Vector2 Center = new(477, 352);
-    private float ScaleFactor => 0.385f * _zoom;
-    private Vector2 Project(float x, float y)
-    {
-        var world = _iso.LogicalCenterToWorld(x - 26, y - 9.5);
-        return new Vector2(world.X, world.Y) * ScaleFactor;
-    }
+    private Vector2 Center => Planning ? new(477, 352) : new(515, WindowHeight / 2f + 6);
+    private int WindowHeight => _max.HasValue ? 656 : 328;
+    private Vector2 AxisX => (Planning ? new Vector2(14, 4.45f) : new Vector2(17, .7f)) * _zoom;
+    private Vector2 AxisY => (Planning ? new Vector2(-8, 13) : new Vector2(-4, 12.25f)) * _zoom;
+    private Vector2 Project(float x, float y) => AxisX * (x - 26.5f) + AxisY * (y - 10);
     private Vector2 Pos(GridCoord c) => Center + _offset + Project(c.X, c.Y);
-    private bool OnMap => _pointer.X < 954 && _pointer.Y is >= 66 and < 644;
+    private bool OnMap => Planning ? _pointer.X < 954 && _pointer.Y is >= 66 and < 644 :
+        _pointer.X < 1030 && _pointer.Y >= 64;
+    private Vector2 MapPointer => Planning ? _pointer : _pointer - new Vector2(0, _max.HasValue || _away ? 64 : 392);
+    private void SelectCamera() { if (!Planning) _away = _max ?? _pointer.Y < 392; }
     private void Fit() { _offset = default; _zoom = 1; }
     private void Focus(GridCoord at)
     {
         _zoom = 2.25f;
         _offset = -Project(at.X, at.Y);
-        _follow = false;
     }
 
     public override void _Ready()
     {
-        GetWindow().Title = "Castle Siege   •   Prototype B";
-        _store = new(ProjectSettings.GlobalizePath("user://prototype-b/castle-siege-v1"));
+        GetWindow().Title = "Castle Siege   •   Living Kingdoms   /   B2";
+        _surface = this;
+        for (int i = 0; i < _windows.Length; i++)
+        {
+            bool away = i == 0;
+            var panel = new Control { ClipContents = true, ShowBehindParent = true, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _windows[i] = panel;
+            AddChild(panel);
+            panel.Draw += () =>
+            {
+                if (Planning) return;
+                bool previous = _away;
+                _away = away;
+                _surface = panel;
+                Map();
+                _surface = this;
+                _away = previous;
+            };
+        }
+        _store = new(ProjectSettings.GlobalizePath("user://prototype-b/living-kingdoms-v2"));
         _game = new(_settings);
         try
         {
@@ -107,6 +139,7 @@ public partial class CastleSiege : Node2D
 
     private void Refresh()
     {
+        if (Founding && !_away || _build == Site.Keep) PageTo(Page.Build);
         _ledger = new(_game.Player);
         QueueRedraw();
     }
@@ -116,7 +149,7 @@ public partial class CastleSiege : Node2D
         if (!_game.Edit(action, stroke && _changed)) return;
         if (stroke) _changed = true;
         Refresh();
-        Save();
+        if (!stroke) Save();
     }
 
     private void Note(string message)
@@ -128,6 +161,7 @@ public partial class CastleSiege : Node2D
 
     private void ToolsOff()
     {
+        _anchor = null;
         _slide = null;
         _paint = _erase = _changed = false;
         _brush = null;
@@ -140,14 +174,29 @@ public partial class CastleSiege : Node2D
     {
         ToolsOff();
         _page = page;
+        // Returning from scouting via Build, Orders or a resource must always
+        // restore the placement tool while the kingdom has no Keep.
+        if (Founding && !_away) { _page = Page.Build; _build = Site.Keep; }
+    }
+
+    private void Expand(bool away)
+    {
+        _away = away;
+        if (_max.HasValue) { _max = null; return; }
+        _max = away;
+        var wave = Field.Units.Where(u => u.Invader && u.Health > 0).ToArray();
+        _expanded = new() { Zoom = 1.8f };
+        float x = wave.Length == 0 ? Field.Land.City[0].At.X : wave.Average(u => (float)u.At.X);
+        _offset = -Project(Math.Clamp(x, 16, 38), 10);
     }
 
     private void MapTo(bool away)
     {
+        if (!Planning) { _max = away; _away = away; return; }
         if (_away != away)
         {
-            if (_page != Page.Deploy) PageTo(Page.Deploy);
             _away = away;
+            if (_page != Page.Deploy || Founding) PageTo(Page.Deploy);
             Fit();
         }
     }
@@ -181,8 +230,9 @@ public partial class CastleSiege : Node2D
 
     private void ResetView()
     {
-        Fit();
-        _paused = _follow = _away = _reportAway = false;
+        _cameras = [new(), new(), new()];
+        _max = null;
+        _paused = _away = _reportAway = false;
         _overlay = Overlay.None;
         _clock = _noticeTime = 0;
         PageTo(Page.Deploy);
@@ -202,7 +252,6 @@ public partial class CastleSiege : Node2D
     {
         if (!_game.Commit()) { Note("Resolve all red orders first."); return; }
         ResetView();
-        _follow = true;
         if (!Fighting) _overlay = Overlay.Report;
         Save();
     }
@@ -224,40 +273,25 @@ public partial class CastleSiege : Node2D
         var motion = new Vector2((Input.IsKeyPressed(Key.A) ? 1 : 0) - (Input.IsKeyPressed(Key.D) ? 1 : 0),
             (Input.IsKeyPressed(Key.W) ? 1 : 0) - (Input.IsKeyPressed(Key.S) ? 1 : 0));
         if (motion != Vector2.Zero) Pan(motion * (float)delta * 480);
-        if (!Fighting) return;
-
-        if (!_paused)
+        if (!Fighting || _paused) return;
+        _clock += Math.Min(delta, 0.3) * _speed * TickRate;
+        while (_clock >= 1 && Fighting)
         {
-            _clock += Math.Min(delta, 0.3) * _speed * TickRate;
-            while (_clock >= 1 && Fighting)
-            {
-                _game.Step();
-                _clock--;
-                if (_game.Tick % 50 == 0) Save();
-            }
-            if (!Fighting)
-            {
-                _overlay = Overlay.Report;
-                _reportScroll = 0;
-                Save();
-            }
+            _game.Step();
+            _clock--;
+            if (_game.Tick % 50 == 0) Save();
         }
-        if (_follow)
+        if (!Fighting)
         {
-            var units = Field.Units.Where(u => u.Invader && u.Health > 0).ToArray();
-            if (units.Length > 0)
-            {
-                float t = Mathf.Min(1, (float)delta * 5);
-                _zoom = Mathf.Lerp(_zoom, 2.1f, t);
-                _offset = _offset.Lerp(-Project(units.Average(u => (float)u.At.X), units.Average(u => (float)u.At.Y)), t);
-            }
+            _overlay = Overlay.Report;
+            _reportScroll = 0;
+            Save();
         }
         QueueRedraw();
     }
 
     private void Pan(Vector2 by)
     {
-        _follow = false;
         var limit = new Vector2(455, 235) * _zoom;
         _offset = (_offset + by).Clamp(-limit, limit);
         QueueRedraw();
@@ -276,17 +310,23 @@ public partial class CastleSiege : Node2D
         {
             if (key.Keycode == Key.Escape)
             {
-                if (_overlay == Overlay.None) PageTo(Page.Deploy);
+                if (_overlay == Overlay.None)
+                {
+                    if (!Planning) _max = null;
+                    else if (Founding) MapTo(false);
+                    else PageTo(Page.Deploy);
+                }
                 else if (_overlay != Overlay.Recovery) _overlay = Overlay.None;
             }
             else if (_overlay == Overlay.None)
             {
                 switch (key.Keycode)
                 {
-                    case Key.Tab: MapTo(!_away); break;
+                    case Key.Tab when Planning: MapTo(!_away); break;
+                    case Key.Tab: Expand(_away); break;
                     case Key.R: _rotation = (_rotation + 1) % 4; break;
                     case Key.Space when Fighting: _paused = !_paused; break;
-                    case Key.F: Fit(); _follow = false; break;
+                    case Key.F: Fit(); break;
                     case Key.Z when key.CtrlPressed: Undo(); break;
                 }
             }
@@ -296,12 +336,13 @@ public partial class CastleSiege : Node2D
         if (input is not InputEventMouse mouse) return;
         var last = _pointer;
         _pointer = mouse.Position;
+        if (!_pan && OnMap) SelectCamera();
         QueueRedraw();
         if (mouse is InputEventMouseMotion)
         {
             if (_pan) Pan(_pointer - last);
             else if (_slide != null) _slide(_pointer.X);
-            else if ((_paint || _erase) && OnMap)
+            else if (_anchor == null && (_paint || _erase) && OnMap)
             {
                 var end = _pointer;
                 int steps = 1 + (int)(last.DistanceTo(end) / (6 * _zoom));
@@ -317,6 +358,10 @@ public partial class CastleSiege : Node2D
         if (mouse is not InputEventMouseButton click) return;
         if (!click.Pressed)
         {
+            if (_anchor != null && OnMap && _brush.HasValue && Planning && _overlay == Overlay.None)
+                Stamp(_brush.Value, Hover, false);
+            _anchor = null;
+            if (_changed) Save();
             _pan = _paint = _erase = _changed = false;
             _slide = null;
             return;
@@ -327,7 +372,7 @@ public partial class CastleSiege : Node2D
             if (_overlay == Overlay.Report) _reportScroll = Math.Max(0, _reportScroll + dir);
             else if (_overlay == Overlay.None)
             {
-                if (OnMap) Zoom(dir < 0 ? 1.18f : 1 / 1.18f, _pointer);
+                if (OnMap) Zoom(dir < 0 ? 1.18f : 1 / 1.18f, MapPointer);
                 else _scroll = Math.Max(0, _scroll + dir);
             }
             return;
@@ -340,12 +385,16 @@ public partial class CastleSiege : Node2D
         if (_overlay != Overlay.None || !OnMap) return;
         if (click.ButtonIndex == MouseButton.Middle) { _pan = true; return; }
         if (!Planning) return;
-        if (click.ButtonIndex == MouseButton.Right && !_brush.HasValue) { PageTo(Page.Deploy); return; }
+        if (Founding && !_away && click.ButtonIndex != MouseButton.Left) return;
+        if (click.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
+        if (click.ButtonIndex == MouseButton.Right && !_brush.HasValue &&
+            (_move.HasValue || !(_build is { } tool && (tool.Barrier() || tool.Tower())))) { PageTo(Page.Deploy); return; }
         _erase = click.ButtonIndex == MouseButton.Right;
         if (_brush.HasValue || _build.HasValue)
         {
-            _paint = _brush.HasValue || _build?.Barrier() == true && !_move.HasValue;
-            Paint(false);
+            _paint = _brush.HasValue || _build is { } site && (site.Barrier() || site.Tower()) && !_move.HasValue;
+            if (_box && _brush.HasValue && Hover.Inside()) _anchor = Hover;
+            else Paint(false);
         }
         else if (Hover.Inside() && City.At(Hover) is { } building) Inspect(building);
         else PageTo(Page.Deploy);
@@ -360,33 +409,48 @@ public partial class CastleSiege : Node2D
         Save();
     }
 
+    private IEnumerable<GridCoord> BrushTiles(GridCoord at)
+    {
+        if (_anchor is not { } a)
+            return Rectangle(at.Offset(-_size / 2, -_size / 2), _size, _size);
+        int x = Math.Clamp(at.X, 0, Width - 1), y = Math.Clamp(at.Y, 0, Height - 1);
+        return Rectangle(new(Math.Min(x, a.X), Math.Min(y, a.Y)), Math.Abs(x - a.X) + 1, Math.Abs(y - a.Y) + 1);
+    }
+
+    private Kingdom Fill(Product unit, HashSet<GridCoord> cells)
+    {
+        var stats = unit.Stats();
+        return _game.Player.Formation(unit, _away, cells.Where(c => _anchor == null ||
+            cells.Contains(c.Offset(stats.Width - 1, stats.Height - 1))));
+    }
+
+    private void Stamp(Product unit, GridCoord at, bool drag)
+    {
+        var cells = BrushTiles(at).ToHashSet();
+        if (_erase)
+        {
+            Change(k => k with { Posts = k.Posts.RemoveAll(p => p.Attack == _away && p.Cells.Any(cells.Contains)) }, true);
+            return;
+        }
+        var next = Fill(unit, cells);
+        if (!drag && next == _game.Player) Note(_game.Player.CanPaint(new(unit, at, _away)) ?? "No room in this formation.");
+        Change(_ => next, true);
+    }
+
     private void Paint(bool drag)
     {
         var at = Hover;
         if (!at.Inside()) return;
-        if (_erase)
-        {
-            var posts = _game.Player.Posts.Where(p => p.Attack == _away);
-            var post = posts.FirstOrDefault(p => p.Cells.Contains(at))
-                ?? posts.FirstOrDefault(p => (Pos(p.At) - new Vector2(0, 8) * _zoom).DistanceTo(_pointer) <= 6 * _zoom);
-            if (post != null) Change(k => k.Erase(post.At, _away), true);
-        }
-        else if (_brush is { } unit)
-        {
-            var post = new Post(unit, at, _away);
-            if (_game.Player.CanPaint(post) is { } reason)
-            {
-                if (!drag) Note(reason);
-                return;
-            }
-            Change(k => k.Paint(post), true);
-        }
+        if (_brush is { } unit) Stamp(unit, at, drag);
+        else if (_erase && !_away) Change(k => k.Dismantle(at), true);
         else if (_build is { } kind && !_away)
         {
             var q = City.Preview(kind, at, _rotation, _move);
             if (q.Error != null) { if (!drag) Note(q.Error); return; }
             Change(k => k.Build(kind, at, _rotation, _move), _paint);
-            if (!kind.Barrier() || _move != null) Inspect(q.Candidate);
+            if (_move != null) Inspect(q.Candidate);
+            else if (kind == Site.Keep || kind.Spec().Yield > 0) PageTo(Page.Build);
+            else if (!kind.Barrier() && !kind.Tower()) Inspect(q.Candidate);
         }
     }
 }

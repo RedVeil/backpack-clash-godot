@@ -8,44 +8,62 @@ public partial class CastleSiege
 {
     private void BattleDesk()
     {
-        Text($"{_game.Tick / 10:D2}s   /   {Seconds}s", 972, 80, 22, Gold);
-        Btn(_paused ? "Resume" : "Pause", 1168, 80, 96, 34, () => _paused = !_paused, Blue, _paused, "Space • shared clock", 14, !Fighting);
-        int x = 971;
+        Box(0, 0, 1280, 64, Ink);
+        Text($"SIEGE   /   {_game.Round} of {Rounds}", 22, 8, 18, Gold);
+        Text($"Crown    {_game.HomeLife}   vs   {_game.AwayLife}", 22, 34, 13, Pale);
+        Text($"{_game.Tick / 10:D2}s   /   {Seconds}s", 207, 16, 20, Pale);
+        Bar(202, 48, 134, 4, _game.Tick / (float)(Seconds * TickRate), Gold);
+        Btn(_paused ? "Resume" : "Pause", 366, 13, 105, 38, () => _paused = !_paused, Blue, _paused, "", 15, !Fighting);
+        int x = 483;
         foreach (int speed in new[] { 1, 2, 4, 8 })
         {
-            Btn($"{speed}×", x, 126, 69, 32, () => _speed = speed, Gold, _speed == speed);
-            x += 75;
+            Btn($"{speed}×", x, 13, 57, 38, () => _speed = speed, Gold, _speed == speed);
+            x += 62;
         }
-        FrontCard(_game.Home, false, 175);
-        FrontCard(_game.Away, true, 305);
-        Text("FIELD REPORT   /   " + (_away ? "INVASION" : "HOME"), 972, 447, 14, Gold);
-        int y = 478;
-        foreach (var e in Field.Events.AsEnumerable().Reverse().Take(5))
-        {
-            string action = e.Destroyed ? e.Site.Kind.Barrier() ? "breached" : "lost" : "under attack";
-            string text = $"{e.Tick / 10}s   {e.Site.Kind.Title()} #{e.Site.Id}  •  {action}";
-            Btn(text, 970, y, 294, 29, () => Focus(e.Site.At), e.Destroyed ? Red : Pale, false, "Locate this site", 13);
-            y += 32;
-        }
-        if (Field.Events.Count == 0) Text("No structures hit yet.", 971, 479, 14, Muted);
-        if (Fighting)
-        {
-            Btn(_follow ? "Tracking invaders" : "Follow invaders", 970, 653, 294, 44, () => _follow = !_follow, Blue, _follow);
-        }
-        else Btn("Battle results", 970, 653, 294, 44, () => _overlay = Overlay.Report, Gold, true);
+        if (!Fighting) Btn("Battle results", 745, 13, 170, 38, () => _overlay = Overlay.Report, Gold, true);
+        else Text("Space pauses   •   Wheel zooms   •   Middle drag pans", 748, 21, 14, Muted);
+        Btn("New match", 1132, 13, 129, 38, NewMatch);
+        if (_max != false) FrontCard(_game.Away, true, 64);
+        if (_max != true) FrontCard(_game.Home, false, _max.HasValue ? 64 : 392);
+        if (_error != "") Tag(new(510, 86), _error, Red);
     }
 
     private void FrontCard(Front f, bool away, int y)
     {
         var tint = away ? Red : Blue;
-        Box(970, y, 294, 119, Ink);
-        if (_away == away) Box(970, y, 3, 119, tint);
-        Area(970, y, 294, 119, () => MapTo(away), "Switch view • both sieges run together");
-        Text(away ? "INVASION" : "HOME", 984, y + 9, 14, tint);
-        Text(f.Result.ToString(), 1130, y + 9, 14, Pale);
-        Bar(984, y + 39, 261, 8, f.Keep / (float)Site.Keep.Spec().Health, tint);
-        Text($"Keep {f.Keep}    •    Raids {f.Raids}    •    Breaches {f.Breaches}", 984, y + 55, 13, Pale);
-        Text($"Invaders {f.Raiders}    /    Defenders {f.Defenders}", 984, y + 82, 14, Muted);
+        Box(1030, y, 250, WindowHeight, Panel);
+        Box(0, y, 1280, 2, Line);
+        Box(1030, y, 3, WindowHeight, tint);
+        Text(away ? "INVASION" : "DEFENSE", 1046, y + 13, 17, Pale);
+        Text(f.Result == Finish.Fighting ? "LIVE" : f.Result.ToString().ToUpperInvariant(), 1160, y + 16, 13,
+            f.Result == Finish.Fighting ? Green : Gold, 103, HorizontalAlignment.Right);
+        Text($"{(away ? "Enemy" : "Your")} Keep   {f.Keep} / {Site.Keep.Spec().Health}", 1046, y + 46, 15, tint);
+        Bar(1047, y + 72, 215, 8, f.Keep / (float)Site.Keep.Spec().Health, tint);
+        Text($"Our troops    {(away ? f.Raiders : f.Defenders)}", 1046, y + 94, 14, Blue);
+        Text($"Enemy   {(away ? f.Defenders : f.Raiders)}", 1172, y + 94, 14, Red);
+        Text($"Raids  {f.Raids}      Breaches  {f.Breaches}", 1046, y + 121, 14, Pale);
+        Text(f.Result == Finish.Fighting ? "FIELD REPORT" : $"FINISHED AT  {f.Tick / 10f:0.0}s", 1046, y + 153, 12, Gold);
+        int line = y + 176;
+        foreach (var e in f.Events.Reverse().Take(_max.HasValue ? 13 : 3))
+        {
+            string action = !e.Destroyed ? "hit" : e.Site.Kind.Barrier() ? "breach" :
+                e.Site.Kind < Site.Wall ? "−25%" : "lost";
+            Btn($"{e.Tick / 10}s   {e.Site.Kind.Title()}   •   {action}", 1046, line, 216, 26, () =>
+            {
+                _away = away;
+                Focus(e.Site.At);
+            }, e.Destroyed ? Gold : Pale, false, "", 13);
+            line += 29;
+        }
+        if (f.Events.Count == 0) Text("No structures hit yet.", 1046, line, 14, Muted);
+        var cy = y + WindowHeight - 49;
+        Btn("−", 1046, cy, 32, 33, () => { _away = away; Zoom(.8f, Center); });
+        Btn("+", 1082, cy, 32, 33, () => { _away = away; Zoom(1.25f, Center); });
+        Btn("Fit", 1118, cy, 45, 33, () => { _away = away; Fit(); });
+        Btn(_max.HasValue ? "Both" : "Expand", 1167, cy, 95, 33, () =>
+        {
+            Expand(away);
+        }, Gold, _max.HasValue);
     }
 
     private void Dialog()
@@ -77,7 +95,7 @@ public partial class CastleSiege
                     y += 39;
                 }
                 Text($"{_ledger.Idle} troops, {_game.Player.Allowance} build points and all surplus goods expire.", 255, 483, 17, Gold);
-                Text(_game.Player.Posts.All(p => !p.Attack) ? "No invasion • lose 8 extra crown health!" : "Destroyed sites lose 50% next round. Orders stay in place.", 255, 516, 16, Pale);
+                Text(_game.Player.Posts.All(p => !p.Attack) ? "No invasion • lose 8 extra crown health!" : "Destroyed sites lose 25% next round. Orders stay in place.", 255, 516, 16, Pale);
                 Btn("Begin both sieges", 728, 562, 291, 48, Fight, Gold, true, "", 18);
                 break;
             case Overlay.Recovery:
@@ -90,32 +108,45 @@ public partial class CastleSiege
 
     private void Setup()
     {
-        Text("New match", 254, 109, 28, Gold);
-        Text("Fight for seven rounds or until a crown falls.", 255, 156, 16, Muted);
-        Text("SCENARIO", 255, 209, 14, Muted);
-        Btn("Quick opening", 421, 197, 225, 42, () => _settings = _settings with { Midgame = false }, Blue, !_settings.Midgame);
-        Btn("Exposed iron • midgame", 656, 197, 271, 42, () => _settings = _settings with { Midgame = true }, Blue, _settings.Midgame);
-        Text("MAP SEED", 255, 279, 14, Muted);
-        int x = 421;
+        Text("New match", 254, 105, 26, Gold);
+        Btn("Swap maps", 789, 102, 156, 33, () => _settings = _settings with { SwapMaps = !_settings.SwapMaps }, Blue, _settings.SwapMaps);
+        Text("KINGDOM", 255, 170, 14, Muted);
+        string[] titles = ["Empty kingdom", "Quick opening", "Exposed iron", "Open farmland", "Mountain fort", "River realm", "Grand siege"];
+        int i = 0;
+        foreach (var scenario in Enum.GetValues<Scenario>())
+        {
+            Btn(titles[i], 389 + i % 4 * 158, 158 + i / 4 * 43, 152, 37,
+                () => _settings = _settings with { Scenario = scenario }, Blue, _settings.Scenario == scenario);
+            i++;
+        }
+        Text("MAP SEED", 255, 269, 14, Muted);
+        int x = 389;
         foreach (int seed in Seeds)
         {
-            Btn(seed.ToString(), x, 268, 162, 42, () => _settings = _settings with { Seed = seed }, Blue, _settings.Seed == seed);
-            x += 172;
+            Btn(seed.ToString(), x, 260, 145, 38, () => _settings = _settings with { Seed = seed }, Blue, _settings.Seed == seed);
+            x += 152;
         }
-        Text("OPPONENT", 255, 348, 14, Muted);
-        Btn("Raiders • fast assault", 421, 336, 225, 42, () => _settings = _settings with { Opponent = Rival.Raiders }, Red, _settings.Opponent == Rival.Raiders);
-        Btn("Wardens • archers & walls", 656, 336, 271, 42, () => _settings = _settings with { Opponent = Rival.Wardens }, Red, _settings.Opponent == Rival.Wardens);
-        Text("DIFFICULTY", 255, 416, 14, Muted);
-        x = 421;
+        Btn(Seeds.Contains(_settings.Seed) ? "Roll map" : $"Roll  /  {_settings.Seed}", x, 260, 169, 38,
+            () => _settings = _settings with { Seed = (int)GD.RandRange(100, 99999) }, Blue, !Seeds.Contains(_settings.Seed));
+        Text("OPPONENT", 255, 330, 14, Muted);
+        x = 389;
+        foreach (var style in Enum.GetValues<Rival>())
+        {
+            Btn(style.ToString(), x, 320, 120, 38, () => _settings = _settings with { Opponent = style }, Red, _settings.Opponent == style);
+            x += 126;
+        }
+        string[] tactic = ["Fast assault with cavalry", "Fortified economy and stone walls", "Armored infantry columns", "Ranged defense and counterfire", "Rams and breach tactics"];
+        Text(tactic[(int)_settings.Opponent], 389, 366, 15, Pale);
+        Text("DIFFICULTY", 255, 418, 14, Muted);
+        x = 389;
         foreach (var level in Enum.GetValues<Difficulty>())
         {
-            Btn(level.ToString(), x, 405, 162, 42, () => _settings = _settings with { Level = level }, Gold, _settings.Level == level);
-            x += 172;
+            Btn(level.ToString(), x, 408, 202, 39, () => _settings = _settings with { Level = level }, Gold, _settings.Level == level);
+            x += 210;
         }
-        Text(_settings.Opponent == Rival.Raiders
-            ? "Raiders target your iron mine early. Red arrows mark incoming sectors."
-            : "Wardens invest in towers and archers. Bring rams to breach their line.", 255, 480, 16, Pale);
-        Text("Starting replaces this match. All plans are editable.", 255, 555, 15, Muted);
+        Text(_settings.Seasons == 0 ? "Start with a free Keep, 60 construction points and 15 free defenses." :
+            $"Editable preset   •   Both sides have built for {_settings.Seasons} {(_settings.Seasons == 1 ? "season" : "seasons")}. Inspect orders before committing.", 255, 478, 16, Pale);
+        Text("Starting replaces the current match and save.", 255, 555, 15, Muted);
         Btn("Start match", 758, 543, 245, 48, Start, Gold, true, "", 18);
     }
 
@@ -124,15 +155,15 @@ public partial class CastleSiege
         Text("Field guide", 253, 104, 27, Gold);
         var lines = new (string, string)[] {
             ("OBJECTIVE","Keep more crown health after seven rounds. At zero, the match ends."),
-            ("BUILD","Spend 10 points each round. Collectors need 1–4 matching tiles."),
+            ("BUILD","60 points, then 25 per round. Cover 1–4 matching tiles per collector."),
             ("SUPPLY","Mine → Smith → Weapons + Armor. Forest → Bowyer → Bows."),
-            ("RECRUIT","Use Orders or + for one recruit with inputs. Militia and bows need no iron."),
-            ("REPAIR","Click red goods to cut orders. Damage halves output for one round, rounded down."),
-            ("DEPLOY","Choose a row. Drag at home or Tab to paint on the enemy landing strip."),
+            ("RECRUIT","Use Orders or + for a recruit with inputs. Shift-click + for up to five."),
+            ("REPAIR","Damage costs 25% for one round, rounded down. Edit red orders or use Trim."),
+            ("DEPLOY","Pick a row to paint. Box fills a rectangle. Attack % replaces both layouts."),
             ("EDIT","Right-drag erases. Esc cancels. Ctrl+Z undoes. R rotates. F fits."),
-            ("DEFEND","Red arrows show landing sectors. Troops stay local. Gates let allies through."),
+            ("DEFEND","15 free palisades or gates. Right-drag to remove. Mountains block fire."),
             ("ATTACK","Aim your column at a pocket. Rams breach walls. Archers shoot from range."),
-            ("DAMAGE","Keep hits cost up to 22 health. Raids cost 3 each, plus round pressure."),
+            ("DAMAGE","Keep hits cost up to 22 health. Raids cost 2 each, plus round pressure."),
             ("TIES","Both scores count at timeout. Overkill breaks double defeats. Equal scores draw.")
         };
         int y = 168;
@@ -154,7 +185,7 @@ public partial class CastleSiege
         ReportCard(_game.Away, true, 645);
         Btn("Home damage", 251, 311, 173, 33, () => { _reportAway = false; _reportScroll = 0; }, Blue, !_reportAway);
         Btn("Enemy damage", 430, 311, 173, 33, () => { _reportAway = true; _reportScroll = 0; }, Red, _reportAway);
-        Text(end ? "Final damage" : "Next round   /   50% loss, rounded down", 626, 318, 13, Muted);
+        Text(end ? "Final damage" : "Next round   /   25% loss, rounded down", 626, 318, 13, Muted);
         Btn("↑", 955, 311, 32, 33, () => _reportScroll--);
         Btn("↓", 994, 311, 32, 33, () => _reportScroll++);
         var field = _reportAway ? _game.Away : _game.Home;
@@ -170,7 +201,7 @@ public partial class CastleSiege
                 hp > 0 ? "Repaired • full output" :
                 spec.Yield > 0 ? $"{spec.Source}    {b.Output(field.Land)} → {(b with { Scar = true }).Output(field.Land)}" :
                 spec.Capacity > 0 ? $"Capacity    {b.Limit} → {(b with { Scar = true }).Limit}" :
-                b.Kind == Site.Keep ? "Restored • crown damage stays" : $"Strength    {spec.Health / 2} HP";
+                b.Kind == Site.Keep ? "Restored • crown damage stays" : $"Strength    {(b with { Scar = true }).MaxHealth} HP";
             if (Area(250, y, 779, 28, () => { _overlay = Overlay.None; MapTo(_reportAway); Focus(b.At); })) Box(250, y, 779, 28, Line);
             Text($"{b.Kind.Title()} #{b.Id}   {b.At}", 255, y, 15, Pale);
             Text(hp > 0 ? $"Hit • {hp} HP" : "Destroyed", 521, y, 15, hp > 0 ? Muted : Red);

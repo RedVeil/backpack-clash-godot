@@ -7,7 +7,16 @@ namespace BackpackClash.Simulation.Tests;
 
 public sealed class CastleSiegeTests
 {
-    private static Campaign Midgame() => new(new(Midgame: true));
+    private static Campaign Midgame() => new(new(Scenario: Scenario.GrandSiege));
+
+    private static Kingdom Plain() =>
+        new Kingdom([.. Enumerable.Repeat(Ground.Grass, Width * Height)], [], []).Build(Site.Keep, new(46, 8));
+
+    private static Kingdom WithNode(Kingdom k, Ground node, int x, int y)
+    {
+        foreach (var c in Rectangle(new(x, y), 2, 2)) k = k with { Map = k.Map.SetItem(c.Index(), node) };
+        return k;
+    }
 
     private static void Resolve(Campaign game)
     {
@@ -18,7 +27,7 @@ public sealed class CastleSiegeTests
     [Fact]
     public void FootprintsRotateRigidlyAndTheCutCornerIsUsable()
     {
-        int[] counts = [4, 4, 4, 4, 6, 6, 9, 8, 8, 8, 1, 1, 4, 16];
+        int[] counts = [4, 4, 4, 4, 6, 6, 9, 8, 8, 8, 1, 1, 4, 16, 1, 4, 1];
         foreach (var kind in Enum.GetValues<Site>())
             for (int r = 0; r < 4; r++)
             {
@@ -30,9 +39,9 @@ public sealed class CastleSiegeTests
         foreach (int r in Enumerable.Range(0, 4))
         {
             var corner = new GridCoord[] { new(2, 2), new(0, 2), new(0, 0), new(2, 0) }[r].Offset(12, 9);
-            var k = Kingdom.Land(17).Build(Site.Range, new(12, 9), r);
+            var k = Plain().Build(Site.Range, new(12, 9), r);
             Assert.Null(k.At(corner));
-            Assert.Equal(2, k.Build(Site.Wall, corner).City.Length);
+            Assert.Equal(3, k.Build(Site.Palisade, corner).City.Length);
             Assert.Same(k, k.Build(Site.Wall, new(13, 10)));
         }
     }
@@ -43,70 +52,71 @@ public sealed class CastleSiegeTests
     [InlineData(91)]
     public void RichStartsAndLegalOfflineStyles(int seed)
     {
-        foreach (bool mid in new[] { false, true })
-            foreach (var opponent in Enum.GetValues<Rival>())
-                foreach (var difficulty in Enum.GetValues<Difficulty>())
-                {
-                    var game = new Campaign(new(seed, opponent, difficulty, mid));
-                    var k = game.Player;
-                    Assert.Equal(54 * 21, k.Map.Length);
-                    Assert.True(k.Map.SequenceEqual(game.Cpu.Map));
-                    foreach (var g in Enum.GetValues<Ground>().Skip(1))
-                        Assert.Equal(16, k.Map.Count(x => x == g));
-                    Assert.True(new Ledger(k).Legal);
-                    Assert.True(new Ledger(game.Cpu).Legal);
-                    Assert.All(k.City.Where(b => b.Kind.Spec().Yield > 0), b => Assert.Equal(4, b.Count(k)));
-                    Assert.Equal(Budget, k.Allowance);
-                    Assert.NotSame(k, k.Build(Site.Tower, new(8, 7)));
-                    Assert.True(k.City.SelectMany(b => b.Cells).All(c => c.Inside() && c.X >= Strip));
-                    Assert.Equal(k.City.Sum(b => b.Cells.Length), k.City.SelectMany(b => b.Cells).Distinct().Count());
-                }
+        foreach (var opponent in Enum.GetValues<Rival>())
+            foreach (var difficulty in Enum.GetValues<Difficulty>())
+            {
+                var game = new Campaign(new(seed, opponent, difficulty));
+                Assert.Equal(54 * 21, game.Player.Map.Length);
+                Assert.False(game.Player.Map.SequenceEqual(game.Cpu.Map));
+                Assert.Empty(game.Player.City);
+                Assert.Empty(game.Player.Posts);
+                Assert.False(game.Commit());
+                Assert.Equal(Opening, game.Player.Allowance);
+                Assert.True(new Ledger(game.Cpu).Legal);
+                Assert.All(game.Cpu.City.Where(b => b.Kind.Spec().Yield > 0), b => Assert.Equal(4, b.Count(game.Cpu)));
+                Assert.True(game.Cpu.City.SelectMany(b => b.Cells).All(c => c.Inside() && c.X >= Strip));
+                Assert.Equal(game.Cpu.City.Sum(b => b.Cells.Length), game.Cpu.City.SelectMany(b => b.Cells).Distinct().Count());
+                Assert.InRange(game.Cpu.Posts.Length, 15, 33);
+            }
     }
 
     [Fact]
     public void ExtractionMovementAndPreviewArePure()
     {
-        var k = Kingdom.Land(17);
+        var k = WithNode(Plain(), Ground.Iron, 10, 5);
         Assert.NotNull(k.Preview(Site.Mine, new(12, 9)).Error);
         Assert.NotNull(k.Preview(Site.Farm, new(10, 5)).Error);
         Assert.NotNull(k.Preview(Site.Tower, new(10, 5)).Error);
         Assert.NotNull(k.Preview(Site.Wall, new(3, 0)).Error);
         k = k.Build(Site.Mine, new(9, 4));
-        Assert.Equal(2, new Ledger(k).Made(Product.Iron));
-        for (int i = 0; i < 10; i++) Assert.Null(k.Preview(Site.Mine, new(10, 5), 0, 1).Error);
-        Assert.Equal(2, new Ledger(k).Made(Product.Iron));
-        k = k.Build(Site.Mine, new(10, 5), 1, 1);
-        Assert.Equal(8, new Ledger(k).Made(Product.Iron));
+        Assert.Equal(4, new Ledger(k).Made(Product.Iron));
+        for (int i = 0; i < 10; i++) Assert.Null(k.Preview(Site.Mine, new(10, 5), 0, 2).Error);
+        Assert.Equal(4, new Ledger(k).Made(Product.Iron));
+        k = k.Build(Site.Mine, new(10, 5), 1, 2);
+        Assert.Equal(16, new Ledger(k).Made(Product.Iron));
         Assert.Same(k, k.Build(Site.Mine, new(11, 6)));
-        Assert.Equal(Budget - 5, k.Allowance);
-        Assert.Single(k.City);
-        Assert.Equal(4, k.City[0].Count(k));
+        Assert.Equal(Opening - 7, k.Allowance);
+        Assert.Equal(2, k.City.Length);
+        Assert.Equal(4, k.City[1].Count(k));
     }
 
     [Fact]
     public void GlobalLedgerAllowsOverbookingAndUsesExistingSurplusFirst()
     {
-        var g = new Campaign(new());
-        g.Edit(k => k.Set(6, Product.Weapons, 7).Set(6, Product.Armor, 6));
+        var g = new Campaign(new(Scenario: Scenario.Opening));
+        int id = g.Player.City.Single(b => b.Kind == Site.Smith).Id;
+        g.Edit(k => k.Set(id, Product.Weapons, 18).Set(id, Product.Armor, 16));
         var l = new Ledger(g.Player);
-        Assert.Equal(-5, l.Net(Product.Iron));
+        Assert.Equal(-18, l.Net(Product.Iron));
         Assert.Equal(2, l.Errors.Count);
         Assert.False(g.Commit());
         var loaded = Campaign.Load(g.Capture());
-        Assert.Equal(7, loaded.Player.City[5].First);
+        Assert.Equal(18, loaded.Player.City[id - 1].First);
         Assert.False(loaded.Commit());
         g.Undo();
-        var k = g.Player.Set(6, Product.Weapons, 3);
+        var k = WithNode(WithNode(Plain(), Ground.Iron, 12, 9), Ground.Fertile, 40, 4)
+            .Build(Site.Mine, new(12, 9)).Build(Site.Farm, new(40, 4))
+            .Build(Site.Smith, new(31, 2)).Build(Site.Barracks, new(25, 2)).Set(4, Product.Weapons, 3);
         var more = Scenarios.RecruitOne(k, Product.Guard, out var error);
         Assert.Null(error);
-        Assert.Equal(3, more.City[5].First);
-        Assert.Equal(3, more.City[5].Second);
+        Assert.Equal(3, more.City[3].First);
+        Assert.Equal(1, more.City[3].Second);
         Assert.Equal(1, new Ledger(more).Left(Product.Guard));
-        var low = Kingdom.Land(17).Build(Site.Farm, new(37, 16)).Build(Site.Woodcutter, new(31, 3))
-            with
-        { Allowance = Budget };
-        low = Scenarios.Recruit(low.Build(Site.Barracks, new(11, 9)), Product.Militia, 6);
-        Assert.Equal(6, new Ledger(low).Left(Product.Militia));
+        var low = WithNode(WithNode(Plain(), Ground.Fertile, 37, 16), Ground.Forest, 31, 3)
+            .Build(Site.Farm, new(37, 16)).Build(Site.Woodcutter, new(31, 3));
+        low = Scenarios.Recruit(low.Build(Site.Barracks, new(11, 9)), Product.Militia, 19);
+        Assert.Equal(19, new Ledger(low).Left(Product.Militia));
+        Assert.Equal(10, new Ledger(low).Used(Product.Wood));
         Assert.Equal(0, new Ledger(low).Made(Product.Iron));
     }
 
@@ -116,24 +126,25 @@ public sealed class CastleSiegeTests
         var g = Midgame();
         g.Edit(k => k.Clear(null, null));
         var k = g.Player;
-        Assert.Same(k, k.Paint(new(Product.Ram, new(3, 0), true)));
+        Assert.Same(k, k.Paint(new(Product.Ram, new(Strip - 1, 0), true)));
         Assert.Same(k, k.Paint(new(Product.Knight, new(53, 0), false)));
-        Assert.Same(k, k.Paint(new(Product.Militia, new(4, 0), true)));
+        Assert.Same(k, k.Paint(new(Product.Militia, new(Strip, 0), true)));
         Assert.Same(k, k.Paint(new(Product.Militia, new(3, 0), false)));
         g.Edit(p => p.Paint(new(Product.Ram, new(2, 1), true)));
         Assert.Same(g.Player, g.Player.Paint(new(Product.Militia, new(3, 2), true)));
-        Assert.Same(g.Player, g.Player.Paint(new(Product.Ram, new(8, 9), false)));
-        g.Edit(p => p.Paint(new(Product.Militia, new(8, 9), false)));
-        g.Edit(p => p.Paint(new(Product.Militia, new(8, 10), false)), true);
+        Assert.Same(g.Player, g.Player.Paint(new(Product.Ram, k.City[0].At, false)));
+        var at = Rectangle(new(Strip, 0), Width - Strip, Height).First(c => k.Preview(Site.Palisade, c).Error == null);
+        g.Edit(p => p.Paint(new(Product.Militia, at, false)));
+        g.Edit(p => p.Paint(new(Product.Militia, new(4, 9), true)), true);
         g.Undo();
         Assert.Single(g.Player.Posts);
-        g.Edit(p => p.Paint(new(Product.Militia, new(8, 9), false)).Build(Site.Wall, new(8, 9)));
+        g.Edit(p => p.Paint(new(Product.Militia, at, false)).Build(Site.Palisade, at));
         Assert.False(g.Commit());
         Assert.Equal(2, g.Player.Posts.Length);
         g.Edit(p => new Ledger(p).WithdrawMarked());
         Assert.True(Assert.Single(g.Player.Posts).Attack);
         g.Undo();
-        g.Edit(p => p.Erase(new(8, 9), false).Set(11, Product.Ram, 0));
+        g.Edit(p => p.Erase(at, false).Set(k.City.First(b => b.Kind == Site.Workshop).Id, Product.Ram, 0));
         Assert.False(g.Commit());
         g.Edit(p => p.Clear(Product.Ram, true));
         Assert.True(g.Commit());
@@ -143,54 +154,63 @@ public sealed class CastleSiegeTests
     public void ConstructionIsChargedOnceAndRemaindersNeverCarry()
     {
         var g = new Campaign(new());
+        g.Edit(_ => WithNode(Plain(), Ground.Rock, 25, 7).Build(Site.Quarry, new(25, 7)));
         g.Edit(k => k.Build(Site.Tower, new(8, 7)));
-        Assert.Equal(5, new Ledger(g.Player).Used(Product.Stone));
+        Assert.Equal(3, new Ledger(g.Player).Used(Product.Stone));
         g.Undo();
-        Assert.Equal(Budget, g.Player.Allowance);
-        g.Edit(k => k.Build(Site.Tower, new(8, 7)).Build(Site.Wall, new(14, 7))
-            .Build(Site.Gate, new(14, 8)).Build(Site.Wall, new(14, 9)).Build(Site.Wall, new(14, 10)));
-        Assert.Equal(6, new Ledger(g.Player).Used(Product.Stone));
-        Assert.Equal(1, g.Player.Allowance);
+        Assert.Equal(Opening - 5, g.Player.Allowance);
+        g.Edit(k => k.Build(Site.Tower, new(8, 7)).Build(Site.Wall, new(14, 7)).Build(Site.Gate, new(14, 8)));
+        for (int i = 0; i < BasicWalls; i++) g.Edit(k => k.Build(Site.Palisade, new(17, i)));
+        Assert.Equal(5, new Ledger(g.Player).Used(Product.Stone));
+        Assert.Equal(Opening - 7, g.Player.Allowance);
         Assert.True(g.Commit());
         Resolve(g);
         Assert.True(g.Next());
         Assert.False(g.Next());
         Assert.Equal(Budget, g.Player.Allowance);
+        Assert.Equal(BasicWalls, g.Player.Walls);
         Assert.Equal(0, new Ledger(g.Player).Used(Product.Stone));
         Assert.Equal(0, new Ledger(g.Player).Idle);
-        Assert.Equal(2, new Ledger(g.Player).Made(Product.Guard));
-        Assert.Equal(g.Player.City[1].Output(g.Player), new Ledger(g.Player).Made(Product.Food));
+        Assert.Equal(g.Player.City[1].Output(g.Player), new Ledger(g.Player).Made(Product.Stone));
     }
 
     [Fact]
     public void Seed17RaidCanBeRepairedAndRecoversAfterSafeRound()
     {
-        var game = Midgame();
+        var game = new Campaign(new(Scenario: Scenario.Farmland));
         var first = game.Player;
         Assert.True(game.Commit());
         Resolve(game);
-        Assert.True(game.Home.Breaches > 0 && game.Away.Breaches > 0);
-        Assert.True(game.Home.KeepDamage > 0 && game.Away.KeepDamage > 0);
+        Assert.True(game.Home.Raids > 0);
         Assert.True(game.Next());
         Assert.Equal(first.Posts, game.Player.Posts);
-        var l = new Ledger(game.Player);
-        Assert.Equal(-4, l.Net(Product.Iron));
-        Assert.Equal(4, game.Player.City[7].First);
-        Assert.Equal(3, game.Player.City[7].Limit);
-        Assert.False(game.Commit());
-        game.Edit(k => k.Set(6, Product.Weapons, 3).Set(6, Product.Armor, 1)
-            .Set(7, Product.Guard, 1).Set(8, Product.Bows, 3).Set(9, Product.Archer, 3));
-        Assert.Equal(3, new Ledger(game.Player).Errors.Count(e => e.Post != null));
-        game.Edit(k => new Ledger(k).WithdrawMarked().Build(Site.Mine, new(43, 3), 0, 4));
+        Assert.Contains(game.Player.City, b => b.Scar);
+        var farm = game.Player.City.First(b => b.Kind == Site.Farm && b.Scar);
+        Assert.Equal(18, farm.Output(game.Player));
+        Assert.Equal(first.City[farm.Id - 1].First, farm.First);
+        game.Edit(k => new Ledger(k).Trim());
         game = Campaign.Load(game.Capture());
-        Assert.Equal(4, new Ledger(game.Player).Made(Product.Iron));
+        Assert.True(new Ledger(game.Player).Legal);
+        var safe = Rectangle(new(Strip, 0), Width - Strip, Height)
+            .Where(c => game.Player.Preview(Site.Farm, c, 0, farm.Id).Error == null)
+            .OrderByDescending(c => c.X).First(c => new Building(farm.Id, Site.Farm, c).Count(game.Player) == 4);
+        game.Edit(k => k.Build(Site.Farm, safe, 0, farm.Id));
+        Assert.Equal(18, game.Player.City[farm.Id - 1].Output(game.Player));
+        game.Edit(k =>
+        {
+            k = new Ledger(k).Trim().Clear(null, null);
+            var positions = Rectangle(new(Strip, 0), Width - Strip, Height).OrderBy(c => c.Distance(safe));
+            foreach (var at in positions.Take(60))
+                if (k.City.Count(b => b.Kind.Tower()) < 6) k = k.Build(Site.Tower, at);
+            foreach (var unit in Troops) k = k.Formation(unit, false, positions);
+            return k;
+        });
         Assert.True(game.Commit());
         Resolve(game);
+        bool survived = game.Home.Health(game.Player.City[farm.Id - 1]) > 0;
         Assert.True(game.Next());
-        Assert.Equal(8, new Ledger(game.Player).Made(Product.Iron));
-        Assert.Equal(3, game.Player.City[5].First);
-        Assert.Equal(1, game.Player.City[5].Second);
-        Assert.True(new Ledger(game.Player).Legal);
+        Assert.True(survived);
+        Assert.Equal(24, game.Player.City[farm.Id - 1].Output(game.Player));
     }
 
     [Fact]
@@ -225,7 +245,7 @@ public sealed class CastleSiegeTests
     [Fact]
     public void DefendersStayLocalAndGatesPermitPassage()
     {
-        var land = Kingdom.Land(17) with { City = [new(1, Site.Keep, new(46, 8)), new(2, Site.Gate, new(10, 10))] };
+        var land = Plain() with { City = [new(1, Site.Keep, new(46, 8)), new(2, Site.Gate, new(10, 10))] };
         Assert.Null(land.Blocked(new(Product.Guard, new(10, 10), false)));
         Assert.NotNull(land.Blocked(new(Product.Guard, new(46, 8), false)));
         var field = new Front(land with { Posts = [new(Product.Guard, new(40, 18), false)] },
@@ -238,7 +258,7 @@ public sealed class CastleSiegeTests
     [Fact]
     public void RamBreaksAnUnavoidableBarrierAndDefendersCanHoldAnEnclosureUntilTimeout()
     {
-        var k = Kingdom.Land(17) with { City = [new(1, Site.Keep, new(46, 8))] };
+        var k = Plain() with { City = [new(1, Site.Keep, new(46, 8))] };
         for (int y = 0; y < Height; y++) k = k with { City = k.City.Add(new(k.City.Length + 1, Site.Wall, new(12, y))) };
         var ram = new Front(k, k with { Posts = [new(Product.Ram, new(2, 9), true)] }, 1);
         while (ram.Result == Finish.Fighting) ram.Step();
@@ -301,8 +321,8 @@ public sealed class CastleSiegeTests
     {
         var k = Midgame().Player;
         k = k with { City = [.. k.City.Select(b => b with { Scar = b.Kind != Site.Keep })] };
-        Assert.Equal(4, k.City[6].Limit);
-        Assert.Equal(72, k.City.First(b => b.Kind == Site.Wall).MaxHealth);
+        Assert.Equal(15, k.City.First(b => b.Kind == Site.Barracks).Limit);
+        Assert.Equal(56, k.City.First(b => b.Kind == Site.Palisade).MaxHealth);
         Assert.False(new Ledger(k).Legal);
         foreach (var b in k.City)
             foreach (var p in b.Recipes) k = k.Set(b.Id, p, 0);

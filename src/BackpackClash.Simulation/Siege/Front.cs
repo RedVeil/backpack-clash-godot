@@ -19,8 +19,11 @@ public sealed class Fighter(Post order)
     public int Wounded { get; internal set; } = -100;
     public int Ready { get; internal set; }
     internal int Waiting;
+    internal int BestDistance = int.MaxValue;
+    internal int LastProgress;
     internal int RaidId;
     internal int Damage;
+    public int TravelTicks { get; internal set; } = 1;
     public GridCoord? Aim { get; internal set; }
 
     internal int Gap(GridCoord c, int w = 1, int h = 1) =>
@@ -47,7 +50,7 @@ public sealed partial class Front
     public int Raids => Land.City.Count(b => b.Kind < Site.Wall && Health(b) == 0);
     public int Breaches => Land.City.Count(b => b.Kind.Barrier() && Health(b) == 0);
     public int KeepLoss => (KeepDamage * 22 + Site.Keep.Spec().Health - 1) / Site.Keep.Spec().Health;
-    public int RaidLoss => Math.Min(16, Raids * 3);
+    public int RaidLoss => Math.Min(14, Raids * 2);
     public int Loss => Math.Min(42, KeepLoss + RaidLoss + Pressure);
     public int Pressure { get; }
     private readonly int[] _hp, _damage;
@@ -86,17 +89,26 @@ public sealed partial class Front
         if (Result != Finish.Fighting) return;
         Tick++;
         _hits.RemoveAll(h => Tick - h.Tick > 6);
-        if (Tick % 18 == 1)
+        if (Tick % 14 == 1)
         {
             foreach (var b in Land.City)
             {
-                if (b.Kind is not (Site.Keep or Site.Tower) || Health(b) == 0) continue;
-                bool tower = b.Kind == Site.Tower;
-                var origin = _cells[b.Id].First();
-                var victim = Units.Where(u => u.Invader && u.Health > 0)
-                    .MinBy(u => _cells[b.Id].Min(c => u.Gap(c)));
-                if (victim == null || _cells[b.Id].Min(c => victim.Gap(c)) > b.Kind.Reach()) continue;
-                int dmg = tower ? 14 : 12;
+                if (b.Kind.Reach() == 0 || Health(b) == 0) continue;
+                var origin = b.At;
+                Fighter? victim = null;
+                int best = int.MaxValue;
+                bool bolt = b.Kind == Site.Ballista;
+                foreach (var other in Units)
+                {
+                    if (!other.Invader || other.Health <= 0) continue;
+                    int distance = Gap(other, b.Id);
+                    int score = distance - (bolt && other.Order.Unit is Product.Guard or Product.Knight or Product.Ram ? 10 : 0);
+                    if (distance > b.Kind.Reach() || score >= best || !ClearShot(origin, other.At, true)) continue;
+                    victim = other;
+                    best = score;
+                }
+                if (victim == null) continue;
+                int dmg = bolt ? victim.Order.Unit == Product.Ram ? 42 : best < 0 ? 24 : 6 : b.Kind == Site.Tower ? 11 : 17;
                 victim.Damage += dmg;
                 _hits.Add(new(origin, victim.At, dmg, false, Tick, true));
             }
@@ -122,10 +134,18 @@ public sealed partial class Front
             _damage[i] = 0;
             if (_hp[i] > 0) continue;
             _events.Add(new(Tick, b, true));
+            _fields.Clear();
             foreach (var c in _cells[i]) _structures[c.Index()] = 0;
         }
         Result = Keep == 0 ? Finish.Fallen : Raiders == 0 ? Finish.Repelled :
             Tick >= Seconds * TickRate ? Finish.Timeout : Finish.Fighting;
+    }
+
+    private int Gap(Fighter u, int id)
+    {
+        int distance = int.MaxValue;
+        foreach (var c in _cells[id]) distance = Math.Min(distance, u.Gap(c));
+        return distance;
     }
 
     private void Act(Fighter u)
@@ -139,9 +159,9 @@ public sealed partial class Front
         {
             if (other.Invader == u.Invader || other.Health == 0) continue;
             int d = u.Gap(other.At, other.Stats.Width, other.Stats.Height);
-            if (d >= closest || d > (u.Invader ? 5 : 8)) continue;
+            if (d >= closest || d > (u.Invader ? 4 : 7)) continue;
             if (!u.Invader && other.At.Distance(u.Order.At) > 8 && d > stats.Reach) continue;
-            if (d <= stats.Reach && !ClearShot(u.At, other.At, !u.Invader)) continue;
+            if (d > 1 && !ClearShot(u.At, other.At, !u.Invader)) continue;
             if (u.Order.Unit == Product.Ram && u.Invader && d > 1) continue;
             closest = d;
             enemy = other;
@@ -153,6 +173,13 @@ public sealed partial class Front
             return;
         }
 
+        // Do not chase a unit indefinitely along the other bank. If this
+        // column has made no progress, resume the direct siege until contact.
+        if (u.Invader && Tick - u.LastProgress > 100 && closest > stats.Reach)
+        {
+            enemy = null;
+            u.RaidId = -1;
+        }
         if (!u.Invader)
         {
             var destination = enemy?.At ?? u.Order.At;
@@ -167,11 +194,11 @@ public sealed partial class Front
         // A column in an exposed pocket raids one site en route. Rams prioritize the Keep.
         if (u.RaidId == 0 && u.Order.Unit != Product.Ram)
         {
-            int best = 7;
+            int best = 5;
             foreach (var b in Land.City)
             {
-                if (b.Kind >= Site.Wall || Health(b) == 0 || b.At.X + 2 < u.At.X) continue;
-                int d = _cells[b.Id].Min(c => u.Gap(c));
+                if (b.Kind >= Site.Wall || Health(b) == 0 || b.At.X + 2 < u.At.X || b.At.Distance(u.At) > 10) continue;
+                int d = Gap(u, b.Id);
                 if (d >= best) continue;
                 best = d;
                 u.RaidId = b.Id;
@@ -185,13 +212,19 @@ public sealed partial class Front
             Bash(u, target, goal);
             return;
         }
-        if (enemy != null && closest <= stats.Reach && u.Gap(goal) > 1)
+        var next = enemy == null && target == 1 || u.Order.Unit == Product.Ram
+            ? March(u) : Route(u, goal, true);
+        if (next == u.At || u.Waiting > 5)
+        {
+            u.RaidId = -1;
+            next = March(u);
+        }
+        if (enemy != null && u.Order.Unit == Product.Ram && Traffic(u, next) && Obstacle(u, next) == 0)
         {
             Strike(u, enemy.At, stats.Damage);
             enemy.Damage += stats.Damage;
             return;
         }
-        var next = Route(u, goal, true);
         int obstacle = Obstacle(u, next);
         if (obstacle > 0) Bash(u, obstacle, _cells[obstacle].MinBy(c => u.Gap(c)));
         else Advance(u, next);
@@ -199,13 +232,19 @@ public sealed partial class Front
 
     private void Bash(Fighter u, int id, GridCoord target)
     {
-        int damage = u.Order.Unit switch { Product.Ram => id == 1 ? 34 : 65, Product.Archer => 5, _ => u.Stats.Damage };
+        int damage = u.Order.Unit switch
+        {
+            Product.Ram => id == 1 ? 55 : Land.City[id - 1].Kind < Site.Wall ? 45 : 90,
+            Product.Archer => 5,
+            _ => u.Stats.Damage
+        };
         _damage[id] += damage;
         Strike(u, target, damage);
     }
 
     private void Strike(Fighter u, GridCoord c, int damage)
     {
+        u.LastProgress = Tick;
         u.Aim = c;
         u.Ready = Tick + u.Stats.StrikeTicks;
         _hits.Add(new(u.At, c, damage, u.Invader, Tick, u.Stats.Reach > 1));
@@ -222,8 +261,14 @@ public sealed partial class Front
         u.Waiting = 0;
         u.From = u.At;
         u.At = next;
+        if (u.Invader && Gap(u, 1) < u.BestDistance)
+        {
+            u.BestDistance = Gap(u, 1);
+            u.LastProgress = Tick;
+        }
         Occupy(u, u);
         u.Moved = Tick;
-        u.Ready = Tick + u.Stats.MoveTicks;
+        u.TravelTicks = u.Stats.MoveTicks + Terrain(u, next);
+        u.Ready = Tick + u.TravelTicks;
     }
 }

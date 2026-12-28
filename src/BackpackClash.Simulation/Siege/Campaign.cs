@@ -10,7 +10,7 @@ public enum Outcome { Undecided, Victory, Defeat, Draw }
 /// <summary>Frozen inputs plus a single clock are enough to reconstruct either battle or results.</summary>
 public sealed class Campaign
 {
-    private const string Version = "castle-siege-b:plan1:cpu1:replay1";
+    private const string Version = "castle-siege-b2:plan2:cpu2:replay2";
     private sealed record Save(string Version, Settings Settings, int Round, Kingdom Player, Kingdom Cpu,
         Phase Phase, int Tick);
     private static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
@@ -33,7 +33,7 @@ public sealed class Campaign
     {
         Settings = settings;
         Player = Scenarios.Start(settings);
-        Cpu = Scenarios.Plan(Player, settings, Round);
+        Cpu = Scenarios.Start(settings, true);
     }
 
     public bool Edit(Func<Kingdom, Kingdom> action, bool continuation = false)
@@ -91,7 +91,7 @@ public sealed class Campaign
         Allowance = Budget,
         Walls = BasicWalls,
         Life = life,
-        City = [.. field.Land.City.Select(b => b with { Scar = b.Kind != Site.Keep && field.Health(b) == 0, PaidStone = 0 })]
+        City = [.. field.Land.City.Select(b => b with { Scar = b.Kind != Site.Keep && field.Health(b) == 0, PaidStone = 0, New = false })]
     };
 
     public bool Next()
@@ -111,13 +111,16 @@ public sealed class Campaign
         var s = JsonSerializer.Deserialize<Save>(json, Json);
         if (s == null || s.Version != Version || s.Round is < 1 or > Rounds ||
             s.Tick is < 0 or > Seconds * TickRate || !Enum.IsDefined(s.Phase) ||
-            !Seeds.Contains(s.Settings.Seed) || !Enum.IsDefined(s.Settings.Opponent) || !Enum.IsDefined(s.Settings.Level))
+            !Enum.IsDefined(s.Settings.Scenario) || !Enum.IsDefined(s.Settings.Opponent) || !Enum.IsDefined(s.Settings.Level))
             throw new InvalidDataException("Unknown Castle Siege save.");
         var game = new Campaign(s.Settings);
         foreach (var k in new[] { s.Player, s.Cpu })
         {
-            if (!k.Map.SequenceEqual(game.Player.Map) || k.City[0] != game.Player.City[0] ||
-                k.Allowance is < 0 or > Budget || k.Walls is < 0 or > BasicWalls || k.Life is <= 0 or > Crown)
+            bool player = ReferenceEquals(k, s.Player);
+            bool emptyAllowed = player && s.Settings.Seasons == 0 && s.Round == 1 && s.Phase == Phase.Planning;
+            if (!k.Map.SequenceEqual(player ? game.Player.Map : game.Cpu.Map) ||
+                (k.City.IsEmpty ? !emptyAllowed : k.City[0].Kind != Site.Keep) ||
+                k.Allowance < 0 || k.Allowance > (s.Round == 1 && s.Settings.Seasons <= 1 ? Opening : Budget) || k.Walls is < 0 or > BasicWalls || k.Life is <= 0 or > Crown)
                 throw new InvalidDataException("Invalid kingdom.");
             var seen = new HashSet<int>();
             int id = 0;
@@ -129,10 +132,15 @@ public sealed class Campaign
                     b.Second > 0 && b.Kind is not (Site.Smith or Site.Barracks) ||
                     b.PaidStone < 0 || b.PaidStone > (b.Kind.Barrier() ? 1 : spec.Stone) ||
                     b.Cells.Any(c => !c.Inside() || c.X < Strip || !seen.Add(c.Index()) ||
-                        k.GroundAt(c) != Ground.Grass && k.GroundAt(c) != spec.Node) ||
+                        k.GroundAt(c) != Ground.Grass && k.GroundAt(c) != spec.Node && !(b.Kind == Site.Barricade && k.GroundAt(c) == Ground.Bridge)) ||
                     spec.Yield > 0 && b.Count(k) == 0)
                     throw new InvalidDataException("Invalid building.");
             }
+            if (k.City.Count(b => b.Kind.Barrier()) > WallLimit || k.City.Count(b => b.Kind.Tower()) > TowerLimit ||
+                k.City.Where(b => b.New).Sum(b => b.Kind.Spec().Cost) + k.Allowance !=
+                    (s.Round == 1 && s.Settings.Seasons <= 1 ? Opening : Budget) ||
+                k.City.Count(b => b.New && b.Kind.Barrier() && b.PaidStone == 0) + k.Walls != BasicWalls)
+                throw new InvalidDataException("Invalid construction grant.");
             if (k.Posts.Any(p => !Troops.Contains(p.Unit) || p.Cells.Any(c => !c.Inside() || p.Attack != (c.X < Strip))))
                 throw new InvalidDataException("Invalid orders.");
         }

@@ -7,9 +7,9 @@ namespace BackpackClash.Siege;
 public partial class CastleSiege
 {
     private static Font Font => ThemeDB.FallbackFont;
-    private void Box(float x, float y, float w, float h, Color color) => DrawRect(new Rect2(x, y, w, h), color);
+    private void Box(float x, float y, float w, float h, Color color) => _surface.DrawRect(new Rect2(x, y, w, h), color);
     private void Text(string s, float x, float y, int size, Color color, float width = -1, HorizontalAlignment align = HorizontalAlignment.Left)
-        => DrawString(Font, new Vector2(Mathf.Round(x), Mathf.Round(y + size)), s, align, width, size, color);
+        => _surface.DrawString(Font, new Vector2(Mathf.Round(x), Mathf.Round(y + size)), s, align, width, size, color);
     private void Tag(Vector2 center, string text, Color color)
     {
         float w = Font.GetStringSize(text, fontSize: 12).X + 12;
@@ -45,17 +45,30 @@ public partial class CastleSiege
     public override void _Draw()
     {
         _buttons.Clear();
-        Map();
-        Box(0, 0, 1280, 66, Ink);
-        Box(0, 64, 1280, 2, Line);
-        Box(954, 66, 326, 654, Panel);
-        Box(954, 64, 2, 656, Line);
-        Box(0, 644, 954, 76, Ink);
-        Box(0, 643, 954, 1, Line);
-        Header();
-        if (Planning) Planner();
+        for (int i = 0; i < _windows.Length; i++)
+        {
+            var window = _windows[i];
+            window.Visible = !Planning && (!_max.HasValue || _max == (i == 0));
+            if (!window.Visible) continue;
+            window.Position = new(0, _max.HasValue || i == 0 ? 64 : 392);
+            window.Size = new(1030, WindowHeight);
+            window.QueueRedraw();
+        }
+        if (Planning)
+        {
+            Map();
+            Box(0, 0, 1280, 66, Ink);
+            Box(0, 64, 1280, 2, Line);
+            Box(954, 66, 326, 654, Panel);
+            Box(954, 64, 2, 656, Line);
+            Box(0, 644, 954, 76, Ink);
+            Box(0, 643, 954, 1, Line);
+            Header();
+            if (Founding && !_away) Found();
+            else Planner();
+            Footer();
+        }
         else BattleDesk();
-        Footer();
         if (_overlay != Overlay.None)
         {
             _buttons.Clear();
@@ -69,13 +82,13 @@ public partial class CastleSiege
         Poly(Gold, new(18, 14), new(46, 14), new(46, 40), new(32, 51), new(18, 40));
         Poly(Ink, new(22, 20), new(29, 25), new(32, 19), new(35, 25), new(42, 20), new(39, 35), new(25, 35));
         Text("CASTLE SIEGE", 57, 7, 21, Pale);
-        Text($"PROTOTYPE B   /   {_game.Settings.Seed}   •   {_game.Settings.Opponent}", 58, 35, 12, Gold);
+        Text($"B2   /   {_game.Settings.Seed}{(_game.Settings.SwapMaps ? " ⇄" : "")}   •   {_game.Settings.Opponent}", 58, 35, 12, Gold);
         Text($"Round {_game.Round} / {Rounds}", 262, 8, 17, Pale);
         Text(Planning ? "PLANNING" : Fighting ? "LIVE SIEGES" : "SETTLED", 263, 33, 13, Green);
         Btn($"Home    {_game.HomeLife}", 397, 12, 148, 40, () => MapTo(false), Blue, !_away, "Your kingdom • paint defenders anywhere inside", 16);
         Btn($"Invasion    {_game.AwayLife}", 551, 12, 164, 40, () => MapTo(true), Red, _away, "Enemy kingdom • paint attackers on the striped edge", 16);
         Text("TAB   switch front", 738, 12, 13, Muted);
-        Text(_game.Settings.Level + (_game.Settings.Midgame ? "  •  Midgame" : "  •  Opening"), 738, 32, 13, Pale);
+        Text(_game.Settings.Level + "  •  " + (_game.Settings.Scenario == Scenario.GrandSiege ? "Grand siege" : _game.Settings.Scenario.ToString()), 738, 32, 13, Pale);
         Btn("Guide", 971, 14, 78, 36, () => _overlay = Overlay.Help);
         Btn("New match", 1055, 14, 116, 36, NewMatch);
         Btn("Save", 1177, 14, 88, 36, () => { Save(); Note("Saved • resume on next launch"); }, Green);
@@ -85,7 +98,7 @@ public partial class CastleSiege
     {
         Btn("−", 16, 657, 34, 32, () => Zoom(.8f, Center));
         Btn("+", 54, 657, 34, 32, () => Zoom(1.25f, Center));
-        Btn("Fit  F", 92, 657, 60, 32, () => { Fit(); _follow = false; });
+        Btn("Fit  F", 92, 657, 60, 32, () => { Fit(); });
         Text("Wheel • pan MMB / WASD", 16, 693, 12, Muted);
         bool inMap = OnMap && Hover.Inside();
         string hint = _buttons.LastOrDefault(b => b.Area.HasPoint(_pointer)).Hint ?? "";
@@ -96,8 +109,8 @@ public partial class CastleSiege
         if (Planning && _brush is { } unit)
         {
             title = $"{unit}   /   {(_away ? "Attack" : "Defend")}   •   {_ledger.Left(unit)} left   •   {unit.Stats().Width}×{unit.Stats().Height}";
-            info = "Drag to paint • right-drag to erase • Tab switches front • Esc cancels";
-            if (inMap && _game.Player.CanPaint(new(unit, Hover, _away)) is { } error) info = error;
+            info = (_box ? "Drag a rectangle" : "Drag to paint") + " • right-drag to erase • Tab switches front • Esc cancels";
+            if (!_erase && !_box && inMap && _game.Player.CanPaint(new(unit, Hover, _away)) is { } error) info = error;
         }
         else if (Planning && _build is { } s)
         {
@@ -106,6 +119,7 @@ public partial class CastleSiege
             title = $"{(_move != null ? "Move" : "Build")} {s.Title()}  •  {q.Cost} points + {q.Stone} stone   •   R rotates   /   Esc cancels";
             if (s.Spec().Yield > 0) title += $"   •   {b.Count(City)}/4 {s.Spec().Node}   +{b.Output(City)}  ({(b.Scar ? 100 - ScarPercent : 100)}%)";
             info = inMap ? q.Error ?? "Click to place here" : "Hover a tile to preview. Click to place.";
+            if (s.Barrier() || s.Tower()) info = q.Error != null && inMap ? q.Error : "Drag to build   •   Right-drag to remove fortifications   •   Ctrl+Z undoes a stroke";
             if (inMap && q.Error != null) accent = Red;
         }
         else if (inMap)
@@ -119,13 +133,6 @@ public partial class CastleSiege
                     string.Join("    ", b.Recipes.Select(p => $"{b.Order(p)} {p}"));
             }
             else title = $"{(at.X < Strip ? "Landing strip" : City.GroundAt(at))}   •   {at.X}, {at.Y}    /   Invaders march ↘ toward the Keep";
-        }
-        if (!Planning)
-        {
-            title = $"{(_away ? "Our attack" : "Home defense")}   /   {Field.Result}    •    {Field.Raiders} invaders    •    {Field.Defenders} defenders";
-            if (inMap && City.At(Hover) is { } target) title = $"{target.Kind.Title()} #{target.Id}   /   {Field.Health(target)} HP";
-            info = Fighting ? "Space pauses both fronts • Tab switches view • click an incident to locate it" :
-                "Both fronts settled • open Battle results to continue.";
         }
         if (Planning && _brush == null && _build == null && inMap)
         {
@@ -143,8 +150,47 @@ public partial class CastleSiege
         Text(info, 193, 684, 14, Muted, 750);
     }
 
+    private void Found()
+    {
+        Text("FOUND YOUR KINGDOM", 979, 95, 19, Gold);
+        Text("Place your free Keep", 979, 139, 23, Pale);
+        Text("Find a clear 4×4 patch of grass.", 979, 183, 15, Pale);
+        Text("Invaders land on the striped shore.", 979, 207, 15, Muted);
+        Text("Lakes and peaks protect your flanks.", 979, 230, 15, Muted);
+        Text("Control the bridges with towers.", 979, 253, 15, Muted);
+        Box(980, 300, 271, 1, Line);
+        Text("FIRST SEASON    /    60 POINTS", 979, 320, 15, Gold);
+        int y = 370;
+        foreach (var (name, hint, color) in new (string, string, Color)[]
+        {
+            ("01    Farm on fertile land", "Harvest up to 24 food", Gold),
+            ("02    Woodcutter in forest", "Supply timber for your army", Green),
+            ("03    Barracks on grass", "Train up to 20 militia", Blue),
+            ("04    Split your troops", "Guard the Keep and send an invasion", Pale)
+        })
+        {
+            Text(name, 982, y, 16, color);
+            Text(hint, 1024, y + 24, 13, Muted);
+            y += 63;
+        }
+        Btn("Explore ready kingdoms", 979, 647, 270, 42, NewMatch, Gold);
+    }
+
+    private void Guidance()
+    {
+        if (_game.Round != 1 || _game.Settings.Scenario != Scenario.Founding || _away || _zoom > 1.1f) return;
+        var k = _game.Player;
+        string tip = k.City.All(b => b.Kind != Site.Farm) ? "Build a farm on gold fields" :
+            k.City.All(b => b.Kind != Site.Woodcutter) ? "Build a woodcutter on forest" :
+            k.City.All(b => b.Kind.Spec().Capacity == 0) ? "Build a barracks on grass" :
+            Troops.Sum(_ledger.Made) == 0 ? "Train militia with the slider" :
+            k.Posts.IsEmpty ? "Deploy → pick an invasion split" : "";
+        if (tip != "") Tag(new(815, 103), tip, Gold);
+    }
+
     private void Planner()
     {
+        Guidance();
         Btn("Deploy", 969, 79, 94, 34, () => PageTo(Page.Deploy), Blue, _page == Page.Deploy);
         Btn("Build", 1068, 79, 94, 34, () => { MapTo(false); PageTo(Page.Build); }, Gold, _page == Page.Build);
         Btn("Orders", 1167, 79, 98, 34, () => { MapTo(false); PageTo(Page.Orders); }, Blue, _page == Page.Orders);
@@ -175,19 +221,25 @@ public partial class CastleSiege
         Box(968, 590, 298, 1, Line);
         if (_ledger.Errors.FirstOrDefault() is { } error)
         {
-            Btn($"{_ledger.Errors.Count} !   {error.Message}", 969, 598, 296, 32, () => Issue(error), Red, false, "Locate this problem", 13);
+            Btn(error.Message, 969, 598, 218, 32, () => Issue(error), Red, false, "Locate • " + error.Message, 12);
+            Btn($"Trim {_ledger.Errors.Count}", 1192, 598, 73, 32, () =>
+            {
+                Change(_ => _ledger.Trim());
+                Note(_ledger.Legal ? "Orders reduced to fit • Ctrl+Z to undo" : "Still short of stone • move a quarry or remove new defenses");
+            }, Gold, false,
+                "Cut overbooked orders and withdraw invalid posts • earlier sites first • undo available", 12);
         }
         else Text(_ledger.Idle > 0 ? $"{_ledger.Idle} unposted • will expire" : "All orders ready", 974, 604, 15, _ledger.Idle > 0 ? Gold : Green);
-        Text($"{_game.Player.Allowance} build pts   •   {_game.Player.Walls} basic walls   •   no carry", 971, 636, 13, Muted);
+        Text($"{_game.Player.Allowance} build pts   •   {_game.Player.Walls} free walls   •   no carry", 971, 636, 13, Muted);
         Btn("Undo", 969, 663, 75, 42, Undo, Pale, false, "Undo last edit or brush stroke • Ctrl+Z", 14, !_game.CanUndo);
         Btn(_ledger.Legal ? "Commit both  →" : "Fix orders first", 1051, 663, 214, 42, () => _overlay = Overlay.Confirm, Gold, true, "Review both fronts before freezing the plan", 16, !_ledger.Legal);
     }
 
     private void Muster()
     {
-        Text("TROOPS", 972, 125, 13, Gold);
-        Text("Home   Away   Left    +1", 1086, 125, 13, Muted);
-        int y = 151;
+        Text("TROOPS", 972, 122, 13, Gold);
+        Text("Home   Away   Left    +1", 1086, 122, 13, Muted);
+        int y = 144;
         foreach (var p in Troops)
         {
             var left = _ledger.Left(p);
@@ -204,43 +256,64 @@ public partial class CastleSiege
             {
                 var next = Scenarios.RecruitOne(_game.Player, p, out var reason);
                 if (reason != null) { Note(reason); return; }
+                if (Input.IsKeyPressed(Key.Shift)) next = Scenarios.Recruit(next, p, 4);
+                int added = new Ledger(next).Made(p) - _ledger.Made(p);
                 Change(_ => next);
                 _brush = p;
-                Note($"Ordered 1 {p} with inputs • paint a position");
-            }, Gold, false, $"Order 1 {p} + missing components   /   {recipe}", 17);
-            y += 34;
+                Note($"Ordered {added} {p} with inputs • paint a position");
+            }, Gold, false, $"Order 1 • Shift for 5   /   {recipe}", 17);
+            y += 30;
         }
-        Btn(_brush == null ? "Clear type" : $"Clear {_brush}", 969, 326, 144, 30, () => Change(k => k.Clear(_brush, null)), Pale, false, "Both fronts • undo available", 13, _brush == null);
-        Btn(_away ? "Clear attack" : "Clear home", 1119, 326, 146, 30, () => Change(k => k.Clear(null, _away)), Pale, false, "Remove all posts on this front", 13);
+        int x = 969;
+        foreach (var size in new[] { 1, 3, 5 })
+        {
+            Btn($"{size}×{size}", x, 300, 48, 27, () => { _size = size; _box = false; }, Blue, !_box && size == _size, "Brush size • right-drag erases", 13);
+            x += 51;
+        }
+        Btn("Box", 1123, 300, 54, 27, () => { _box = true; _size = 1; }, Blue, _box, "Drag a rectangular formation • right-drag to erase", 13);
+        Btn("Clear type", 1181, 300, 84, 27, () => Change(k => k.Clear(_brush, null)), Pale, false, "Clear this type on both fronts", 12, _brush == null);
+        Text("Attack", 972, 335, 13, Gold);
+        x = 1025;
+        foreach (int percent in new[] { 35, 60, 80, 100 })
+        {
+            Btn(percent + "%", x, 332, 57, 27, () =>
+            {
+                if (_game.Player.City.IsEmpty) return;
+                Change(k => Scenarios.Deploy(k, percent, 10, k.City[0].At.X - 4));
+            }, Gold, false, "Replace both layouts • rams lead the attack, remaining troops guard the Keep", 13);
+            x += 61;
+        }
         int marked = _ledger.Errors.Count(e => e.Post != null);
-        if (marked > 0)
-            Btn($"Withdraw {marked} marked posts", 969, 362, 296, 29, () => Change(_ => _ledger.WithdrawMarked()), Red, false,
-                "Remove only red posts on both fronts • or erase your own choices");
-        else Text(_brush == null ? "Pick a row to paint. + orders a recruit." : "Left drag paints  /  Right drag erases", 972, 366, 14, Muted);
+        if (marked > 0) Btn($"Withdraw {marked} marked", 969, 364, 155, 28, () => Change(_ => _ledger.WithdrawMarked()), Red, false, "Clear invalid posts only", 13);
+        else Text($"{_ledger.Idle} available to paint", 972, 369, 13, Muted);
+        Btn(_away ? "Clear attack" : "Clear home", 1132, 364, 133, 28, () => Change(k => k.Clear(null, _away)), Pale, false, "Remove all posts on this front", 13);
     }
 
     private void Shop()
     {
-        Text("SITE", 973, 121, 13, Gold);
-        Text("Build pts   •   R rotates", 1110, 121, 13, Muted);
+        Text("SITE   /   POINTS   +   STONE", 973, 119, 13, Gold);
         int i = 0;
-        foreach (var kind in Enum.GetValues<Site>().Where(s => s != Site.Keep))
+        foreach (var kind in new[] { Site.Farm, Site.Woodcutter, Site.Mine, Site.Quarry, Site.Smith, Site.Bowyer,
+            Site.Barracks, Site.Range, Site.Stables, Site.Workshop, Site.Palisade, Site.Wall, Site.Gate, Site.Barricade, Site.Tower, Site.Ballista })
         {
             var spec = kind.Spec();
             string hint = spec.Yield > 0 ? $"Cover {spec.Node} • +{spec.Yield} {spec.Source} per matching tile" :
                 spec.Capacity > 0 ? $"Capacity {spec.Capacity} • {string.Join(" / ", new Building(0, kind, default).Recipes)}" :
-                kind == Site.Tower ? "Fires up to 7 tiles • costs 5 stone • four towers maximum" :
-                "First three wall or gate sections need no stone. Additional sections cost 1 stone.";
-            Btn($"{kind.Title()}   {spec.Cost}", 969 + 150 * (i % 2), 146 + 32 * (i / 2), 146, 29, () =>
+                kind.Tower() ? $"{(kind == Site.Tower ? "Archer" : "Anti-heavy")} • range 7 • up to {TowerLimit} towers" :
+                kind == Site.Barricade ? "Light barrier • can block a bridge" :
+                kind == Site.Wall ? "Always costs 1 stone • preserves free palisades" : "Free segments first • then 1 stone each";
+            int stone = kind.Barrier() && City.Walls == 0 ? 1 : spec.Stone;
+            string cost = stone > 0 ? $"{spec.Cost}+{stone}" : spec.Cost.ToString();
+            Btn($"{kind.Title()}   {cost}", 969 + 150 * (i % 2), 142 + 32 * (i / 2), 146, 29, () =>
             {
                 ToolsOff(); _build = kind; _noticeTime = 0;
-            }, Gold, _build == kind, $"{spec.Width}×{spec.Height}   •   {hint}", 13);
+            }, kind.Barrier() || kind.Tower() ? Blue : Gold, _build == kind, $"{spec.Width}×{spec.Height}   •   {spec.Health} HP   •   {hint}", 13);
             i++;
         }
-        Text("Tower +5 stone   •   Extra walls +1", 971, 372, 13, Muted);
     }
 
-    private static string Needs(Product p, int n = 1) => string.Join(" + ", p.Craft().Needs.Select(x => $"{x.Amount * n} {x.Input}"));
+    private static string Needs(Product p, int n = 1) => string.Join(" + ", p.Craft().Needs.Select(x =>
+        p == Product.Militia && x.Input == Product.Wood && n == 1 ? "½ Wood ↑" : $"{p.Cost(x.Input, x.Amount, n)} {x.Input}"));
 
     private void Details()
     {
@@ -273,12 +346,16 @@ public partial class CastleSiege
         }
         else Text(b.Kind switch
         {
+            Site.Palisade => "Timber barrier • drag to extend",
+            Site.Barricade => "Blocks crossings until broken",
+            Site.Ballista => "Prioritizes heavy troops and rams",
             Site.Gate => "Friendly passage • breachable",
             Site.Wall => "Blocks invaders until breached",
             Site.Tower => "Covers 7 tiles • fires over walls",
             _ => "Keep • fires up to 5 tiles"
         }, 971, 192, 15, Pale);
-        Btn("Back", 971, 357, 92, 32, () => PageTo(Page.Deploy));
+        Btn("Deploy", 971, 357, 92, 32, () => PageTo(Page.Deploy));
+        if (!_away && b.Kind.Spec().Yield > 0) Btn("Build more", 1071, 357, 116, 32, () => PageTo(Page.Build));
         if (!_away && b.Kind.Spec().Capacity > 0) Btn("All orders", 1070, 357, 125, 32, () => PageTo(Page.Orders));
     }
 
@@ -308,7 +385,7 @@ public partial class CastleSiege
         var rows = _ledger.Entries.Where(x => all ? x.Recipe == x.Product : x.Product == _resource).ToList();
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, rows.Count - 4));
         Text(all ? "PRODUCTION" : $"{_resource.ToString().ToUpperInvariant()}   /   FLOW", 972, 124, 14, Gold);
-        Text($"{_scroll + 1}–{Math.Min(rows.Count, _scroll + 4)} of {rows.Count}", 1118, 125, 12, Muted);
+        Text(rows.Count == 0 ? "No flows" : $"{_scroll + 1}–{Math.Min(rows.Count, _scroll + 4)} of {rows.Count}", 1118, 125, 12, Muted);
         Btn("↑", 1200, 120, 30, 27, () => _scroll--);
         Btn("↓", 1235, 120, 30, 27, () => _scroll++);
         int y = 151;

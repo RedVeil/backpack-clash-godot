@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 using BackpackClash.Simulation.Geometry;
-using BackpackClash.Simulation.Rng;
+using System.Runtime.CompilerServices;
 using static BackpackClash.Simulation.Siege.Rules;
 
 namespace BackpackClash.Simulation.Siege;
 
 public sealed record Building(int Id, Site Kind, GridCoord At, int Rotation = 0, bool Scar = false,
-    int First = 0, int Second = 0, int PaidStone = 0)
+    int First = 0, int Second = 0, int PaidStone = 0, bool New = false)
 {
     [JsonIgnore] public GridCoord[] Cells => Kind.Shape(At, Rotation);
     [JsonIgnore]
@@ -16,7 +16,7 @@ public sealed record Building(int Id, Site Kind, GridCoord At, int Rotation = 0,
     public int Order(Product p) => p is Product.Armor or Product.Guard ? Second : First;
     public int Adjust(int raw) => Scar ? raw * (100 - ScarPercent) / 100 : raw;
     [JsonIgnore] public int Limit => Adjust(Kind.Spec().Capacity);
-    [JsonIgnore] public int MaxHealth => Kind.Barrier() || Kind == Site.Tower ? Adjust(Kind.Spec().Health) : Kind.Spec().Health;
+    [JsonIgnore] public int MaxHealth => Kind.Barrier() || Kind.Tower() ? Adjust(Kind.Spec().Health) : Kind.Spec().Health;
     public int Count(Kingdom k) => Cells.Count(c => c.Inside() && k.GroundAt(c) == Kind.Spec().Node);
     public int Output(Kingdom k) => Adjust(Count(k) * Kind.Spec().Yield);
 }
@@ -30,38 +30,19 @@ public sealed record Quote(Building Candidate, int Cost, int Stone, string? Erro
 
 /// <summary>Immutable planning snapshot. Nothing held here is a resource inventory.</summary>
 public sealed record Kingdom(ImmutableArray<Ground> Map, ImmutableArray<Building> City,
-    ImmutableArray<Post> Posts, int Allowance = Budget, int Walls = BasicWalls, int Life = Crown)
+    ImmutableArray<Post> Posts, int Allowance = Opening, int Walls = BasicWalls, int Life = Crown)
 {
     public Ground GroundAt(GridCoord c) => Map[c.Index()];
-    public Building? At(GridCoord c) => City.FirstOrDefault(b => b.Cells.Contains(c));
-
-    public static Kingdom Land(int seed)
+    private static readonly ConditionalWeakTable<Kingdom, Building?[]> Layouts = new();
+    public Building? At(GridCoord c) => !c.Inside() ? null : Layouts.GetValue(this, static k =>
     {
-        var map = new Ground[Width * Height];
-        void Patch(int x, int y, Ground kind, int w = 2, int h = 2)
-        {
-            foreach (var c in Rectangle(new(x, y), w, h)) map[c.Index()] = kind;
-        }
-        // Identical terrain budgets on either side. Keep the two central approaches open.
-        Patch(10, 5, Ground.Iron);
-        Patch(16, 15, Ground.Rock);
-        Patch(31, 3, Ground.Forest);
-        Patch(37, 16, Ground.Fertile);
-        var random = new Mulberry32Rng(Mulberry32Rng.FormatSeed((uint)seed));
-        Ground[] nodes = [Ground.Forest, Ground.Fertile, Ground.Rock, Ground.Iron];
-        foreach (var (x, y) in new[] { (6, 1), (7, 16), (18, 2), (22, 17), (25, 4), (29, 15), (43, 2), (47, 16) })
-        {
-            int i = (int)(random.NextUint32() % nodes.Length);
-            var kind = nodes[i];
-            Patch(x + (int)(random.NextUint32() % 2), y + (int)(random.NextUint32() % 2), kind, 3, 2);
-            // Draw each node once per group of four.
-            nodes[i] = nodes[^1];
-            nodes = nodes[..^1];
-            if (nodes.Length == 0) nodes = [Ground.Forest, Ground.Fertile, Ground.Rock, Ground.Iron];
-            random = random.Derive($"{x}:{y}");
-        }
-        return new([.. map], [], []);
-    }
+        var index = new Building?[Width * Height];
+        foreach (var b in k.City)
+            foreach (var tile in b.Cells) index[tile.Index()] = b;
+        return index;
+    })[c.Index()];
+
+    public static Kingdom Land(int seed, Scenario scenario = Scenario.Founding) => new Geography(seed, scenario).Generate();
 
     public Quote Preview(Site kind, GridCoord at, int rotation = 0, int? move = null)
     {
@@ -70,22 +51,28 @@ public sealed record Kingdom(ImmutableArray<Ground> Map, ImmutableArray<Building
             : old with { At = at, Rotation = rotation };
         var spec = kind.Spec();
         int price = old is null ? spec.Cost : 0;
-        int stone = old is null ? spec.Stone + (kind.Barrier() && Walls == 0 ? 1 : 0) : 0;
+        int stone = old is null ? Math.Max(spec.Stone, kind.Barrier() && Walls == 0 ? 1 : 0) : 0;
         string? error = null;
-        if (kind == Site.Keep || (move.HasValue && old?.Kind != kind) || rotation is < 0 or > 3)
+        if (City.IsEmpty && kind != Site.Keep)
+            return new(b, price, stone, "Place your free Keep first.");
+        if (kind == Site.Keep && !City.IsEmpty || (move.HasValue && old?.Kind != kind) || rotation is < 0 or > 3)
             return new(b, price, stone, "Cannot move this building.");
         var cells = b.Cells;
         if (cells.Any(c => !c.Inside() || c.X < Strip)) error = "Build inside your kingdom.";
-        else if (City.Any(x => x.Id != move && x.Cells.Any(cells.Contains))) error = "Another building occupies this site.";
-        else if (cells.Any(c => GroundAt(c) != Ground.Grass && GroundAt(c) != spec.Node))
+        else if (cells.Any(c => At(c) is { } x && x.Id != move)) error = "Another building occupies this site.";
+        else if (cells.Any(c => GroundAt(c) >= Ground.River && !(kind == Site.Barricade && GroundAt(c) == Ground.Bridge)))
+            error = "Keep water, crossings and peaks clear.";
+        else if (cells.Any(c => GroundAt(c) is > Ground.Grass and < Ground.River && GroundAt(c) != spec.Node))
             error = "Only matching collectors can cover a resource.";
         else if (spec.Yield > 0 && b.Count(this) == 0) error = $"Cover at least one {spec.Node} tile.";
         else if (price > Allowance) error = $"Need {price} build points.";
-        else if (kind == Site.Tower && old is null && City.Count(x => x.Kind == kind) >= TowerLimit)
+        else if (kind.Barrier() && old is null && City.Count(x => x.Kind.Barrier()) >= WallLimit)
+            error = $"Limit of {WallLimit} sections. Right-drag to remove.";
+        else if (kind.Tower() && old is null && City.Count(x => x.Kind.Tower()) >= TowerLimit)
             error = $"Limit of {TowerLimit} towers.";
         else if (stone > 0 && new Ledger(this).Net(Product.Stone) < stone)
             error = $"Need {stone} more available stone. Build a quarry.";
-        return new(old is null ? b with { PaidStone = stone } : b, price, stone, error);
+        return new(old is null ? b with { PaidStone = stone, New = true } : b, price, stone, error);
     }
 
     public Kingdom Build(Site kind, GridCoord at, int rotation = 0, int? move = null)
@@ -96,7 +83,19 @@ public sealed record Kingdom(ImmutableArray<Ground> Map, ImmutableArray<Building
         {
             City = move == null ? City.Add(q.Candidate) : City.SetItem(move.Value - 1, q.Candidate),
             Allowance = Allowance - q.Cost,
-            Walls = !move.HasValue && kind.Barrier() ? Math.Max(0, Walls - 1) : Walls
+            Walls = !move.HasValue && kind.Barrier() && q.Stone == 0 ? Math.Max(0, Walls - 1) : Walls
+        };
+    }
+
+    public Kingdom Dismantle(GridCoord at)
+    {
+        var b = At(at);
+        if (b == null || !(b.Kind.Barrier() || b.Kind.Tower())) return this;
+        return this with
+        {
+            City = [.. City.RemoveAt(b.Id - 1).Select((item, index) => item with { Id = index + 1 })],
+            Allowance = Allowance + (b.New ? b.Kind.Spec().Cost : 0),
+            Walls = Walls + (b.New && b.Kind.Barrier() && b.PaidStone == 0 ? 1 : 0)
         };
     }
 
@@ -115,6 +114,7 @@ public sealed record Kingdom(ImmutableArray<Ground> Map, ImmutableArray<Building
         {
             if (!c.Inside() || post.Attack != (c.X < Strip))
                 return post.Attack ? "Fit the unit inside the striped landing zone." : "Defend inside your kingdom.";
+            if (!GroundAt(c).Passable()) return "Water and peaks are impassable.";
             if (!post.Attack && At(c) is { Kind: not Site.Gate }) return "Building blocks this post.";
         }
         return null;
@@ -129,6 +129,26 @@ public sealed record Kingdom(ImmutableArray<Ground> Map, ImmutableArray<Building
     }
 
     public Kingdom Paint(Post post) => CanPaint(post) == null ? this with { Posts = Posts.Add(post) } : this;
+    // Fill an ordered formation in one edit. Use the same footprint and terrain
+    // checks as the single-unit brush, with a scratch occupancy mask for speed.
+    public Kingdom Formation(Product unit, bool attack, IEnumerable<GridCoord> cells, int limit = int.MaxValue)
+    {
+        if (!Troops.Contains(unit)) return this;
+        int available = Math.Min(limit, new Ledger(this).Left(unit));
+        if (available <= 0) return this;
+        var used = Posts.Where(p => p.Attack == attack).SelectMany(p => p.Cells).ToHashSet();
+        var next = Posts.ToBuilder();
+        foreach (var c in cells)
+        {
+            var post = new Post(unit, c, attack);
+            if (Blocked(post) != null || post.Cells.Any(used.Contains)) continue;
+            next.Add(post);
+            used.UnionWith(post.Cells);
+            if (--available == 0) break;
+        }
+        return next.Count == Posts.Length ? this : this with { Posts = next.ToImmutable() };
+    }
+
     public Kingdom Erase(GridCoord at, bool attack) =>
         this with { Posts = Posts.RemoveAll(p => p.Attack == attack && p.Cells.Contains(at)) };
     public Kingdom Clear(Product? type, bool? attack) => this with
