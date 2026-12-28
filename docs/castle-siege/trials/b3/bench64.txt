@@ -1,0 +1,4 @@
+64 generation 5.349 ms, territory 0.051 ms, ledger 0.054 ms
+other ticks 2537 mean 0.0302 ms p95 0.1072 ms
+local search ticks 6056 mean 0.0532 ms p95 0.1436 ms
+field rebuild ticks 1420 mean 0.9057 ms p95 2.1532 ms

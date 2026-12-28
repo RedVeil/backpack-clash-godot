@@ -1,6 +1,10 @@
 # Prototype B — Castle Siege
 Branch `prototype/b-castle-siege`
 
+> **Current build · B3** · [Launch, controls and gameplay rules](docs/castle-siege/README.md) · [Playtests, screenshots and measurements](docs/castle-siege/B3-PLAYTEST.md)
+>
+> The original brief below is retained for comparison. B3 supersedes its geography, expansion, deployment and balance rules.
+
 **Question to answer** — Is it fun to run a dispersed economy and decide which pockets of the kingdom to defend while planning a simultaneous invasion?
 
 ## Geography and economy
