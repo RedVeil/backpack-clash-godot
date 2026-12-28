@@ -1,12 +1,14 @@
-# Castle Siege · Prototype B
+# Castle Siege B2 · Living Kingdoms
 
-Can you afford to guard a mine far from the Keep while your other army invades? Each crown starts at 100. Keep more health after seven rounds, or reduce the other crown to zero first. Both sieges count even if your Keep falls early.
+Found a kingdom, choose which resources to protect and split one army between two sieges. The top battlefield follows your invasion. The lower one shows your home defense. Cyan troops are always yours.
 
-[Planning](screens/planning.png) · [Landing strip](screens/staging.png) · [Tower preview at 1080p](screens/tower1080.png) · [Battle](screens/battle.png) · [Results](screens/results-final.png) · [Trials](trials.csv)
+[Founding](screens/b2-founding.png) · [Farmland](screens/b2-farmland.png) · [Mountain fort](screens/b2-mountains.png) · [River realm](screens/b2-river.png) · [Grand siege](screens/b2-grand.png) · [720p battle](screens/b2-sieges-720.png) · [Earlier B1 notes](B1.md)
+
+![Two active sieges in Godot at 1920×1080](screens/b2-sieges-1080.png)
 
 ## Launch
 
-Use the **.NET edition of Godot 4.6** and the **.NET 8 SDK**. The first restore needs the project's NuGet packages. From the repository root, with the Godot .NET executable on your PATH as `godot`, run
+Use the **.NET edition of Godot 4.6** and the **.NET 8 SDK**. The first restore needs NuGet access. Run from the repository root with the Godot .NET executable on your PATH as `godot`.
 
 ```sh
 git switch prototype/b-castle-siege
@@ -14,83 +16,136 @@ dotnet build backpack-clash/BackpackClash.csproj -c Debug
 godot --path backpack-clash
 ```
 
-Alternatively import `backpack-clash/project.godot`, build the C# project and press F5. The default scene is `res://scenes/CastleSiege.tscn`. The original game is still in `res://scenes/Main.tscn`. Play is offline.
+You can also import `backpack-clash/project.godot`, build C# and press F5. The default scene is `res://scenes/CastleSiege.tscn`. The migration build remains available at `res://scenes/Main.tscn`.
 
-On first launch the opening is already playable. **New match** selects Opening or Midgame, seed 17, 42 or 91, Raiders or Wardens, and Easy, Normal or Hard. Starting replaces the current match. Repeat the same settings to replay a seed. Planning has no timer.
+The game resumes the last B2 session. **New match** replaces that save. B2 uses its own `user://prototype-b/living-kingdoms-v2` directory and replay version. Original and B1 saves stay separate. Planning edits save on completed strokes. Battles save every five simulated seconds and on normal window close. A resumed battle reconstructs both fields to the saved tick and starts paused. Undo history and cameras are session-only.
 
-## Five-minute test of economic recovery
+## Five-minute playtest
 
-1. Choose **New match → Exposed iron • midgame → 17 → Raiders → Normal**. The front mine at (10,5) supplies all eight iron. Open **Iron** in the ledger. The Smith uses five for weapons and three for armor. Try a slider and undo.
-2. Select Militia. Erase a home post with right drag. Press **Tab**, paint a new post on the striped edge, then undo twice for the reproducible outcome. The starting split is four defenders and nine invaders.
-3. **Commit both → Begin both sieges**. Follow the first raid at home. Try Space, Tab, and 4× or 8×. The mine, gate and Bowyer fall. Both Keeps survive. At 90.1 seconds the crowns are 81 and 78. Inspect the two damage lists.
-4. **Next round** keeps the original plan. [Iron is short by four](screens/deficit.png), and the Bowyer can make only three bows. Click **Iron**, set Weapons to 3 and Armor to 1. Click **Armor** and set Guard to 1. Click **Bows** and set Bows and Archer to 3 each. Open **Deploy**. Choose which two guards and one archer to erase, or use [Withdraw 3 marked posts](screens/marked.png) to reproduce the tested route.
-5. Click the iron mine label and **Move**. Fit with F if needed. Put it on the four matching tiles beginning at (43,3), near the Keep. Output stays at four. Save and relaunch to verify the plan. Commit without further changes. The mine survives and [returns to eight](screens/recovery.png) for round three. The new Smith limit is five. Try funding a second farm or woodcutter to field more troops.
-6. Replay the seed and protect the exposed pocket from the start. Compare the cost of pulling troops off the invasion with the cost of losing the mine.
+1. **Start empty** on seed 17 against Normal Raiders. Find 4×4 open grass behind the lake or near a pass and place your free Keep. Hover a collector over matching terrain to preview yield. A farm on four gold tiles and a woodcutter on four forest tiles give 24 food and 24 wood.
+2. **Raise an army.** Build a barracks on grass. Slide Militia to 20. This opening costs 19 of 60 points and consumes 20 food and 10 wood. Try a quarry and a pair of archer towers. Drag palisades between natural obstacles. Leave a friendly gate. Spend the rest on a second production line or troops.
+3. **Divide the army.** Choose Deploy and 60% attack. Check the home and away counts. Select a row, erase a few posts with right drag and paint them near a collector. Tab to inspect your attack. Try Box on the striped shore. Ctrl+Z reverses one edit.
+4. **Commit both.** At 4× or 8×, watch where the two armies cross. Pause with Space. Zoom either view, click an incident or [expand a front](screens/b2-expand.png). Both or Esc returns to your independent cameras. [A settled field stays visible](screens/b2-finished.png) until the other finishes.
+5. **Adapt.** Compare [both damage lists](screens/b2-report.png). Next round retains [orders and positions](screens/b2-next.png). Click a red item to trace inputs, move a collector or adjust sliders. Withdraw only marked posts, or try Trim and undo it. Protect a damaged site for one round to restore its full capacity.
+6. **Compare.** Replay with the same seed and an aggressive split. Swap maps reverses the two kingdoms. For an immediate stress test, use **Grand siege · 42 · Engineers · Normal** and commit unchanged.
 
-## Controls and tradeoffs
+### Editable starting points
 
-| Action | How it works |
+| New match option | What to try |
 | --- | --- |
-| Inspect and build | Click a footprint or nameplate. Build shows costs. Hover previews legality. R rotates by 90°. Click to place, or drag for walls. Move is free and retains damage. The Keep is fixed. |
-| Plan production | Orders lists recipes. Select a building for its total capacity. Click any good to trace sources and users, then click a building row to focus it. Scroll the list with the wheel or arrow buttons. Negative plans can be saved. |
-| Muster | The + on a troop row orders one recruit and any missing intermediate goods if the plan fits. Use the individual sliders for manual changes. New troops need posts. |
-| Paint | Select a troop row and left-drag. Home is defense. Tab or the top buttons switch to the enemy landing strip for attack. Right-drag erases posts. Clear by type or front. Red posts block commitment. Unused troops expire. |
-| Navigate | Wheel zooms around the pointer. Middle drag or WASD pans. F fits. Esc cancels the tool or closes a panel. Ctrl+Z undoes a planning edit or a single stroke. |
-| Watch | Red arrows warn of incoming sectors. Invaders advance from upper left toward lower right. Defenders guard locally. Click incident rows to locate threats or breaches. Follow, Fit and Tab control the view. Space and 1×, 2×, 4×, 8× buttons affect both fronts. |
+| Empty kingdom | Choose the Keep and build everything. |
+| Quick opening | Start with one season of construction and editable deployment. |
+| Exposed iron | Try seed 17 against Raiders. Commit unchanged, trace the iron deficit and lower the Smith orders. |
+| Open farmland | On 17, protect the farm near the landing or leave the defenders at the Keep. |
+| Mountain fort | Constrained passes and stone defenses. Inspect tower coverage and sally ports. |
+| River realm | Three wider crossings. Place barricades on a bridge and watch the detour. |
+| Grand siege | Four seasons of construction, large armies and siege equipment. |
 
-## Provisional rules
+Prepared positions spend actual grants through the same construction, ordering and deployment rules. Each side has the same number of setup seasons. You can edit the last season's remaining grant, relocate non-Keep sites, rebuild defenses, change production and repaint either layout. Quick opening and Exposed iron are rebalanced versions of the original scenarios on the new geography.
 
-- Each 54×21 map includes four landing columns. The original battlefield is two 21+6 halves by 21. Both sides receive the same terrain budget with 16 tiles of each resource. Terrain reserves construction sites. Unbuilt nodes remain walkable.
-- Each round grants 10 construction points. Nothing carries except buildings, production orders, deployment intentions, crown health and the current damage penalties. Construction charges once. The first three wall or gate sections each cost one point. Further sections also cost one stone each. Towers cost five points plus five stone, up to four per side.
-- A 2×2 collector needs one to four matching tiles. Each matching tile contributes 4 food, 4 wood, 2 iron or 2 stone according to site type. Only the current footprint contributes. A scar halves total output, rounded down.
-- Each Smith weapon or armor costs one iron. Each bow costs two wood. Militia cost one food and one wood. Guards need one food, one weapon and one armor. Archers need one food and one bow. Knights need two food and one weapon. Rams need one food and four wood. The Barracks and Smith each share capacity between their two recipes.
-- A commitment freezes two plans. Each post creates one unit. Knights occupy 2×1, rams 2×2, others 1×1. Defense uses local pursuit. Invaders may raid one nearby economic site en route. Weighted routing compares detours with breaching. Gates pass defenders. Towers and the Keep fire over walls. Rams deal 65 to ordinary structures and 34 to the Keep.
-- Destruction halves next-round extraction, processing or recruitment capacity, or fortification HP. The penalty clears after one undamaged round. Keep HP resets to 460. A front ends on Keep destruction, elimination of invaders or 120 seconds. Timeouts use damage already done. No troops cross fronts.
-- Crown damage is Keep damage × 22/460 rounded up, plus three per economic or recruitment site destroyed (up to 16), plus the round number if attacked. Sending nobody adds eight damage to your own crown. Total loss is capped at 42 per round. After both battles, compare remaining health including overkill for double knockouts. Exact ties draw.
-- The prototype has one save slot in `user://prototype-b/castle-siege-v1/`. It writes after edits, phase changes and every five simulated seconds in combat. Save writes immediately. Reopening a battle rebuilds both fields from frozen plans and tick, then pauses. Undo history and camera settings are session-local. The versioned save embeds the offline opponent and never reads the original game's saves or snapshot library.
+## Controls
 
-## Verification and observations
+| Intent | Action |
+| --- | --- |
+| Navigate | Wheel zooms at the pointer. Middle drag or WASD pans. F fits. Tab switches planning maps. |
+| Build | Select a site, rotate with R, left-click to place. Click a placed building to inspect it. Move is free and retains damage and orders. Esc cancels. |
+| Fortify | Drag with a defense tool. Right-drag with a defense tool to dismantle. Current purchases refund their cost. Older defenses give no refund. |
+| Set production | Click a building or use Orders. Drag an integer slider or use +/−. Scroll the list. Click any good to inspect each source and use. |
+| Recruit | Deploy → + requests one recruit and missing components. Shift-click requests up to five. Existing surplus is used first. |
+| Paint posts | Select a troop and [drag](screens/b2-paint.png) with 1×1, 3×3 or 5×5. Box fills a rectangle on release. Right-drag erases. Clear one type or one front. |
+| Replace formations | Attack 35/60/80/100% rounds by troop type. Rams lead. Excess troops guard the Keep if the landing is full. Check totals before committing. |
+| Fix a plan | Red orders block commitment. Adjust them yourself or use Trim to fit supply and shared capacity, favoring earlier buildings within a type. Trim also withdraws invalid posts. Resolve stone shortages by moving a quarry or removing new defenses. |
+| Watch | Shared Space and 1×/2×/4×/8×. Both cameras have pan, zoom, Fit and Expand. Tab toggles the view under the pointer. A report entry focuses the site. |
 
-Tested code commit `5ad49a6` on Linux with .NET SDK 8.0.428, Godot 4.6 stable Mono, GL Compatibility and software OpenGL. From the root, run
+## Economy and geography
+
+Each kingdom occupies 54×21 cells including an eight-column landing strip. Rivers divide the banks. Lakes and ridges close off flanks. Mountains block fire. Forest slows all footprints. The generator reserves three distinct through routes and floods the 2×2 movement grid before growing clusters around rich cores. Each map has several rear clearings for the Keep. The two sides use separate deterministic seeds. The three standard seeds are 17, 42 and 91. Roll map offers more.
+
+Construction grants are **60 initially and 25 each later round**. Goods travel globally and production is immediate. The ledger recomputes from current terrain coverage and requested recipes. Surplus goods, unassigned troops, points and free sections expire. Buildings, production requests and troop positions persist. A round never accumulates troops or inventory.
+
+| Site | Footprint | Points | Full output or shared capacity per round |
+| --- | --- | ---: | --- |
+| Keep | 4×4 | 0 | One per kingdom, 850 HP, range 5 |
+| Farm / woodcutter | 2×2 | 6 | 6 food / wood per matching cell |
+| Iron mine / quarry | 2×2 | 7 / 5 | 4 iron / stone per matching cell |
+| Smith | 2×3 | 7 | 32 weapons and armor combined, each costs 1 iron |
+| Bowyer | 2×3 | 6 | 30 bows, each costs 1 wood |
+| Barracks | 3×3 | 7 | 20 militia and guards combined |
+| Archery range | 3×3 less one corner | 7 | 15 archers |
+| Stables / siege works | 4×2 | 8 | 10 knights / 6 rams |
+
+Each recruit uses one food except knights, which use two. Each barracks needs one wood per pair of militia, rounding up. A guard also needs one weapon and one armor, an archer one bow, a knight one weapon and a ram three wood. Cavalry take two horizontal cells. Rams need a 2×2 square. All other troops take one tile.
+
+**Fortifications.** Each round grants 15 shared palisade, gate or barricade sections, then one stone each. A stronger stone wall always costs one stone and preserves the grant. These defenses cost zero build points. Only barricades can cover bridge cells. Gates pass friendly units. Archer and bolt towers take 2×2, cost two points and three stone, and reach seven tiles. Bolts prioritize heavy troops and rams. Each kingdom can maintain 60 sections and eight towers. These limits bound wall mazes while allowing several defended pockets.
+
+**Combat.** Both plans freeze together. The clock advances at 10 ticks per second. Each field maintains its own occupancy, damage, path costs and finish state. A reverse cost field per footprint weighs walking around obstacles against breaching. Destruction opens cells and invalidates routes. Rams favor breaches. Other invaders may divert to raid a nearby site. Defenders intercept locally within eight tiles of their posts. Hits due together resolve together. A field ends on Keep destruction, the last invader falling or 120 seconds. Unfinished sieges use actual damage at timeout.
+
+**Recovery and victory.** A destroyed collector, producer or defense returns at 75% of normal output, capacity or strength for one round, rounded down. Repeat destruction renews that penalty. Moving a building retains the penalty. A safe round clears it. Keeps rebuild fully. Each crown starts at 100 and loses up to 22 for Keep damage, two per economic or military site lost up to 14, and the round number when invaded. Sending no attack costs another eight. Total loss caps at 42 per round. After either crown reaches zero or round seven ends, the higher remaining health wins. Unclamped health breaks simultaneous defeats by overkill. Exact ties draw.
+
+## Verification and tuning
+
+Build and regression commands from the repository root
 
 ```sh
 dotnet build BackpackClash.sln -c Release
 dotnet test BackpackClash.sln -c Release --no-build
 dotnet build backpack-clash/BackpackClash.csproj -c Debug
-dotnet run -c Release --project tools/CastleSiegeTrials
+godot --headless --editor --path backpack-clash --import
+dotnet build tools/CastleSiegeTrials -c Release
+dotnet tools/CastleSiegeTrials/bin/Release/net8.0/CastleSiegeTrials.dll
 ```
 
-Release built with the same 13 test-project warnings as the baseline. All 503 tests passed, including 22 Castle Siege cases. The editor-compatible Debug build and headless editor import succeeded. Normal window close saved and exited cleanly. Forced process termination in the test harness produced Godot shutdown diagnostics. No such errors appeared during play or a normal close.
+Append one switch from the table to the last command to reproduce an individual dataset. The runs use .NET 8 on Linux. Simulation timings include commitment and both fronts through settlement, excluding planning, Godot drawing, player input and file I/O. Timings vary. A second run reproduced all gameplay columns of the 75 default matches exactly.
 
-**Rendered playtests** used mouse and keyboard events in the running Godot game on a virtual X display at 1280×720 and 1920×1080. The screenshots are actual frames. Planning time was interleaved with inspection and scripting, so there is no useful measure of human planning speed.
+| Dataset | Procedure |
+| --- | --- |
+| [Normal](trials/normal.csv) | All 25 ordered strategy pairs on each standard seed from empty kingdoms |
+| [Swapped](trials/swapped.csv) | `--reverse` repeats the same 75 matches with the maps exchanged |
+| [Allocations](trials/splits.csv) | `--split` uses identical Raiders construction and recruitment priorities with four attack targets against every opponent |
+| [Local defense](trials/pockets.csv) | `--pockets` moves the same defenders between the front farm and Keep for 15 paired openings |
+| [Large armies](trials/large.csv) | `--bench` runs Grand siege against each Hard opponent on all three seeds |
+| [Terrain](trials/terrain.txt) | `--terrain` measures 1,000 seeds each for the standard, river and mountain generators |
 
-- **Seed 17, Normal Raiders, opening.** A tower and one militia did not save the mine. I saved during combat at 30.3 seconds and reopened at 1080p. The 68.5-second opening left the crowns at 90 and 95. A second mine and more guards helped, but cutting militia after losing Barracks capacity weakened the home defense. The last Keep fell at 72 seconds in round four. This run preceded the final CPU growth adjustment.
-- **Seed 17, Normal Raiders, midgame.** The five-minute route worked. In round two the home Keep fell while the away siege continued, leaving crowns at 48 and 64. Fresh food and wood let me order militia and archers despite damage to the Smith. Sending three rams in round four left the rival on nine health, but I lost my crown.
-- **Seed 42, Easy Wardens, opening.** I built siege works first, sent two rams down the opposite flank and painted two guards near the mine. A second woodcutter funded a third ram and more archers. [Victory](screens/victory.png) came in round three, 94–0. The home siege finished in 11.7 seconds while the enemy Keep lasted 73.7. Easy can be very forgiving if early raids deny stone.
+The Release suite passed **516 tests** with no skips. The new checks include full-size movement and terrain coverage, grants and removal, preserved orders, rotation and cutouts, both siege clocks, tower priority, economic repair, map swapping and save reconstruction. The baseline fixtures and migration simulation remain untouched. Existing nullability and Godot source-generator warnings can appear on a clean test build. The headless import regenerated unrelated editor UID files locally.
 
-**Balance trials** used both scenarios, both Normal opponents, all three seeds and four attack targets. The 35%, 80% and 100% runs use the same Raiders build and recruitment policy with different allocations. Targets round per type and rams always invade. The 60% case uses the shipped starting orders and unspent grant in round one, then the same build policy. Later economies diverge with damage. [Round-by-round CSV](trials.csv) was byte-identical across two runs.
+### What changed after playtesting
 
-| Attack target | Matches won / lost / drawn | Rounds | Mean battle seconds | Mean home / enemy crown loss |
-| --- | --- | ---: | ---: | ---: |
-| 35% | 8 / 4 / 0 | 74 | 79.0 | 14.7 / 14.5 |
-| Opening orders, then 60% | 4 / 8 / 0 | 53 | 83.0 | 25.2 / 22.5 |
-| 80% | 5 / 6 / 1 | 47 | 81.5 | 28.0 / 27.3 |
-| 100% | 5 / 5 / 2 | 44 | 73.8 | 31.5 / 30.4 |
+- The first economy produced about 23 troops initially but only 34 in round three. Cheaper farms, barracks and woodcutters and earlier AI expansion brought that to **23.8 initially, 53.9 in round three and 82.3 in round five** in the paired trials. Surviving round-seven games averaged 119.1. Later averages reflect the matches that lasted that long.
+- To reduce the number of manual repairs after a large breach, B2 uses a **one-round 25% loss** and a player-initiated, undoable Trim. Penalties do not compound. The raid score stops increasing after seven sites, while each additional destroyed producer still loses output next round.
+- Shorter movement and strike intervals reduced late congestion. The paired run took **90.9 simulated seconds per round** on average, ranging from 50.4 to 120. Of 1,344 fronts, 898 repelled the invaders, 398 Keeps fell and 48 reached timeout. All timed-out fields recorded a hit within the final second. There were no first-round eliminations. Matches lasted three to seven rounds.
+- The first paired strategy pass gave Wardens 22 wins in 30. Slower tower growth, earlier bolt towers for Rangers and a larger Raiders attack share narrowed the spread. The default map orientation finished 38 wins, 34 losses and three draws. The swapped maps reversed those win/loss counts. Each matchup has few seeds, and exchanging sides repeats the same deterministic situation.
+- Heavy allocation to defense struggled with a Raiders economy. The 35%, 65%, 85% and 100% attack targets won **1, 3, 5 and 8 of 15** respectively. The all-in version also lost seven. Changing the split changes damage and therefore later supply. These results describe that build policy only.
+- Posting defenders by the exposed farm preserved it in **9 of 15** cases versus **0 of 15** by the Keep. Mean raids fell from 5.6 to 3.6. Mean Keep damage rose from 311 to 423 HP. The crown score alone can conceal that economic tradeoff.
 
-Across 48 matches the scripted player won 22, lost 23 and drew 3. Matches lasted 3–7 rounds. The median simultaneous battle lasted 79.7 seconds, range 47.7–113.5. Eight of 218 rounds ended in under a minute. No timeouts, first-round knockouts or rejected commitments occurred. Home Keeps fell 86 times and enemy Keeps 71 times. Both fell in 62 rounds. The identical-force test checks side symmetry independently of the two opponent policies.
+| Normal strategy | Wins | Losses | Draws | Approach |
+| --- | ---: | ---: | ---: | --- |
+| Raiders | 11 | 18 | 1 | Cavalry and a large early invasion |
+| Wardens | 16 | 14 | 0 | Farms, stone walls and tower coverage |
+| Legion | 12 | 16 | 2 | Iron, smiths and heavy guards |
+| Rangers | 15 | 13 | 2 | Archers and defensive bolt towers |
+| Engineers | 18 | 11 | 1 | Rams with infantry escorts |
 
-On the same seed 17 midgame economy against Raiders, committing 35% cost 12 home health and dealt 4 in round one. At 80% it cost 25 and dealt 31. Both Keeps fell at 100%. A defensive split won more often overall, especially in the longer games. The sample is small and the CPU uses scripted priorities. These results do not establish an optimal split.
+**Scale.** Across 3,000 measured maps, every resource occupied 40–63 tiles. Tests independently flooded the ram grid on 768 layouts and checked at least three through lanes plus multiple Keep sites. In 15 large-army matches, 58 rounds reached up to **334 simultaneous troops across both fronts**. Simulating a whole round took 72 ms at the median and 238 ms at the 95th percentile on this cloud host. The stress cases averaged 110.2 simulated seconds. Thirty of 116 fronts reached timeout, with the last hit at most 1.3 seconds before the limit.
 
-The first balance run drew 27 of 48 matches. Clamping both defeated crowns to zero obscured differences in damage. I kept overkill for scoring, reduced ram damage against the Keep, strengthened defensive fire and slowed Normal recruitment growth after the opening. The interface gained sector warnings, clickable damage reports, a recruit-with-inputs shortcut and optional removal of marked posts.
+### Actual Godot playtests
 
-**Limits.** The maps share fixed starting landmarks with seeded extra pockets. There are no building upgrade tiers or housing economy in this ruleset. The AI uses a finite build plan and lane choices. Dense formations can queue, and labels can hide at overview zoom. Zoom or use the Orders list for busy pockets. Hardware GPU, exported binaries and other operating systems were not tested.
+These captures came from the running .NET game through X11 mouse and keyboard events on a virtual display with the Compatibility renderer and Mesa software rendering.
+
+- At 1280×720 I founded a kingdom, built collectors and barracks, trained 20 militia and used a box to post eight defenders and twelve invaders. I erased part of a palisade, paused, panned and zoomed one front, then repaired a 20 → 15 barracks shortfall. After a planning reload I expanded to 35 soldiers and lost the match in round three. This early pass motivated clearer placement previews and hiding labels under tools.
+- I also started [Grand siege](screens/b2-grand.png) on 42 against Engineers at 1920×1080. I saved during combat, reopened at 1280×720 at 53 seconds and resumed both fronts. Home fell at 75.7 and the enemy at 94.4. The crowns tied at 63. After reallocating toward attack I left the enemy Keep on 76 HP at the second timeout. A defensive final round held the Keep into timeout but lost the match on crown health.
+- In the final [Exposed iron opening](screens/b2-iron.png) on 17 against Normal Raiders, the mine near the central crossing fell. [Iron dropped to 28 against demand of 32](screens/b2-shortage.png) and food was short by seven. I set weapons and armor to 12 each, trimmed the remaining orders and extended a palisade. The 5×5 brush, attack clear, map switching and fresh restart also worked.
+- Planning was interleaved with scripting and screenshot inspection. Human planning time was not measured.
+
+### Remaining limitations
+
+Dense groups can queue behind a bridge or building. Very large battles time out more often, even while fighting continues. The five opponents use scripted priorities and local pathfinding. They do not learn from a human strategy. Resources and passes vary within a common three-crossing structure. Multi-tile units can leave unused gaps when filling formations. Zoom or inspect Orders for a crowded pocket. Only one B2 match is saved at a time. Hardware GPU performance, exports, controller input and other operating systems were not tested.
 
 ## Comparison sheet
 
-Record one row per match. Use 1 for low and 5 for high. For repetitive work, 5 means a lot of repetition.
+Rate each item 1–5 after a match. A high repetitive-work score means more repetition.
 
 | Variant, seed, rival | First-turn clarity | Meaningful decisions | Combat readability | Comeback potential | Repetitive work | Want another round | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B · opening | | | | | | | |
-| B · midgame | | | | | | | |
-| Other experiment | | | | | | | |
+| B2 · founding | | | | | | | |
+| B2 · Grand siege | | | | | | | |
+| A2 | | | | | | | |
