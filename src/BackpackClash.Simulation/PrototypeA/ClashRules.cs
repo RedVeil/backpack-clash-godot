@@ -11,6 +11,45 @@ public static class ClashRules
 {
     public const string Version = "backpack-clash:compact-v1";
 
+    public const string Buildcraft = "backpack-clash:sectors-v2";
+
+    public static GameConfigRoot LoadBuildcraft(string root)
+    {
+        var body = JsonNode.Parse(Load(root).Body.GetRawText())!;
+        body["startGold"] = 102;
+        body["stipend"] = 42;
+        body["winsToEnd"] = 5;
+        body["lossesToEnd"] = 5;
+        body["fight"]!["duration"] = 112;
+        var territory = body["territory"]!;
+        territory["battlefield"]!["combatRules"] = Buildcraft;
+        var map = territory["fullMap"]!;
+        map["width"] = 30;
+        map["height"] = 30;
+        map["freeUnlocksPerReward"] = 1;
+        map["pricing"]!["basePrice"] = 7;
+        map["pricing"]!["priceIncreaseAmount"] = 3;
+        map["pricing"]!["priceIncreaseInterval"] = 27;
+        territory["starting"]!["tileRange"] = new JsonObject { ["min"] = 126, ["max"] = 144 };
+        var buildings = body["buildings"]!;
+        foreach (var (id, label, cost) in new[] {
+            ("infirmary", "Infirmary", 20), ("signal", "Signal post", 21), ("lookout", "Lookout", 18),
+            ("toll", "Toll house", 16), ("quarry", "Stoneworks", 14) })
+        {
+            var site = buildings["academy"]!.DeepClone();
+            site["label"] = label;
+            site["cost"] = cost;
+            buildings[id] = site;
+        }
+        buildings["keep"]!["hp"] = 1600;
+        buildings["guardhouse"]!["interval"] = 2.65;
+        buildings["workshop"]!["cost"] = 30;
+        buildings["workshop"]!["interval"] = 5;
+        buildings["batteringRam"]!["interval"] = 3.9;
+        body["units"]!["ram"]!["hp"] = 182;
+        return ConfigDocument.DeserializeConfig(body.ToJsonString()).Config;
+    }
+
     public static GameConfigRoot Load(string root)
     {
         var source = GodotFixtureLoader.LoadManifest(root).ConfigDocument.GetProperty("config");
@@ -125,6 +164,8 @@ public static class ClashRules
     // The generator reserves an owned grass court. Anchor the Keep in its rear corner.
     public static PlacedBuilding Headquarters(FullMap map, GameConfigRoot config)
     {
+        if (config.IsBuildcraft)
+            return PlacedBuilding.Make(config, "keep", "keep-1", SectorLand.Home, SectorLand.Home, 0, locked: true);
         for (int x = 0; x <= map.Width - 8; x++)
         for (int y = 0; y <= map.Height - 8; y++)
             if (Enumerable.Range(0, 64).All(i => FullMapRuntime.MapTileAt(map, new(x + i % 8, y + i / 8))

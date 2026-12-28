@@ -64,6 +64,8 @@ internal static class RunSaveValidation
 
         var city = SnapshotReconstruction.Restore(save.City, config, prepared, build);
         ValidatePlayerCity(city, config, prepared, save.Seed);
+        if (city.Kit != null && city.Kit.Round != save.Round)
+            throw new InvalidDataException("Item shop is for another round.");
         return city;
     }
 

@@ -1,5 +1,7 @@
 # Prototype A · Playtest report
 
+> This report covers the original Prototype A. The game now opens [Prototype A2](../prototype-a2/README.md). See the [A2 catalogue](../prototype-a2/CATALOGUE.md) and [new playtest results](../prototype-a2/PLAYTEST.md).
+
 [Launch and five-minute route](README.md) · [Round-level CSV](trials.csv) · [Screenshots](screenshots/)
 
 **The strongest choice was which building got the last useful edge.** On seed 42 the same six tiles could hold a Mill, shift 24 armor from infantry to archers, or speed both sites with a Drill yard. Replacing the Mill with the yard meant finding food elsewhere. A Plantation covered that gap for 15 gold. The decision was visible in the preview and changed the units that reached the field.

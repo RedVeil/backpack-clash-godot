@@ -16,6 +16,8 @@ public static partial class GameplayCommands
         double invested = spec.UpgradeOf is { } parent
             ? run.Config.Buildings[parent].Cost + run.Config.Upgrades[parent].Single(u => u.Into == b.Kind).Cost
             : spec.Cost;
+        if (run.City.Kit is { } kit)
+            for (int level = 1; level < kit.Level(b.Id); level++) invested += PrototypeA.Equipment.LevelPrice(level);
         return Legal(new CommandQuote
         {
             BuildingId = b.Id, Footprint = b.Cells, GoldDelta = b.Locked ? Math.Floor(invested * 0.6) : invested
@@ -27,6 +29,7 @@ public static partial class GameplayCommands
         City = run.City with
         {
             Gold = GoldBalance.Add(run.City.Gold, EvaluateSale(run, command).GoldDelta!.Value),
+            Kit = run.City.Kit?.Release(command.BuildingId, null, run.Config),
             Buildings = run.City.Buildings.Where(b => b.Id != command.BuildingId).ToArray()
         }
     };

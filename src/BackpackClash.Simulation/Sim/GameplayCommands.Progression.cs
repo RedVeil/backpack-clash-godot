@@ -82,7 +82,7 @@ public static partial class GameplayCommands
         GoldBalance.Clamp(fight.PlayerEndGold + Stipend(run, fight) + fight.Loot);
 
     private static double Stipend(RunState run, BattleResult fight) =>
-        run.Config.Stipend + (run.Config.IsClash && fight.Outcome != "win" ? 16 : 0);
+        run.Config.Stipend + (run.Config.IsClash && fight.Outcome != "win" ? (run.Config.IsBuildcraft ? 20 : 16) : 0);
 
     internal static RunState ApplyFightResult(RunState run, BattleResult fight)
     {
@@ -106,10 +106,12 @@ public static partial class GameplayCommands
         var gold = NextGold(run, fight);
         return run with
         {
-            City = run.City with { Buildings = buildings, Gold = gold },
+            City = run.City with { Buildings = buildings, Gold = gold,
+                Kit = run.City.Kit?.Deal(run.Config, run.City, run.Round + 1) },
             Wins = wins, Losses = losses, Round = run.Round + 1,
             Over = end.HasValue, EndReason = end, Phase = GameplayPhase.Settled,
-            FreeLandUnlocks = run.Config.IsClash ? TileLand.GrantLandUnlocks(run.City.Territory, run.FreeLandUnlocks,
+            FreeLandUnlocks = run.Config.IsBuildcraft ? PrototypeA.SectorLand.Reward(run, fight.Outcome != "win")
+                : run.Config.IsClash ? TileLand.GrantLandUnlocks(run.City.Territory, run.FreeLandUnlocks,
                 run.Procedural.FullMap.FreeUnlocksPerReward + (fight.Outcome == "win" ? 0 : 3), true) : run.FreeLandUnlocks,
             Settlement = new RoundSettlement(run.Round, Stipend(run, fight), gold, scarred, recovered,
                 TerritoryParcelGeometry.OwnedTiles(run.City.Territory).Count),

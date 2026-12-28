@@ -2,6 +2,7 @@ using BackpackClash.Battlefield;
 using BackpackClash.Simulation.Config;
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.SandCombat;
+using BackpackClash.Simulation.PrototypeA;
 using BackpackClash.Simulation.Sides;
 using BackpackClash.Simulation.Sim;
 using Godot;
@@ -35,20 +36,26 @@ public partial class ClashGame
         Box(x, pos.Y, width * (float)Math.Clamp(portion, 0, 1), height, color);
     }
 
-    private void DrawBattle()
+    private void DrawGround()
     {
-        var p = Playback!;
-        var ctrl = p.Controller;
-        var field = p.PreparedBattle.Battlefield;
-        var frame = p.Combat.Current;
+        if (_menu || Playback == null) return;
+        _ground.DrawRect(new Rect2(0, 0, 1280, 720), Ink);
+        var field = Playback.PreparedBattle.Battlefield;
         for (int y = 0; y < field.Height; y++)
         for (int x = 0; x < field.Width; x++)
         {
             var cell = new GridCoord(x, y);
             var tile = field.CellAt(cell)!;
-            Tile(cell, tile.Terrain, tile.OwnerSide != null, true);
-            if (tile.OwnerSide is { } side) Poly(Team(side) with { A = 0.2f }, Diamond(At(cell), _size));
+            Tile(cell, tile.Terrain, tile.OwnerSide != null, true, target: _ground);
+            if (tile.OwnerSide is { } side) _ground.DrawColoredPolygon(Diamond(At(cell), _size), Team(side) with { A = 0.2f });
         }
+    }
+
+    private void DrawBattle()
+    {
+        var p = Playback!;
+        var ctrl = p.Controller;
+        var frame = p.Combat.Current;
         foreach (var b in frame.Buildings)
         {
             var team = Team(b.Side);
@@ -64,15 +71,30 @@ public partial class ClashGame
             if (b.Hp < b.MaxHp) Bar(pos + new Vector2(0, -1.6f * _size), b.Hp / b.MaxHp, 36, team);
             if (b.Output != null) Bar(pos + new Vector2(0, 0.65f * _size), b.Cycle, 28, Gold, 3);
         }
-        string? hover = null;
+        string? hover = null, loadout = null;
+        string Items(BattleSide side, string? site)
+        {
+            if (site == null) return "";
+            var kit = p.PreparedBattle.Cities[(int)side].Kit!;
+            return $"#{site.Split('-')[^1]}  ·  Lv {kit.Level(site)}    " +
+                string.Join("   /   ", kit.On(site).Select(i => Equipment.Spec(i.Kind).Name));
+        }
         foreach (var u in frame.Units.Where(u => u.Alive).OrderBy(u => u.Cell.Y + u.Cell.X))
         {
             _motion.TryGetVisualCenter(u.Id, u, out var center);
             var pos = At(center.X - 0.5, center.Y - 0.5);
             Soldier(pos, u);
-            if (pos.DistanceTo(_mouse) < 14 && p.Combat.FighterStats(u.Id) is { } stats)
-                hover = $"{_config.Units[u.Kind].Label}  ·  {u.Hp:0}/{u.MaxHp} HP  ·  {stats.Hit:0.#} hit  ·  " +
-                    $"blocks {stats.Reduction:0%}  ·  {u.Intent} {u.Target}";
+            if (p.Combat.FighterStats(u.Id) is not { } stats) continue;
+            if (stats.Poison > 0) DrawCircle(pos - new Vector2(0, 18), 3, new Color("c0f56c"));
+            if (stats.Revived) DrawCircle(pos - new Vector2(5, 18), 2, Gold);
+            if ((pos - new Vector2(0, 7)).DistanceTo(_mouse) < 14)
+            {
+                loadout = Items(u.Side, stats.Origin) + (stats.Poison > 0 ? $"    Poison ×{stats.Poison}" : "") +
+                    (stats.LastStand ? "    Last Stand active" : "") + (stats.Revived ? "    Revived" : "");
+                double hit = _config.Units[u.Kind].Role == UnitRoleKind.Siege || u.Intent == "assault" ? stats.StructureHit : stats.Hit;
+                hover = $"{_config.Units[u.Kind].Label}  ·  {u.Hp:0}/{u.MaxHp:0.#} HP  ·  {hit:0.#} hit  ·  " +
+                    $"{stats.Interval:0.##}s  ·  reach {stats.Range}  ·  {stats.Speed:0.#} tiles/s  ·  blocks {stats.Reduction:0%}  ·  {u.Intent} {u.Target}";
+            }
         }
         foreach (var e in _effects)
         {
@@ -92,16 +114,38 @@ public partial class ClashGame
         if (hover == null && building != null)
         {
             hover = $"{_config.Buildings[building.Kind].Label}   ·   {building.Hp:0}/{building.MaxHp} HP";
+            var support = p.Combat.SupportFor(building.Side)!;
+            var bonus = support[building.Id];
+            var def = _config.Buildings[building.Kind];
+            if (Equipment.Eligible(building.Kind))
+            {
+                loadout = Items(building.Side, building.Id);
+                var sources = support.Links.Where(l => l.Target == building.Id && l.Source != l.Target)
+                    .Select(l => "#" + l.Source.Split('-')[^1]).Distinct().ToArray();
+                if (sources.Length > 0) loadout += "    ·    Support " + string.Join(" ", sources);
+            }
+            double cycle = p.Combat.CycleSeconds(building.Side, building.Id);
+            if (def.IsEco) hover += $"   ·   {def.GoldPulse + bonus.Gold} gold / {cycle:0.##}s   ·   {p.Combat.Food(building.Side).Producers[building.Id].Source.Effective:0.#} food";
+            if (def.IsTower)
+            {
+                bool scar = p.PreparedBattle.Cities[(int)building.Side].Buildings.Single(b => b.Id == building.Id).Scarred;
+                hover += $"   ·   {bonus.TowerDamage(def, scar, _config.ScarYield):0.#} hit (+80% vs siege)   ·   reach {def.Range + bonus.Reach}   ·   {cycle:0.##}s";
+            }
             if (building.Output is { } door && p.Combat.Food(building.Side).Consumers.TryGetValue(building.Id, out var supply))
             {
                 var blocked = frame.Units.Any(u => u.Alive && u.Cell == door.Cell);
-                var bonus = p.Combat.SupportFor(building.Side)![building.Id];
+
                 hover += $"   ·   {supply.Received:0.#}/{supply.Consumer.Demand} food   ·   {bonus.Armor} armor   ·   " +
-                    $"+{bonus.Haste}% rate   ·   " +
+                    $"{Production(bonus.Wave, cycle)}   ·   " +
                     MilitaryProductionStatus.Describe(supply, building.Cycle, building.SpawnCharge, building.SpawnQueue, blocked);
             }
         }
-        if (hover != null && !Results) Tag(hover, new(640, 608), Paper);
+        if (hover != null && !Results)
+        {
+            Box(214, 572, 852, 56, Ink, Edge);
+            Center(hover, 225, 595, 830, 15);
+            Center(loadout ?? "Headquarters", 225, 616, 830, 14, Gold);
+        }
         Box(0, 0, 1280, 65, Ink);
         foreach (var side in Enum.GetValues<BattleSide>())
         {
@@ -121,7 +165,13 @@ public partial class ClashGame
         Center($"{ctrl.PlaybackSpeed}×", 186, 693, 67, 16, Gold);
         Button("+", 256, 669, 36, 36, () => Speed(1));
         Button("Fit   F", 305, 669, 82, 36, Frame);
-        Text("Space   Pause      →   Step      Wheel   Zoom      Middle drag   Pan      Hover   Inspect", 409, 692, 15, Muted, 709);
+        Text("Space   Pause    →   Step    Wheel   Zoom    Middle drag   Pan    Hover   Inspect", 409, 692, 15, Muted, 590);
+        if (_replay == null) Button("Finish", 1015, 669, 109, 36, () =>
+        {
+            p.Controller.Paused = false;
+            p.Combat.RunToCompletion();
+            _rounds.OnFrame(p);
+        });
         Button(_replay != null ? "End replay" : "Save & exit", 1138, 669, 125, 36, () =>
         {
             if (_replay != null) _replay = null;
@@ -271,7 +321,7 @@ public partial class ClashGame
             : "Try pikes against cavalry or a tower to cover your exits.";
         Text(hint, 348, 378, 15, Gold, 584);
         Text(Run.Over ? "FINAL LEDGER" : "NEXT ROUND", 348, 420, 14, Gold);
-        Text($"{f.PlayerEndGold:0} held + {settled.Stipend} income + {f.Loot} loot   =   {settled.NextGold:0} gold     ·     {Run.FreeLandUnlocks} land credits", 348, 449, 16, Paper, 582);
+        Text($"{f.PlayerEndGold:0} held + {settled.Stipend} income + {f.Loot} loot   =   {settled.NextGold:0} gold     ·     {Run.FreeLandUnlocks} sector credits", 348, 449, 16, Paper, 582);
         var scars = Run.City.Buildings.Where(b => b.Scarred).Select(b => _config.Buildings[b.Kind].Label).ToArray();
         Text(scars.Length == 0 ? "No scars." : $"Scarred ({_config.ScarYield:0%} speed)   {string.Join(", ", scars)}", 348, 478, 15, scars.Length == 0 ? Mint : Red, 580);
         Text($"{settled.Recovered.Count} recovered   ·   Buildings return to full HP. Survive a round to clear scars.", 348, 504, 15, Muted, 581);

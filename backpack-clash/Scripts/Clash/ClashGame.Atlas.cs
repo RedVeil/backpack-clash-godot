@@ -32,8 +32,9 @@ public partial class ClashGame
         DrawPolyline([.. corners, corners[0]], c, width, true);
     }
 
-    private void Tile(GridCoord cell, string terrain, bool owned, bool battle, bool frontier = false)
+    private void Tile(GridCoord cell, string terrain, bool owned, bool battle, bool frontier = false, Node2D? target = null)
     {
+        target ??= this;
         var p = At(cell);
         float s = _size;
         if (p.X < -s || p.X > 1280 + s || p.Y < -s || p.Y > 720 + s) return;
@@ -46,7 +47,7 @@ public partial class ClashGame
         var color = grass.Lightened(n / 200f);
         if (!owned) color = color.Lerp(Ink, battle ? 0.36f : frontier ? 0.47f : 0.74f);
         else if (battle) color = color.Lerp(Ink, 0.18f);
-        Poly(color, Diamond(p, s + 0.32f));
+        target.DrawColoredPolygon(Diamond(p, s + 0.32f), color);
         if (!battle)
         {
             var a = Diamond(p, s);
@@ -56,41 +57,42 @@ public partial class ClashGame
         switch (terrain)
         {
             case "forest":
-                Pine(V(-0.2f, 0.04f), s * 0.75f, color);
-                Pine(V(0.23f, 0.17f), s * 0.56f, color);
+                Pine(target, V(-0.2f, 0.04f), s * 0.75f, color);
+                Pine(target, V(0.23f, 0.17f), s * 0.56f, color);
                 break;
             case "water":
-                DrawLine(V(-0.45f, 0.08f), V(0.04f, 0.08f), color.Lightened(0.22f), 1.5f);
-                DrawLine(V(0.12f, -0.07f), V(0.39f, -0.07f), color.Lightened(0.15f), 1);
+                target.DrawLine(V(-0.45f, 0.08f), V(0.04f, 0.08f), color.Lightened(0.22f), 1.5f);
+                target.DrawLine(V(0.12f, -0.07f), V(0.39f, -0.07f), color.Lightened(0.15f), 1);
                 break;
             case "rock": case "mineral":
-                Poly(color.Darkened(0.3f), V(-0.5f, 0.1f), V(-0.16f, -0.41f), V(0.4f, -0.18f), V(0.53f, 0.12f), V(0, 0.24f));
-                Poly(color.Lightened(0.2f), V(-0.5f, 0.1f), V(-0.16f, -0.41f), V(0.4f, -0.18f), V(0, -0.01f));
+                target.DrawColoredPolygon([V(-0.5f, 0.1f), V(-0.16f, -0.41f), V(0.4f, -0.18f), V(0.53f, 0.12f), V(0, 0.24f)], color.Darkened(0.3f));
+                target.DrawColoredPolygon([V(-0.5f, 0.1f), V(-0.16f, -0.41f), V(0.4f, -0.18f), V(0, -0.01f)], color.Lightened(0.2f));
                 break;
             case "fertile":
                 for (int i = -1; i < 2; i++)
-                    DrawLine(V(-0.32f + i * 0.21f, 0.16f + i * 0.105f), V(0.32f + i * 0.21f, -0.16f + i * 0.105f),
+                    target.DrawLine(V(-0.32f + i * 0.21f, 0.16f + i * 0.105f), V(0.32f + i * 0.21f, -0.16f + i * 0.105f),
                         color.Lightened(0.19f), 1.6f);
                 break;
             default:
                 if (n % 3 == 0)
-                    DrawLine(V(-0.1f, 0.09f), V(0.07f, 0), color.Darkened(0.16f), 1.4f);
+                    target.DrawLine(V(-0.1f, 0.09f), V(0.07f, 0), color.Darkened(0.16f), 1.4f);
                 break;
         }
     }
 
-    private void Pine(Vector2 p, float s, Color baseColor)
+    private void Pine(Node2D target, Vector2 p, float s, Color baseColor)
     {
         Vector2 V(float x, float y) => p + new Vector2(x, y) * s;
-        DrawLine(p, V(0, -0.5f), baseColor.Darkened(0.5f), s * 0.13f);
-        Poly(baseColor.Darkened(0.35f), V(-0.43f, -0.22f), V(0, -1.26f), V(0.43f, -0.22f), V(0, -0.1f));
-        Poly(baseColor.Lightened(0.14f), V(-0.38f, -0.5f), V(0, -1.26f), V(0, -0.35f));
+        target.DrawLine(p, V(0, -0.5f), baseColor.Darkened(0.5f), s * 0.13f);
+        target.DrawColoredPolygon([V(-0.43f, -0.22f), V(0, -1.26f), V(0.43f, -0.22f), V(0, -0.1f)], baseColor.Darkened(0.35f));
+        target.DrawColoredPolygon([V(-0.38f, -0.5f), V(0, -1.26f), V(0, -0.35f)], baseColor.Lightened(0.14f));
     }
 
     private Color Accent(string kind) => SupportMap.Family(_config, kind) switch
     {
         "farm" or "market" => new("cee680"), "smithy" => new("ffac73"),
-        "temple" => Gold, "academy" => new("d1b3ff"), "keep" => Paper,
+        "infirmary" => new("ffaba3"), "signal" => new("bfb4ff"), "lookout" => Blue,
+        "quarry" => new("bdbcc8"), "toll" or "temple" => Gold, "academy" => new("d1b3ff"), "keep" => Paper,
         "tower" or "magicTower" or "wall" => Blue, _ => Mint
     };
 
@@ -134,6 +136,34 @@ public partial class ClashGame
                 Block(0,16,11,21,stone,roof);
                 Line(-5, 10, -5,19, Ink, 6);
                 Flag(0,-66);
+                break;
+            case "infirmary":
+                Block(0, 3, 26, 22, stone, Paper);
+                Line(-10,-19,10,-19,Red,5);
+                Line(0,-26,0,-12,Red,5);
+                break;
+            case "signal":
+                Block(0, 3, 21, 14, wood, stone);
+                Line(-12,-7,-12,-30,Paper,3);
+                Flag(-12,-28);
+                Flag(9,-15);
+                break;
+            case "lookout":
+                Block(0, 2, 10, 30, wood, stone);
+                Block(0, -26, 19, 8, stone, roof);
+                Line(-12,-33,17,-43,Ink,6);
+                DrawCircle(V(17,-43),5*scale,Blue);
+                break;
+            case "toll":
+                Block(0, 1, 25, 16, wood, Gold);
+                Block(-12, 3, 8, 24, stone, amber);
+                DrawCircle(V(8,-20),9*scale,Gold);
+                DrawCircle(V(8,-20),6*scale,amber);
+                break;
+            case "quarry":
+                Block(-10, -5, 15, 23, Muted, Paper);
+                Block(11, 0, 12, 16, Edge, Muted);
+                Block(-5, 8, 11, 13, Muted, stone);
                 break;
             case "wall":
                 Block(0,2,18,18,stone,stone.Lightened(0.2f));

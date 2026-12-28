@@ -57,6 +57,7 @@ public static partial class GameplayCommands
             BeginBattleCommand => EvaluateBattle(run, null),
             ApplyBattleResultCommand apply => EvaluateBattle(run, apply),
             BeginBuildPhaseCommand => EvaluateBeginBuild(run),
+            GearCommand gear => EvaluateGear(run, gear, out movedCity),
             SellBuildingCommand sell => EvaluateSale(run, sell),
             PlaceBuildingCommand place => EvaluatePlace(run, place),
             MoveBuildingCommand move => EvaluateMove(run, move, out movedCity),
@@ -329,7 +330,7 @@ public static partial class GameplayCommands
     {
         var next = BuildingUpgrade.UpgradeBuilding(run.City, command.BuildingId, command.Into, run.Config)
                    ?? throw new InvalidOperationException("upgradeBuilding rejected a command evaluate accepted.");
-        return run with { City = next };
+        return run with { City = next with { Kit = next.Kit?.Release(command.BuildingId, command.Into, run.Config) } };
     }
 
     private static CommandPreview FootprintRejection(

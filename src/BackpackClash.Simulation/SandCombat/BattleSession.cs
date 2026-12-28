@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using BackpackClash.Simulation.PrototypeA;
 using BackpackClash.Simulation.Battlefield;
 using BackpackClash.Simulation.Battlefield.Navigation;
 using BackpackClash.Simulation.Config;
@@ -27,8 +28,29 @@ public sealed class BattleSession
     public PrototypeA.SupportMap? SupportFor(BattleSide side) => _support[(int)side];
     public int FieldCount(BattleSide side, string siteId) =>
         _world.Units.Count(u => u.Side == side && u.Hp > 0 && u.OriginId == siteId);
-    public (double Hit, double Reduction)? FighterStats(int id) =>
-        _world.Units.FirstOrDefault(u => u.Id == id) is { } unit ? (unit.Spec.Damage, unit.Reduction) : null;
+    public record FighterInfo(double Hit, double StructureHit, double Reduction, string? Origin, double Interval, int? Range,
+        double Speed, int Poison, bool Revived, bool LastStand, Support Gear);
+    private readonly Dictionary<int, Fighter> _visible = [];
+    private int _visibleTick = -1;
+    public FighterInfo? FighterStats(int id)
+    {
+        if (_visibleTick != Tick)
+        {
+            _visibleTick = Tick;
+            _visible.Clear();
+            foreach (var unit in _world.Units) _visible[unit.Id] = unit;
+        }
+        if (!_visible.TryGetValue(id, out var u)) return null;
+        return new(u.Damage * u.Kit.UnitHit, u.Kit.BuildingDamage(u.Spec) * u.Fury, u.Reduction, u.OriginId,
+            u.Spec.Interval / u.AttackSpeed, u.Spec.AttackRange, u.Spec.Speed, u.Poison, u.Revived, u.LastStand, u.Kit);
+    }
+    public double CycleSeconds(BattleSide side, string id)
+    {
+        var b = _world.Buildings.Single(s => s.Side == side && s.Id == id);
+        return b.ProductionSpeed <= 0 ? double.PositiveInfinity : b.Interval / (b.ProductionSpeed * Alarm(b));
+    }
+    private double Alarm(Structure b) => b.Bonus.Has(Gear.Alarm) && _world.Buildings.Any(k =>
+        k.Side == b.Side && k.Spec.Id == "keep" && k.Hp < k.Spec.Hp) ? 2 : 1;
     public FoodAllocation Food(BattleSide side) => _food[(int)side].Allocation;
     private readonly int[] _spawned = new int[2];
     private readonly double?[] _keepAt = new double?[2];
@@ -119,6 +141,8 @@ public sealed class BattleSession
         _world.Attacks.Clear();
         _spawns.Clear();
         _world.RemoveDead();
+        if (_config.IsBuildcraft)
+            foreach (var u in _world.Units) u.Recover(TickDuration);
         Pulse();
         RecordDeaths();
         _world.RemoveDead();
@@ -145,10 +169,13 @@ public sealed class BattleSession
         foreach (var b in _world.Buildings)
         {
             if (!b.Alive) continue;
+            if (b.Spec.IsMilitary && b.ProductionSpeed > 0 && b.Bonus.Signals > 0 &&
+                (Tick == (int)Math.Round(12 / TickDuration) || Tick == (int)Math.Round(24 / TickDuration)))
+                b.Queue += b.Bonus.Signals;
             bool spawned = false;
             bool waiting = _deferredProduction && b.Spec.IsMilitary && b.SpawnReady;
             if (b.Interval > 0 && b.ProductionSpeed > 0 && !waiting &&
-                (b.Cooldown -= TickDuration * b.ProductionSpeed) <= 0)
+                (b.Cooldown -= TickDuration * b.ProductionSpeed * Alarm(b)) <= 0)
             {
                 b.Cooldown += b.Interval;
                 if (b.Spec.IsTower) _towers.Add(b);
@@ -166,7 +193,7 @@ public sealed class BattleSession
             if (!spawned && b.Queue > 0) TrySpawn(b, true);
         }
         foreach (var tower in _towers)
-            _world.FireTower(tower, _config.FightTowerNeutralReach, _config.ScarYield);
+            _world.FireTower(tower, _config.FightTowerNeutralReach, _config.ScarYield, _config.IsBuildcraft);
     }
 
     private bool TrySpawn(Structure b, bool prepaid)
@@ -212,10 +239,11 @@ public sealed class BattleSession
             }
             b.Charge--;
             b.Queue += b.SpawnCount - 1;
+            if (++b.Waves % 3 == 0 && b.Bonus.Has(Gear.Reserves)) b.Queue++;
         }
 
         var spec = _config.Units[kind];
-        if (b.Bonus.Power > 0) spec = spec with { Damage = spec.Damage * b.Bonus.Attack };
+        if (_config.IsClash) spec = b.Bonus.Apply(spec);
         if (spec.AttackKind == null)
             spec = spec with { AttackKind = UnitAttackKind.Melee, AttackRange = 1,
                 AcquisitionRange = spec.Role == UnitRoleKind.Ranged ? _config.Fight.RangedEngageRange : _config.Fight.EngageRange };
@@ -223,6 +251,7 @@ public sealed class BattleSession
         if (_config.IsClash)
         {
             u.OriginId = b.Id;
+            u.Kit = b.Bonus;
             u.Reduction = b.Bonus.Reduction;
         }
         _world.Add(u);
@@ -237,7 +266,7 @@ public sealed class BattleSession
     private void RecordDeaths()
     {
         foreach (var u in _world.Units)
-            if (u.Hp <= 0) _unitDeaths.Add(new(u.Id, u.Side, u.Spec.Id, Tick, u.Cell));
+            if (u.Hp <= 0 && !u.Revive()) _unitDeaths.Add(new(u.Id, u.Side, u.Spec.Id, Tick, u.Cell));
     }
 
     private void DestroyBuildings()
@@ -248,6 +277,12 @@ public sealed class BattleSession
             var b = _world.Buildings[i];
             if (b.Alive || !_world.Navigation.Buildings[i].Alive) continue;
             b.Hp = 0;
+            if (b.Bonus.Has(Gear.LastStand))
+                foreach (var u in _world.Units.Where(u => u.Side == b.Side && u.OriginId == b.Id && u.Hp > 0))
+                {
+                    u.LastStand = true;
+                    u.Hp = Math.Min(u.Spec.Hp, u.Hp + .35 * u.Spec.Hp);
+                }
             if (b.Spec.Id == "keep") _keepAt[(int)b.Side] = Time;
             _deaths.Add(new(b.Id, b.Side, b.Spec.Id, Tick));
             _removed.Add(i);
@@ -283,8 +318,11 @@ public sealed class BattleSession
             foreach (var b in living)
             {
                 b.Bonus = support[b.Id];
+                b.SpawnCount = (int)(b.Spec.SpawnCount ?? 1) * b.Bonus.Wave;
+                b.GoldPulse = b.Spec.GoldPulse + b.Bonus.Gold;
                 b.ProductionSpeed = PrototypeA.ClashRules.ProductionRate(_config, b.Bonus,
                     b.Spec.IsMilitary ? Food(side).Consumers[b.Id].ProductionSpeed : 1, b.Scarred);
+                if (Tick == 0 && b.Bonus.Has(Gear.Rapid) && b.ProductionSpeed > 0) b.Queue += 2;
             }
         }
         else if (_config.Food != null)

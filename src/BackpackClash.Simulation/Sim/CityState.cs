@@ -6,4 +6,8 @@ public sealed record CityState(
     double Gold,
     IReadOnlyList<PlacedBuilding> Buildings,
     int NextId,
-    TerritoryState Territory);
+    TerritoryState Territory)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PrototypeA.Loadout? Kit { get; init; }
+}

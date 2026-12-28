@@ -47,6 +47,12 @@ public partial class ClashGame
         Center(text, 254, 628, 692, 15, color);
     }
 
+    private static string Strategy(Rival rival) => rival switch
+    {
+        Rival.Citadel => "Ranged", Rival.Legion => "Elite", Rival.Guild => "Economy",
+        Rival.Siege => "Siege", _ => "Swarm"
+    };
+
     private void DrawMenu()
     {
         // A little island on the atlas, separate from the hidden opposition.
@@ -66,10 +72,10 @@ public partial class ClashGame
         Icon("farm", At(3, 6), 1.12f, Mint);
         Icon("barracks", At(6, 3), 1.3f, Mint);
         Icon("temple", At(6, 6), 1.2f, Mint);
-        Text("PROTOTYPE   A      /      OFFLINE", 72, 81, 16, Mint);
+        Text("PROTOTYPE   A2      /      BUILDCRAFT", 72, 81, 16, Mint);
         Text("Backpack Clash", 68, 148, 57, Paper);
-        Text("Fit a city. Supply an army. Break the enemy Keep.", 72, 190, 20, Gold);
-        Text("Win three battles before three defeats.", 72, 590, 21);
+        Text("Fit a city. Equip your army. Break the enemy Keep.", 72, 190, 20, Gold);
+        Text("Win five battles before five defeats.", 72, 590, 21);
         Text("Plan at your own pace. Your city persists between rounds.", 72, 625, 16, Muted);
         Text("Rivals build in secret. Both armies march on one field.", 72, 651, 16, Muted);
         Box(703, 45, 523, 625, Ink, Edge);
@@ -84,27 +90,30 @@ public partial class ClashGame
         }
         Text("OPPONENT", 735, 217, 14, Gold);
         foreach (var rival in Enum.GetValues<Rival>())
-            Button(rival == Rival.Vanguard ? "Vanguard  /  Rush" : "Citadel  /  Ranged", 735 + 233 * (int)rival, 229,
-                225, 40, () => Choice(_choice with { Rival = rival }), _choice.Rival == rival);
-        Text("DIFFICULTY", 735, 304, 14, Gold);
+            Button(Strategy(rival), 735 + 93 * (int)rival, 229, 86, 38,
+                () => Choice(_choice with { Rival = rival }), _choice.Rival == rival, size: 14);
+        Text("DIFFICULTY", 735, 295, 14, Gold);
         foreach (var level in Enum.GetValues<Difficulty>())
-            Button(level.ToString(), 735 + 155 * (int)level, 316, 148, 38,
+            Button(level.ToString(), 735 + 155 * (int)level, 305, 148, 38,
                 () => Choice(_choice with { Difficulty = level }), level == _choice.Difficulty);
-        Text("OPENING", 735, 390, 14, Gold);
+        Text("OPENING    /    EDITABLE DEMOS ON SECOND ROW", 735, 368, 14, Gold);
         foreach (var opening in Enum.GetValues<Opening>())
-            Button(opening == Opening.Empty ? "Keep only" : opening.ToString(), 735 + 155 * (int)opening, 402, 148, 38,
+            Button(opening == Opening.Empty ? "Keep only" : opening.ToString(), 735 + 155 * ((int)opening % 3), 378 + 38 * ((int)opening / 3), 148, 33,
                 () => Choice(_choice with { Opening = opening }), opening == _choice.Opening);
         Text(_choice.Opening switch
         {
             Opening.Midgame => "Two Smiths, a Mill and a larger rival. All editable.",
-            Opening.Empty => "Build from scratch with 86 gold and three land credits.",
-            _ => "A supplied Barracks and 44 gold to spend."
-        }, 735, 468, 15, Muted, 458);
+            Opening.Empty => "Build from scratch with 102 gold and one free sector.",
+            Opening.Twins => "Twin Barracks. Compare poison waves with armored elites.",
+            Opening.Volley => "Long-range blasts, piercing bolts and a shield line.",
+            Opening.Orchard => "Tax a fertile Farm to fund rams and charging cavalry.",
+            _ => "A supplied Barracks and 60 gold. Pick a free item first."
+        }, 735, 477, 15, Muted, 458);
         Button(_confirm ? "Replace save & start" : "Start match", 735, 497, 458, 50, () => Start(false), primary: true, size: 19);
         if (_load.Run is { } saved)
             Button($"Resume   /   {ClashMatch.FromRun(saved).Rival}   ·   {saved.Wins}W  {saved.Losses}L   ·   {saved.Phase}",
                 735, 559, 458, 42, () => Start(true));
-        Text(_message.Length > 0 ? _message : "Prototype A autosaves in a separate slot.", 735, 636, 15,
+        Text(_message.Length > 0 ? _message : "A2 saves separately. The bottom row opens editable demos.", 735, 636, 15,
             _message.Length > 0 ? Red : Muted, 458);
     }
 }

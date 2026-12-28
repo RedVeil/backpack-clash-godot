@@ -1,5 +1,7 @@
 # Prototype A · Backpack Clash
 
+> This report covers the original Prototype A. The game now opens [Prototype A2](../prototype-a2/README.md). See the [A2 catalogue](../prototype-a2/CATALOGUE.md) and [new playtest results](../prototype-a2/PLAYTEST.md).
+
 Fit an army on an irregular island, supply its exits and break the enemy Keep. Planning lasts as long as you want. Win three battles before losing three.
 
 [Five-minute route](#five-minute-route) · [Playtest evidence and tuning](PLAYTEST.md) · [Seeded results](trials.csv) · [All screenshots](screenshots/)

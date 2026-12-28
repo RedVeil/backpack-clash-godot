@@ -23,7 +23,7 @@ public static class BattlefieldRulesValidation
 
     public static bool IsSandMovementCombatRules(string? value) =>
         value is SandMovementCombatRules or SandMovementCombatRulesV2 or SandMovementCombatRulesV3
-            or SandMovementCombatRulesV4 or SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version;
+            or SandMovementCombatRulesV4 or SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version or PrototypeA.ClashRules.Buildcraft;
 
     public static bool SupportedCombatRulesValue(string? value) =>
         value is "procedural-combat:v1"

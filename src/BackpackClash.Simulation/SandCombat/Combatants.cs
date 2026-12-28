@@ -22,7 +22,7 @@ internal sealed class Structure
     internal double Hp, Cooldown, Charge;
     internal double ProductionSpeed = 1;
     internal PrototypeA.Support Bonus = PrototypeA.Support.None;
-    internal int Queue;
+    internal int Queue, Waves;
     internal bool SpawnReady => Charge >= 1 || Queue > 0;
     internal double? GoldPulse;
     internal int SpawnCount;
@@ -80,6 +80,32 @@ internal sealed class Fighter(int id, BattleSide side, UnitDefinition spec, Grid
     internal bool Moved;
     internal string? OriginId;
     internal double Reduction;
+    internal PrototypeA.Support Kit = PrototypeA.Support.None;
+    internal bool Revived, Charged, LastStand;
+    internal int Poison;
+    internal double PoisonLeft;
+    internal double Fury => LastStand ? 1.5 : 1;
+    internal double Damage => Spec.Damage * Fury;
+    internal double AttackSpeed => Kit.Has(PrototypeA.Gear.Axe) && Hp < Spec.Hp * .5 ? 1.65 : 1;
+    internal double Incoming(bool ranged) => (1 - Reduction) * (ranged && Kit.Has(PrototypeA.Gear.Shield) ? .55 : 1);
+
+    internal void Recover(double dt)
+    {
+        if (Kit.Regen > 0 && Hp < .5 * Spec.Hp) Hp = Math.Min(.5 * Spec.Hp, Hp + dt * Kit.Regen);
+        if (Poison == 0) return;
+        Hp -= Math.Min(dt, PoisonLeft) * 2 * Poison;
+        PoisonLeft -= dt;
+        if (PoisonLeft <= 1e-8) Poison = 0;
+    }
+
+    internal bool Revive()
+    {
+        if (Revived || !Kit.Has(PrototypeA.Gear.Banner)) return false;
+        Revived = true;
+        Poison = 0;
+        Hp = .35 * Spec.Hp;
+        return true;
+    }
     internal Aim? Trace;
     internal readonly Memory Memory = new();
     internal readonly Plan Plan = new();

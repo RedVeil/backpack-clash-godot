@@ -7,9 +7,9 @@ using BackpackClash.Simulation.Territory;
 
 namespace BackpackClash.Simulation.PrototypeA;
 
-public enum Rival { Vanguard, Citadel }
+public enum Rival { Vanguard, Citadel, Legion, Guild, Siege }
 public enum Difficulty { Relaxed, Standard, Veteran }
-public enum Opening { Quick, Midgame, Empty }
+public enum Opening { Quick, Midgame, Empty, Twins, Volley, Orchard }
 
 public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, Opening Opening)
 {
@@ -35,6 +35,7 @@ public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, O
     {
         var run = RunBootstrap.CreateProceduralRun(config, prepared, Mulberry32Rng.FormatSeed(Seed), Key)
             with { FreeLandUnlocks = 3 };
+        if (config.IsBuildcraft) return BuildcraftPlans.Start(this, run with { FreeLandUnlocks = 1 });
         if (Opening == Opening.Empty) return run;
         var k = run.City.Buildings[0];
         void Place(string kind, int x, int y, int rot = 0)
@@ -60,6 +61,8 @@ public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, O
 /// <summary>Repeatable ghost cities. Replay the same purchases to the requested round without reading the player's layout.</summary>
 public sealed class ClashOpponent(ClashMatch match) : IOpponentProvider
 {
+    private RunState? _ghost;
+
     public OpponentMatch SelectOpponent(MatchmakingContext context)
     {
         var city = Build(context.Config, context.Prepared, context.Round).City;
@@ -69,6 +72,7 @@ public sealed class ClashOpponent(ClashMatch match) : IOpponentProvider
 
     public RunState Build(GameConfigRoot config, PreparedProceduralTerritory prepared, int round)
     {
+        if (config.IsBuildcraft) return _ghost = BuildcraftPlans.Opponent(match, config, prepared, round, _ghost);
         bool rush = match.Rival == Rival.Vanguard;
         var run = (match with { Opening = Opening.Empty }).Start(config, prepared);
         int stage = round + (match.Opening == Opening.Midgame ? 2 : 0);
@@ -171,14 +175,18 @@ public static class CityPlan
                 tile.Value.Terrain is "rock" or "water" ||
                 PlacementRuntime.BuildingAt(run.City.Buildings, c.X, c.Y) is { } obstacle && obstacle.Id != b.Id)
                 return null;
-            if (tile.Value.State == MapTileStateKind.Locked) pending.Add(new(c.X, c.Y));
+            if (tile.Value.State == MapTileStateKind.Locked)
+            {
+                var cell = run.Config.IsBuildcraft ? SectorLand.Anchor(c.X, c.Y) : new GridCoord(c.X, c.Y);
+                if (!pending.Contains(cell)) pending.Add(cell);
+            }
         }
         if (edit is PlaceBuildingCommand && run.City.Gold < spec.Cost +
             Math.Max(0, pending.Count - run.FreeLandUnlocks) * run.Procedural.FullMap.Pricing.BasePrice)
             return null;
         while (pending.Count != 0)
         {
-            int i = pending.FindIndex(c => FullMapRuntime.IsPurchaseFrontier(run.City.Territory.Map!, c));
+            int i = pending.FindIndex(c => run.Config.IsBuildcraft ? SectorLand.Frontier(run.City.Territory.Map!, c) : FullMapRuntime.IsPurchaseFrontier(run.City.Territory.Map!, c));
             if (i < 0) return null;
             var cell = pending[i];
             var price = TileLand.LandPrice(run.City.Territory, run.Procedural.FullMap.Pricing, run.FreeLandUnlocks);

@@ -1,0 +1,402 @@
+seed,strategy,rival,round,result,end,seconds,spawned,enemy_spawned,lost,killed,sectors,sites,gold,unmet,equipped,swapped,city,gear
+17,Vanguard,Citadel,1,win,keeps,48.8,38,23,0,4,0,4,3,0,2,win,keep plantation barracks barracks,Rapid Reserves
+17,Vanguard,Citadel,2,win,keeps,48.8,44,22,0,5,0,5,5,0,3,win,keep plantation guardhouse barracks signal,Rapid Reserves Rapid
+17,Vanguard,Citadel,3,win,keeps,52.4,55,29,0,6,1,6,2,3,4,win,keep plantation guardhouse guardhouse signal barracks,Rapid Reserves Rapid Reserves
+17,Vanguard,Citadel,4,win,keeps,54.1,76,33,0,8,2,8,11,0,5,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy,Rapid Reserves Rapid Reserves Training
+17,Vanguard,Citadel,5,loss,keeps,85.5,137,92,9,1,4,10,7,0,6,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy barracks farm,Rapid Reserves Rapid Reserves Training District
+17,Vanguard,Citadel,6,loss,keeps,68.5,123,109,10,0,4,11,31,0,8,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm barracks,Rapid Reserves Rapid Reserves Training District Reserves Poison
+17,Vanguard,Citadel,7,loss,keeps,63.6,136,113,12,0,8,13,8,0,9,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm guardhouse barracks farm,Rapid Reserves Rapid Reserves Training District Reserves Poison Reserves
+17,Vanguard,Citadel,8,loss,keeps,61.4,150,137,14,0,10,15,10,0,10,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm guardhouse guardhouse farm barracks farm,Rapid Reserves Rapid Reserves Training District Reserves Poison Reserves Poison
+17,Vanguard,Citadel,9,loss,keeps,93.3,281,188,15,3,11,16,28,0,12,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm guardhouse guardhouse farm guardhouse farm barracks,Rapid Reserves Rapid Reserves Training District Reserves Poison Reserves Poison Rapid Conscription
+17,Vanguard,Legion,1,win,keeps,54.3,42,16,0,4,0,4,3,0,2,win,keep plantation barracks barracks,Rapid Reserves
+17,Vanguard,Legion,2,loss,keeps,71.2,50,51,5,0,0,5,5,0,3,loss,keep plantation guardhouse barracks signal,Rapid Reserves Rapid
+17,Vanguard,Legion,3,loss,keeps,86.8,88,62,7,0,1,7,2,0,4,loss,keep plantation guardhouse guardhouse signal barracks farm,Rapid Reserves Rapid Reserves
+17,Vanguard,Legion,4,win,keeps,71.5,109,42,0,7,3,10,0,0,5,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks farm smithy,Rapid Reserves Rapid Reserves Training
+17,Vanguard,Legion,5,win,keeps,69.9,149,50,0,8,3,11,10,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm smithy barracks,Rapid Reserves Rapid Reserves Training District Poison
+17,Vanguard,Legion,6,win,keeps,100.5,255,100,0,10,5,13,1,0,8,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm smithy guardhouse barracks farm,Rapid Reserves Rapid Reserves Training District Poison Rapid
+17,Vanguard,Legion,7,win,keeps,74.3,241,73,0,11,7,15,8,0,10,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm smithy guardhouse guardhouse farm barracks farm,Rapid Reserves Rapid Reserves Training District Poison Rapid Shield Conscription
+17,Vanguard,Guild,1,win,keeps,50.1,39,20,0,5,0,4,3,0,2,win,keep plantation barracks barracks,Rapid Reserves
+17,Vanguard,Guild,2,win,keeps,46.1,41,17,0,6,0,5,7,0,3,win,keep plantation guardhouse barracks signal,Rapid Reserves Rapid
+17,Vanguard,Guild,3,win,keeps,63.2,65,43,0,8,1,6,4,3,4,win,keep plantation guardhouse guardhouse signal barracks,Rapid Reserves Rapid Reserves
+17,Vanguard,Guild,4,win,keeps,55.7,92,47,0,10,3,8,0,1,5,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks,Rapid Reserves Rapid Reserves Training
+17,Vanguard,Guild,5,win,keeps,55.8,120,54,0,13,3,10,9,0,6,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks,Rapid Reserves Rapid Reserves Training District
+17,Vanguard,Siege,1,win,keeps,67.1,52,31,0,5,0,4,3,0,2,win,keep plantation barracks barracks,Rapid Reserves
+17,Vanguard,Siege,2,loss,keeps,52.7,46,31,2,4,0,5,9,0,3,loss,keep plantation guardhouse barracks signal,Rapid Reserves Rapid
+17,Vanguard,Siege,3,win,keeps,73.4,79,59,2,6,1,7,12,0,4,win,keep plantation guardhouse guardhouse signal barracks farm,Rapid Reserves Rapid Reserves
+17,Vanguard,Siege,4,win,keeps,60.9,98,52,1,6,3,9,12,0,5,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks farm,Rapid Reserves Rapid Reserves Training
+17,Vanguard,Siege,5,win,keeps,70.4,149,78,2,7,4,11,0,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks smithy,Rapid Reserves Rapid Reserves Training District Poison
+17,Vanguard,Siege,6,win,keeps,68.2,151,88,3,6,5,12,2,3,8,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse smithy barracks,Rapid Reserves Rapid Reserves Training District Poison Rapid
+17,Citadel,Legion,1,loss,keeps,52.0,23,20,4,0,0,4,2,0,2,loss,keep plantation archery barracks,Rapid Training
+17,Citadel,Legion,2,loss,keeps,41.5,15,30,5,0,0,5,19,0,3,loss,keep plantation crossbowmen barracks lookout,Rapid Training Reserves
+17,Citadel,Legion,3,loss,keeps,46.1,27,34,7,0,2,7,14,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,Rapid Training Reserves Reserves Poison
+17,Citadel,Legion,4,win,keeps,70.4,87,45,0,7,4,10,3,0,6,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy,Rapid Training Reserves Reserves Poison Reach
+17,Citadel,Legion,5,win,keeps,60.1,101,48,0,8,5,11,9,0,8,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy archery,Rapid Training Reserves Reserves Poison Reach Piercing Poison
+17,Citadel,Legion,6,win,keeps,70.4,125,73,1,10,6,13,10,0,9,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe
+17,Citadel,Legion,7,win,keeps,58.6,132,64,0,11,8,14,3,0,11,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Banner Scope
+17,Citadel,Legion,8,win,keeps,60.7,128,73,1,12,10,16,0,1.25,13,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Banner Scope Poison Shield
+17,Citadel,Guild,1,win,keeps,59.1,37,25,0,5,0,4,2,0,2,win,keep plantation archery barracks,Rapid Training
+17,Citadel,Guild,2,loss,keeps,79.7,44,48,5,0,0,5,9,0,3,loss,keep plantation crossbowmen barracks lookout,Rapid Training Reserves
+17,Citadel,Guild,3,loss,keeps,55.6,35,53,7,0,2,7,10,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,Rapid Training Reserves Reserves Poison
+17,Citadel,Guild,4,loss,keeps,80.8,70,100,9,0,4,9,7,0,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm,Rapid Training Reserves Reserves Poison Reach
+17,Citadel,Guild,5,loss,keeps,65.6,61,100,11,0,6,11,0,0,8,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery smithy,Rapid Training Reserves Reserves Poison Reach Piercing Rear
+17,Citadel,Guild,6,loss,keeps,51.7,56,106,13,0,7,13,0,0,10,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen smithy archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Rear Axe Boots
+17,Citadel,Siege,1,loss,keeps,60.1,21,33,4,0,0,4,2,0,2,loss,keep plantation archery barracks,Rapid Training
+17,Citadel,Siege,2,loss,keeps,37.6,13,25,5,0,0,5,21,0,3,loss,keep plantation crossbowmen barracks lookout,Rapid Training Reserves
+17,Citadel,Siege,3,loss,keeps,38.5,15,34,7,0,2,7,16,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,Rapid Training Reserves Reserves Poison
+17,Citadel,Siege,4,loss,keeps,73.7,21,66,10,1,4,10,2,0,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy,Rapid Training Reserves Reserves Poison Reach
+17,Citadel,Siege,5,win,keeps,84.0,62,86,5,10,5,11,10,0,8,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy archery,Rapid Training Reserves Reserves Poison Reach Piercing Poison
+17,Citadel,Siege,6,win,keeps,79.7,97,99,4,12,6,13,10,0,9,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe
+17,Citadel,Siege,7,win,keeps,77.4,72,96,7,13,8,14,5,0,11,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Banner Scope
+17,Citadel,Siege,8,loss,keeps,46.5,35,74,15,1,10,16,0,1.25,13,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Banner Scope Poison Shield
+17,Citadel,Vanguard,1,loss,keeps,48.8,23,38,4,0,0,4,2,0,2,loss,keep plantation archery barracks,Rapid Training
+17,Citadel,Vanguard,2,loss,keeps,46.5,17,41,5,0,0,5,19,0,3,loss,keep plantation crossbowmen barracks lookout,Rapid Training Reserves
+17,Citadel,Vanguard,3,loss,keeps,71.2,43,74,7,0,2,7,14,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,Rapid Training Reserves Reserves Poison
+17,Citadel,Vanguard,4,win,keeps,75.9,94,90,0,6,4,10,8,0,6,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy,Rapid Training Reserves Reserves Poison Reach
+17,Citadel,Vanguard,5,win,keeps,67.4,113,95,0,7,5,11,16,0,8,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy archery,Rapid Training Reserves Reserves Poison Reach Piercing Poison
+17,Citadel,Vanguard,6,win,keeps,58.4,113,102,0,9,6,13,1,0,10,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Scope
+17,Citadel,Vanguard,7,win,keeps,53.0,118,100,0,11,8,14,5,0,11,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Scope Banner
+17,Citadel,Vanguard,8,win,keeps,60.7,146,136,0,12,10,16,2,1.25,13,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm smithy crossbowmen crossbowmen farm barracks archery farm,Rapid Training Reserves Reserves Poison Reach Piercing Poison Axe Scope Banner Poison Shield
+17,Legion,Guild,1,win,keeps,61.7,23,25,0,5,0,4,5,4,1,win,keep farm heavyCavalry barracks,Rapid
+17,Legion,Guild,2,win,keeps,42.4,27,15,0,6,0,6,2,0,3,win,keep farm heavyCavalry barracks farm smithy,Rapid Reserves Elite
+17,Legion,Guild,3,win,keeps,46.5,46,30,0,8,2,8,0,0,4,win,keep farm heavyCavalry barracks farm smithy stables farm,Rapid Reserves Elite Rapid
+17,Legion,Guild,4,win,keeps,50.4,60,39,0,10,3,9,0,1.25,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Rapid Reserves Elite Rapid Lance Boots
+17,Legion,Guild,5,win,keeps,52.5,73,46,0,13,4,11,4,3.25,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Rapid Reserves Elite Rapid Lance Boots District
+17,Legion,Siege,1,loss,keeps,60.9,15,33,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Rapid
+17,Legion,Siege,2,win,keeps,63.3,33,33,0,6,0,6,12,0,3,win,keep farm heavyCavalry barracks farm smithy,Rapid Reserves Elite
+17,Legion,Siege,3,win,keeps,57.7,55,39,0,8,2,8,1,0,5,win,keep farm heavyCavalry barracks farm smithy stables farm,Rapid Reserves Elite Rapid Axe
+17,Legion,Siege,4,win,keeps,49.8,48,44,1,4,3,9,0,1.25,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Rapid Reserves Elite Rapid Axe LastStand
+17,Legion,Siege,5,win,keeps,58.9,77,62,0,9,4,11,2,3.25,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Rapid Reserves Elite Rapid Axe LastStand Armory Rear
+17,Legion,Siege,6,win,keeps,62.4,93,85,0,6,4,12,5,0,10,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm,Rapid Reserves Elite Rapid Axe LastStand Armory Rear Axe Armory
+17,Legion,Vanguard,1,loss,keeps,54.3,16,42,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Rapid
+17,Legion,Vanguard,2,win,keeps,57.7,32,38,0,4,0,6,12,0,3,win,keep farm heavyCavalry barracks farm smithy,Rapid Reserves Elite
+17,Legion,Vanguard,3,win,keeps,50.4,49,41,0,5,2,8,8,0,4,win,keep farm heavyCavalry barracks farm smithy stables farm,Rapid Reserves Elite Rapid
+17,Legion,Vanguard,4,win,keeps,53.0,67,56,0,7,3,10,7,0,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm,Rapid Reserves Elite Rapid Lance
+17,Legion,Vanguard,5,win,keeps,53.4,84,67,0,8,6,12,9,0,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables farm,Rapid Reserves Elite Rapid Lance District
+17,Legion,Vanguard,6,win,keeps,57.8,108,95,0,10,8,13,4,0.5,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Rapid Reserves Elite Rapid Lance District Poison
+17,Legion,Citadel,1,win,keeps,52.0,20,23,0,4,0,4,5,4,1,win,keep farm heavyCavalry barracks,Rapid
+17,Legion,Citadel,2,win,keeps,46.0,33,21,0,5,0,6,7,0,3,win,keep farm heavyCavalry barracks farm smithy,Rapid Reserves Alarm
+17,Legion,Citadel,3,win,keeps,44.7,34,24,0,6,1,7,9,4,4,win,keep farm heavyCavalry barracks farm smithy stables,Rapid Reserves Alarm Lance
+17,Legion,Citadel,4,win,keeps,50.1,55,30,0,8,2,9,4,4,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Rapid Reserves Alarm Lance Lance
+17,Legion,Citadel,5,win,keeps,46.3,76,36,0,9,3,11,12,0,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Rapid Reserves Alarm Lance Lance District Axe
+17,Guild,Siege,1,loss,keeps,36.6,6,21,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+17,Guild,Siege,2,loss,keeps,35.5,9,23,6,0,0,6,12,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Bazaar Training
+17,Guild,Siege,3,loss,keeps,30.7,16,29,7,0,1,8,24,0,5,loss,keep farm pikemenCamp treasury archery toll barracks farm,Rations Bazaar Training Rapid Axe
+17,Guild,Siege,4,loss,keeps,44.7,23,42,9,1,3,10,1,0,7,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm,Rations Bazaar Training Rapid Axe LastStand Training
+17,Guild,Siege,5,loss,keeps,35.4,26,44,12,0,4,13,4,4,8,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm barracks archery smithy,Rations Bazaar Training Rapid Axe LastStand Training LastStand
+17,Guild,Vanguard,1,loss,keeps,50.1,20,39,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+17,Guild,Vanguard,2,loss,keeps,41.4,12,36,6,0,0,6,16,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Bazaar Training
+17,Guild,Vanguard,3,loss,keeps,56.8,34,58,8,0,1,8,31,0,5,loss,keep farm pikemenCamp treasury archery toll barracks farm,Rations Bazaar Training Rapid Axe
+17,Guild,Vanguard,4,loss,keeps,61.8,48,84,11,0,3,11,7,2,6,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery,Rations Bazaar Training Rapid Axe LastStand
+17,Guild,Vanguard,5,win,keeps,83.8,126,120,1,7,6,15,7,1.25,7,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm barracks archery smithy,Rations Bazaar Training Rapid Axe LastStand LastStand
+17,Guild,Vanguard,6,win,keeps,53.9,130,92,0,9,10,17,4,0,8,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm barracks,Rations Bazaar Training Rapid Axe LastStand LastStand Axe
+17,Guild,Vanguard,7,win,keeps,56.6,167,110,0,11,12,20,4,1.25,9,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp barracks farm archery,Rations Bazaar Training Rapid Axe LastStand LastStand Axe Shield
+17,Guild,Vanguard,8,win,keeps,51.7,174,111,0,12,14,22,12,0,11,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp pikemenCamp farm archery farm barracks,Rations Bazaar Training Rapid Axe LastStand LastStand Axe Shield Poison Training
+17,Guild,Vanguard,9,win,keeps,54.2,203,135,0,14,16,25,1,2,12,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp pikemenCamp farm archery farm pikemenCamp barracks farm archery,Rations Bazaar Training Rapid Axe LastStand LastStand Axe Shield Poison Training Elite
+17,Guild,Citadel,1,loss,keeps,59.1,25,37,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+17,Guild,Citadel,2,loss,keeps,47.3,16,33,6,0,0,6,18,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Bazaar Training
+17,Guild,Citadel,3,win,keeps,52.9,45,30,0,6,1,8,38,0,5,win,keep farm pikemenCamp treasury archery toll barracks farm,Rations Bazaar Training Rapid Axe
+17,Guild,Citadel,4,loss,keeps,74.0,80,78,10,0,3,11,7,2,6,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery,Rations Bazaar Training Rapid Axe LastStand
+17,Guild,Citadel,5,loss,keeps,97.8,160,109,11,1,6,15,8,1.25,8,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm barracks archery smithy,Rations Bazaar Training Rapid Axe LastStand LastStand Training
+17,Guild,Citadel,6,win,keeps,50.1,126,56,0,11,11,17,0,0,10,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm barracks,Rations Bazaar Training Rapid Axe LastStand LastStand Training Axe Conscription
+17,Guild,Citadel,7,win,keeps,47.4,142,58,0,12,12,19,35,0,12,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp barracks farm,Rations Bazaar Training Rapid Axe LastStand LastStand Training Axe Conscription Shield Tax
+17,Guild,Citadel,8,win,keeps,50.5,172,86,0,11,15,22,0,2,13,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp pikemenCamp farm archery farm archery,Rations Bazaar Training Rapid Axe LastStand LastStand Training Axe Conscription Shield Tax Poison
+17,Guild,Citadel,9,win,keeps,48.8,197,95,0,11,17,25,4,0.5,15,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp pikemenCamp farm archery farm archery farm barracks archery,Rations Bazaar Training Rapid Axe LastStand LastStand Training Axe Conscription Shield Tax Poison Elite Rations
+17,Guild,Legion,1,loss,keeps,61.7,25,23,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+17,Guild,Legion,2,loss,keeps,43.9,13,31,6,0,0,6,21,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Bazaar Training
+17,Guild,Legion,3,loss,keeps,53.5,31,38,8,0,1,8,37,0,5,loss,keep farm pikemenCamp treasury archery toll barracks farm,Rations Bazaar Training Rapid Axe
+17,Guild,Legion,4,win,keeps,61.9,77,37,0,7,3,11,10,2,6,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery,Rations Bazaar Training Rapid Axe LastStand
+17,Guild,Legion,5,win,keeps,56.4,113,42,0,8,6,15,11,1.25,7,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm barracks archery smithy,Rations Bazaar Training Rapid Axe LastStand LastStand
+17,Guild,Legion,6,win,keeps,50.6,122,46,0,10,10,17,1,0,8,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm barracks,Rations Bazaar Training Rapid Axe LastStand LastStand Axe
+17,Guild,Legion,7,win,keeps,46.2,132,45,0,11,12,20,4,1.25,9,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp barracks farm archery,Rations Bazaar Training Rapid Axe LastStand LastStand Axe Shield
+17,Guild,Legion,8,win,keeps,45.4,152,51,0,12,14,22,0,0,11,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery farm pikemenCamp archery smithy farm pikemenCamp pikemenCamp farm archery farm barracks,Rations Bazaar Training Rapid Axe LastStand LastStand Axe Shield Poison Rations
+17,Siege,Vanguard,1,loss,keeps,67.1,31,52,5,0,0,5,1,0,1,loss,keep plantation workshop barracks farm,Rapid
+17,Siege,Vanguard,2,loss,keeps,68.6,31,57,6,0,0,6,12,0,3,loss,keep plantation batteringRam barracks farm infirmary,Rapid Rapid Drums
+17,Siege,Vanguard,3,win,keeps,72.3,55,30,2,5,2,8,11,0,5,win,keep plantation batteringRam barracks farm infirmary workshop farm,Rapid Rapid Drums Powder Rapid
+17,Siege,Vanguard,4,win,keeps,57.1,69,75,2,2,3,10,5,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy,Rapid Rapid Drums Powder Rapid LastStand
+17,Siege,Vanguard,5,win,keeps,52.8,78,83,1,3,5,12,1,0,8,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy workshop farm,Rapid Rapid Drums Powder Rapid LastStand LastStand Rear
+17,Siege,Vanguard,6,win,keeps,56.7,83,87,2,6,5,13,4,4.25,9,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm workshop,Rapid Rapid Drums Powder Rapid LastStand LastStand Rear Axe
+17,Siege,Vanguard,7,win,keeps,67.4,126,79,3,11,7,15,0,2.25,10,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm batteringRam farm barracks,Rapid Rapid Drums Powder Rapid LastStand LastStand Rear Axe Rapid
+17,Siege,Citadel,1,win,keeps,60.1,33,21,0,4,0,5,1,0,1,win,keep plantation workshop barracks farm,Rapid
+17,Siege,Citadel,2,win,keeps,41.0,27,14,0,5,0,6,23,0,2,win,keep plantation batteringRam barracks farm infirmary,Rapid Rapid
+17,Siege,Citadel,3,win,keeps,28.7,27,13,0,6,2,8,15,0,4,win,keep plantation batteringRam barracks farm infirmary workshop farm,Rapid Rapid Powder Rapid
+17,Siege,Citadel,4,win,keeps,31.7,42,15,0,8,2,9,6,0,5,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,Rapid Rapid Powder Rapid LastStand
+17,Siege,Citadel,5,win,keeps,44.0,64,21,0,9,4,12,0,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm smithy,Rapid Rapid Powder Rapid LastStand LastStand
+17,Siege,Legion,1,win,keeps,60.9,33,15,0,4,0,5,1,0,1,win,keep plantation workshop barracks farm,Rapid
+17,Siege,Legion,2,loss,keeps,60.7,30,43,6,0,0,6,23,0,2,loss,keep plantation batteringRam barracks farm infirmary,Rapid Rapid
+17,Siege,Legion,3,loss,keeps,85.5,58,42,7,2,2,8,30,0,4,loss,keep plantation batteringRam barracks farm infirmary workshop farm,Rapid Rapid Powder Rapid
+17,Siege,Legion,4,win,keeps,54.3,61,22,2,7,4,10,11,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy,Rapid Rapid Powder Rapid LastStand Training
+17,Siege,Legion,5,win,keeps,40.0,59,23,2,7,6,12,3,0,8,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy workshop farm,Rapid Rapid Powder Rapid LastStand Training LastStand Rear
+17,Siege,Legion,6,loss,keeps,56.1,79,54,6,4,6,13,9,4.25,9,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm workshop,Rapid Rapid Powder Rapid LastStand Training LastStand Rear Axe
+17,Siege,Legion,7,win,keeps,48.2,99,31,0,11,8,16,9,0,10,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm batteringRam farm barracks farm,Rapid Rapid Powder Rapid LastStand Training LastStand Rear Axe Rapid
+17,Siege,Legion,8,win,keeps,47.0,106,38,1,12,11,18,9,0,11,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm batteringRam farm barracks farm workshop farm,Rapid Rapid Powder Rapid LastStand Training LastStand Rear Axe Rapid Poison
+17,Siege,Guild,1,win,keeps,36.6,21,6,0,5,0,5,1,0,1,win,keep plantation workshop barracks farm,Rapid
+17,Siege,Guild,2,win,keeps,38.1,25,10,0,6,0,6,19,0,2,win,keep plantation batteringRam barracks farm infirmary,Rapid Rapid
+17,Siege,Guild,3,win,keeps,40.2,36,16,0,7,2,8,13,0,4,win,keep plantation batteringRam barracks farm infirmary workshop farm,Rapid Rapid Powder Rapid
+17,Siege,Guild,4,win,keeps,30.8,40,21,0,8,3,9,3,0,5,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,Rapid Rapid Powder Rapid LastStand
+17,Siege,Guild,5,win,keeps,51.0,72,31,0,11,5,11,3,0,7,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm,Rapid Rapid Powder Rapid LastStand LastStand Rear
+42,Vanguard,Citadel,1,win,keeps,53.8,33,25,0,4,0,4,1,0,2,win,keep plantation barracks barracks,District Elite
+42,Vanguard,Citadel,2,loss,keeps,64.4,36,41,5,0,0,5,3,0,3,loss,keep plantation guardhouse barracks signal,District Elite Axe
+42,Vanguard,Citadel,3,win,keeps,55.3,38,29,0,5,1,6,4,3,4,win,keep plantation guardhouse guardhouse signal barracks,District Elite Axe Blade
+42,Vanguard,Citadel,4,win,keeps,49.8,48,32,0,8,2,8,9,0,5,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy,District Elite Axe Blade Elite
+42,Vanguard,Citadel,5,loss,keeps,70.5,74,86,8,0,4,9,7,1,6,loss,keep plantation guardhouse guardhouse signal guardhouse farm smithy barracks,District Elite Axe Blade Elite Shield
+42,Vanguard,Citadel,6,win,keeps,72.9,114,78,1,11,4,11,6,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm barracks,District Elite Axe Blade Elite Shield Rapid
+42,Vanguard,Citadel,7,win,keeps,52.7,112,54,2,12,5,13,8,0,9,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy guardhouse farm guardhouse barracks farm,District Elite Axe Blade Elite Shield Rapid Rapid Drums
+42,Vanguard,Legion,1,win,keeps,47.8,28,12,0,4,0,4,1,0,2,win,keep plantation barracks barracks,District Elite
+42,Vanguard,Legion,2,win,keeps,73.1,50,35,0,6,0,5,1,0,3,win,keep plantation guardhouse barracks signal,District Elite Axe
+42,Vanguard,Legion,3,win,keeps,61.6,44,31,0,7,0,5,2,0,5,win,keep plantation guardhouse guardhouse signal,District Elite Axe Blade Rear
+42,Vanguard,Legion,4,draw,timeout,112.0,117,97,0,0,1,7,4,0,6,draw,keep plantation guardhouse guardhouse signal barracks farm,District Elite Axe Blade Rear Banner
+42,Vanguard,Legion,5,draw,timeout,112.0,159,133,0,0,1,9,0,0,7,draw,keep plantation guardhouse guardhouse signal guardhouse farm barracks farm,District Elite Axe Blade Rear Banner Shield
+42,Vanguard,Legion,6,win,timeout,112.0,210,126,0,11,4,11,20,0,9,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks smithy,District Elite Axe Blade Rear Banner Shield Rapid Drums
+42,Vanguard,Legion,7,loss,timeout,112.0,175,168,10,3,6,13,0,0,10,loss,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse smithy barracks farm,District Elite Axe Blade Rear Banner Shield Rapid Drums Drums
+42,Vanguard,Legion,8,loss,keeps,90.8,175,180,10,0,9,14,6,1,11,loss,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse smithy guardhouse farm barracks,District Elite Axe Blade Rear Banner Shield Rapid Drums Drums Reserves
+42,Vanguard,Legion,9,win,keeps,75.5,213,120,0,8,11,17,2,0,12,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse smithy guardhouse farm guardhouse farm barracks farm,District Elite Axe Blade Rear Banner Shield Rapid Drums Drums Reserves Elite
+42,Vanguard,Guild,1,win,keeps,54.8,33,25,0,5,0,4,1,0,2,win,keep plantation barracks barracks,District Elite
+42,Vanguard,Guild,2,win,keeps,47.3,32,19,0,6,0,5,5,0,3,win,keep plantation guardhouse barracks signal,District Elite Axe
+42,Vanguard,Guild,3,loss,keeps,76.4,47,71,5,0,0,5,0,0,5,loss,keep plantation guardhouse guardhouse signal,District Elite Axe Blade Rear
+42,Vanguard,Guild,4,loss,keeps,92.8,78,110,6,1,1,7,10,0,6,loss,keep plantation guardhouse guardhouse signal barracks farm,District Elite Axe Blade Rear Banner
+42,Vanguard,Guild,5,win,keeps,65.1,85,53,1,11,1,9,4,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks farm,District Elite Axe Blade Rear Banner Shield
+42,Vanguard,Guild,6,win,keeps,91.9,158,87,2,13,3,10,4,0,8,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks,District Elite Axe Blade Rear Banner Shield Rapid
+42,Vanguard,Guild,7,win,keeps,77.8,167,76,2,14,5,12,3,0,9,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse barracks farm,District Elite Axe Blade Rear Banner Shield Rapid Rapid
+42,Vanguard,Siege,1,win,keeps,71.1,43,30,0,5,0,4,1,0,2,win,keep plantation barracks barracks,District Elite
+42,Vanguard,Siege,2,win,keeps,59.5,40,25,1,6,0,5,7,0,3,win,keep plantation guardhouse barracks signal,District Elite Axe
+42,Vanguard,Siege,3,loss,keeps,60.2,20,43,5,0,0,5,1,0,5,loss,keep plantation guardhouse guardhouse signal,District Elite Axe Blade Drums
+42,Vanguard,Siege,4,win,keeps,106.6,105,86,2,8,1,7,7,0,6,win,keep plantation guardhouse guardhouse signal barracks farm,District Elite Axe Blade Drums Conscription
+42,Vanguard,Siege,5,win,keeps,92.9,134,107,2,6,1,9,2,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks farm,District Elite Axe Blade Drums Conscription Poison
+42,Vanguard,Siege,6,win,keeps,96.1,114,117,7,11,4,11,6,0,9,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks smithy,District Elite Axe Blade Drums Conscription Poison District Rapid
+42,Citadel,Legion,1,win,keeps,52.5,33,11,0,4,0,4,2,0,2,win,keep plantation archery barracks,District Training
+42,Citadel,Legion,2,loss,keeps,66.1,29,39,5,1,0,5,7,0,3,loss,keep plantation crossbowmen barracks lookout,District Training Axe
+42,Citadel,Legion,3,loss,keeps,54.7,30,36,6,0,1,7,6,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,District Training Axe Shield Explosive
+42,Citadel,Legion,4,loss,keeps,58.8,54,49,8,0,2,8,6,1,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,District Training Axe Shield Explosive Conscription
+42,Citadel,Legion,5,loss,keeps,51.1,49,60,10,0,2,10,1,2,8,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery,District Training Axe Shield Explosive Conscription Poison Shield
+42,Citadel,Legion,6,loss,keeps,49.4,42,74,12,0,3,12,9,0,9,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm smithy,District Training Axe Shield Explosive Conscription Poison Shield Poison
+42,Citadel,Guild,1,win,keeps,62.3,39,25,0,5,0,4,2,0,2,win,keep plantation archery barracks,District Training
+42,Citadel,Guild,2,win,keeps,61.8,39,24,0,6,0,5,11,0,3,win,keep plantation crossbowmen barracks lookout,District Training Axe
+42,Citadel,Guild,3,win,keeps,58.6,53,41,0,7,1,7,0,0,5,win,keep plantation crossbowmen barracks lookout archery farm,District Training Axe Shield Explosive
+42,Citadel,Guild,4,win,keeps,75.2,87,73,0,9,2,8,9,0,6,win,keep plantation crossbowmen barracks lookout crossbowmen farm smithy,District Training Axe Shield Explosive Conscription
+42,Citadel,Guild,5,win,keeps,52.5,78,45,0,11,2,10,1,0,7,win,keep plantation crossbowmen barracks lookout crossbowmen farm smithy barracks farm,District Training Axe Shield Explosive Conscription Poison
+42,Citadel,Siege,1,win,keeps,71.6,31,29,1,5,0,4,2,0,2,win,keep plantation archery barracks,District Training
+42,Citadel,Siege,2,win,keeps,104.9,23,48,2,6,0,5,11,0,3,win,keep plantation crossbowmen barracks lookout,District Training Axe
+42,Citadel,Siege,3,win,keeps,85.3,49,51,2,7,1,7,6,0,5,win,keep plantation crossbowmen barracks lookout archery farm,District Training Axe Shield Explosive
+42,Citadel,Siege,4,win,keeps,67.9,81,55,1,8,2,8,6,1,6,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,District Training Axe Shield Explosive Conscription
+42,Citadel,Siege,5,win,keeps,84.6,102,95,3,9,2,10,0,2,8,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery,District Training Axe Shield Explosive Conscription Poison Shield
+42,Citadel,Vanguard,1,loss,keeps,53.8,25,33,4,0,0,4,2,0,2,loss,keep plantation archery barracks,District Training
+42,Citadel,Vanguard,2,loss,keeps,50.6,19,33,5,0,0,5,19,0,3,loss,keep plantation crossbowmen barracks lookout,District Training Axe
+42,Citadel,Vanguard,3,loss,keeps,58.0,36,42,6,0,1,7,12,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,District Training Axe Shield Explosive
+42,Citadel,Vanguard,4,loss,timeout,112.0,91,117,4,0,2,8,4,1,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,District Training Axe Shield Explosive Conscription
+42,Citadel,Vanguard,5,win,keeps,75.5,121,81,0,8,2,11,5,0,7,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery farm,District Training Axe Shield Explosive Conscription Poison
+42,Citadel,Vanguard,6,win,keeps,65.5,120,82,0,9,5,13,3,0,8,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm archery smithy,District Training Axe Shield Explosive Conscription Poison Poison
+42,Citadel,Vanguard,7,win,keeps,78.0,141,113,1,11,7,14,4,4,9,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm crossbowmen smithy barracks,District Training Axe Shield Explosive Conscription Poison Poison Blade
+42,Citadel,Vanguard,8,loss,keeps,75.7,89,144,13,0,10,16,5,4,10,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm crossbowmen smithy barracks farm archery,District Training Axe Shield Explosive Conscription Poison Poison Blade Elite
+42,Legion,Guild,1,loss,keeps,67.1,17,41,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Armory
+42,Legion,Guild,2,loss,keeps,76.6,25,46,6,0,0,6,13,0,3,loss,keep farm heavyCavalry barracks farm smithy,Armory Axe Elite
+42,Legion,Guild,3,loss,keeps,62.4,33,57,8,0,0,8,1,0,4,loss,keep farm heavyCavalry barracks farm smithy stables farm,Armory Axe Elite Blade
+42,Legion,Guild,4,win,keeps,72.1,61,63,1,10,1,9,8,2,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Armory Axe Elite Blade Elite
+42,Legion,Guild,5,win,keeps,53.9,69,45,1,11,2,11,5,0.5,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Armory Axe Elite Blade Elite Armory
+42,Legion,Guild,6,loss,keeps,84.4,94,124,13,0,6,13,4,6,7,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Armory Axe Elite Blade Elite Armory Blade
+42,Legion,Guild,7,loss,keeps,74.4,105,132,14,0,8,15,0,0,9,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry farm barracks,Armory Axe Elite Blade Elite Armory Blade Banner Hammer
+42,Legion,Siege,1,win,keeps,102.3,22,40,2,5,0,4,5,4,1,win,keep farm heavyCavalry barracks,Armory
+42,Legion,Siege,2,loss,keeps,95.1,13,55,6,0,0,6,5,0,3,loss,keep farm heavyCavalry barracks farm smithy,Armory Axe Elite
+42,Legion,Siege,3,loss,keeps,51.7,14,37,7,0,0,7,10,4,4,loss,keep farm heavyCavalry barracks farm smithy stables,Armory Axe Elite Blade
+42,Legion,Siege,4,win,keeps,74.8,67,59,0,8,1,9,3,0.5,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Armory Axe Elite Blade Elite
+42,Legion,Siege,5,win,keeps,61.5,82,64,1,7,2,12,0,0,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables farm,Armory Axe Elite Blade Elite Armory Plating
+42,Legion,Siege,6,win,keeps,71.7,107,89,1,10,3,13,7,0.5,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Armory Axe Elite Blade Elite Armory Plating Elite
+42,Legion,Siege,7,win,keeps,67.8,112,96,3,11,5,16,0,0,10,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry farm barracks farm,Armory Axe Elite Blade Elite Armory Plating Elite Blade Hammer
+42,Legion,Vanguard,1,loss,keeps,47.8,12,28,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Armory
+42,Legion,Vanguard,2,loss,keeps,94.8,34,63,6,0,0,6,12,0,3,loss,keep farm heavyCavalry barracks farm smithy,Armory Axe Elite
+42,Legion,Vanguard,3,win,keeps,76.9,56,47,0,5,0,8,4,0,4,win,keep farm heavyCavalry barracks farm smithy stables farm,Armory Axe Elite Blade
+42,Legion,Vanguard,4,win,keeps,75.5,70,69,1,6,1,9,6,2,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Armory Axe Elite Blade Elite
+42,Legion,Vanguard,5,win,keeps,72.3,97,82,0,8,4,12,4,0,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables farm,Armory Axe Elite Blade Elite Armory
+42,Legion,Vanguard,6,win,keeps,63.0,98,83,0,8,6,13,0,0.5,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Armory Axe Elite Blade Elite Armory Blade
+42,Legion,Vanguard,7,win,keeps,84.9,141,130,2,9,8,15,5,4,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry farm barracks,Armory Axe Elite Blade Elite Armory Blade Banner
+42,Legion,Citadel,1,loss,keeps,52.5,11,33,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Armory
+42,Legion,Citadel,2,win,keeps,62.8,27,30,0,5,0,6,12,0,3,win,keep farm heavyCavalry barracks farm smithy,Armory Axe Elite
+42,Legion,Citadel,3,win,keeps,50.0,30,23,0,5,0,7,2,4,4,win,keep farm heavyCavalry barracks farm smithy stables,Armory Axe Elite Blade
+42,Legion,Citadel,4,win,keeps,45.6,33,29,0,8,0,8,0,0,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm,Armory Axe Elite Blade Elite Plating
+42,Legion,Citadel,5,win,keeps,51.8,52,47,0,9,1,9,2,0.5,7,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Armory Axe Elite Blade Elite Plating Blade
+42,Legion,Citadel,6,win,keeps,52.3,70,55,1,11,3,12,1,0,9,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables farm,Armory Axe Elite Blade Elite Plating Blade Drums Boots
+42,Guild,Siege,1,win,keeps,101.7,31,46,3,3,0,5,8,0,1,win,keep farm barracks market archery,Rations
+42,Guild,Siege,2,loss,keeps,43.6,11,25,5,0,0,6,6,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Axe Training
+42,Guild,Siege,3,win,keeps,85.8,42,52,3,7,2,8,10,0,5,win,keep farm pikemenCamp treasury archery toll farm barracks,Rations Axe Training Tax Reach
+42,Guild,Siege,4,win,keeps,91.9,77,76,3,8,3,11,8,2,6,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm archery,Rations Axe Training Tax Reach Bazaar
+42,Guild,Siege,5,win,keeps,103.8,114,119,7,7,7,15,15,4,8,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm archery farm barracks archery smithy,Rations Axe Training Tax Reach Bazaar Blade LastStand
+42,Guild,Siege,6,win,keeps,72.1,137,92,2,10,10,18,11,0,10,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm archery farm pikemenCamp archery smithy farm barracks farm,Rations Axe Training Tax Reach Bazaar Blade LastStand Elite Training
+42,Guild,Vanguard,1,loss,keeps,54.8,25,33,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+42,Guild,Vanguard,2,loss,keeps,49.6,17,32,6,0,0,6,6,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Axe Training
+42,Guild,Vanguard,3,loss,keeps,63.0,38,45,8,0,2,8,10,0,5,loss,keep farm pikemenCamp treasury archery toll farm barracks,Rations Axe Training Tax Reach
+42,Guild,Vanguard,4,win,keeps,80.8,86,75,0,6,3,11,9,0,6,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy,Rations Axe Training Tax Reach Bazaar
+42,Guild,Vanguard,5,loss,keeps,85.6,100,113,13,1,6,14,3,2,8,loss,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy barracks farm archery,Rations Axe Training Tax Reach Bazaar Blade LastStand
+42,Guild,Vanguard,6,win,keeps,74.8,137,97,0,9,10,17,9,2,9,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy pikemenCamp farm archery farm archery archery,Rations Axe Training Tax Reach Bazaar Blade LastStand Elite
+42,Guild,Vanguard,7,win,keeps,71.6,183,108,1,10,13,20,16,4,11,win,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy pikemenCamp farm archery farm archery archery farm barracks archery,Rations Axe Training Tax Reach Bazaar Blade LastStand Elite Blade Training
+42,Guild,Vanguard,8,win,keeps,60.3,178,100,0,11,16,22,5,3,12,win,keep plantation pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy pikemenCamp farm archery farm archery archery farm pikemenCamp archery farm barracks,Rations Axe Training Tax Reach Bazaar Blade LastStand Elite Blade Training Scope
+42,Guild,Vanguard,9,win,keeps,57.3,195,106,0,11,19,25,9,2,14,win,keep plantation pikemenCamp treasury archery toll farm pikemenCamp archery farm smithy pikemenCamp farm archery farm archery archery farm pikemenCamp archery farm pikemenCamp farm barracks farm,Rations Axe Training Tax Reach Bazaar Blade LastStand Elite Blade Training Scope Rear Tax
+42,Guild,Citadel,1,loss,keeps,62.3,25,39,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+42,Guild,Citadel,2,loss,keeps,55.1,15,35,6,0,0,6,8,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Axe Training
+42,Guild,Citadel,3,loss,keeps,78.5,51,53,7,0,2,8,12,0,5,loss,keep farm pikemenCamp treasury archery toll farm barracks,Rations Axe Training Tax Reach
+42,Guild,Citadel,4,loss,keeps,69.0,64,62,11,0,3,11,9,2,6,loss,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm archery,Rations Axe Training Tax Reach Bazaar
+42,Guild,Citadel,5,loss,keeps,66.0,79,80,15,0,7,15,4,4,8,loss,keep farm pikemenCamp treasury archery toll farm pikemenCamp archery farm archery farm barracks archery smithy,Rations Axe Training Tax Reach Bazaar Blade LastStand
+42,Guild,Legion,1,win,keeps,67.1,41,17,0,4,0,5,8,0,1,win,keep farm barracks market archery,Rations
+42,Guild,Legion,2,win,keeps,75.9,46,31,1,6,0,6,1,0,3,win,keep farm pikemenCamp treasury archery toll,Rations Axe LastStand
+42,Guild,Legion,3,win,keeps,59.9,55,30,0,7,1,8,16,0,5,win,keep farm pikemenCamp treasury archery toll barracks farm,Rations Axe LastStand Blade Training
+42,Guild,Legion,4,win,keeps,67.3,79,47,0,8,1,10,7,0,6,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm,Rations Axe LastStand Blade Training Bazaar
+42,Guild,Legion,5,loss,keeps,60.1,62,72,13,0,5,13,5,4,8,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm barracks archery smithy,Rations Axe LastStand Blade Training Bazaar Blade LastStand
+42,Guild,Legion,6,loss,keeps,60.7,60,78,15,4,8,15,6,2,9,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm pikemenCamp archery smithy farm archery,Rations Axe LastStand Blade Training Bazaar Blade LastStand Elite
+42,Guild,Legion,7,win,keeps,81.0,136,118,2,13,11,17,0,0.5,10,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm pikemenCamp archery smithy farm archery farm barracks,Rations Axe LastStand Blade Training Bazaar Blade LastStand Elite Blade
+42,Siege,Vanguard,1,loss,keeps,71.1,30,43,5,0,0,5,1,0,1,loss,keep plantation workshop barracks farm,District
+42,Siege,Vanguard,2,loss,keeps,60.4,23,39,6,0,0,6,13,0,3,loss,keep plantation batteringRam barracks farm infirmary,District Axe Powder
+42,Siege,Vanguard,3,loss,keeps,87.4,49,61,8,2,0,8,0,0,5,loss,keep plantation batteringRam barracks farm infirmary workshop farm,District Axe Powder Blade Plating
+42,Siege,Vanguard,4,loss,keeps,84.3,90,88,4,1,1,9,3,0,6,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,District Axe Powder Blade Plating Conscription
+42,Siege,Vanguard,5,win,keeps,66.1,103,70,1,4,3,11,0,0,8,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm,District Axe Powder Blade Plating Conscription Shield Plating
+42,Siege,Vanguard,6,loss,timeout,112.0,165,131,5,3,5,12,9,5,9,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm workshop,District Axe Powder Blade Plating Conscription Shield Plating Elite
+42,Siege,Citadel,1,loss,keeps,71.6,29,31,5,1,0,5,1,0,1,loss,keep plantation workshop barracks farm,District
+42,Siege,Citadel,2,loss,keeps,57.3,20,36,6,0,0,6,14,0,3,loss,keep plantation batteringRam barracks farm infirmary,District Axe Powder
+42,Siege,Citadel,3,loss,keeps,92.1,53,53,8,1,0,8,1,0,5,loss,keep plantation batteringRam barracks farm infirmary workshop farm,District Axe Powder Blade Plating
+42,Siege,Citadel,4,win,keeps,49.1,59,32,0,7,1,9,2,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,District Axe Powder Blade Plating Conscription
+42,Siege,Citadel,5,loss,keeps,76.9,88,93,10,0,2,10,8,5,7,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop,District Axe Powder Blade Plating Conscription Shield
+42,Siege,Citadel,6,loss,keeps,70.8,87,104,12,1,4,12,0,6,9,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm workshop,District Axe Powder Blade Plating Conscription Shield Drums Plating
+42,Siege,Legion,1,loss,keeps,102.3,40,22,5,2,0,5,1,0,1,loss,keep plantation workshop barracks farm,District
+42,Siege,Legion,2,loss,keeps,51.1,18,30,6,0,0,6,23,0,3,loss,keep plantation batteringRam barracks farm infirmary,District Axe Powder
+42,Siege,Legion,3,loss,keeps,73.5,41,48,8,1,0,8,9,0,5,loss,keep plantation batteringRam barracks farm infirmary workshop farm,District Axe Powder Blade Plating
+42,Siege,Legion,4,loss,keeps,76.9,78,65,9,0,1,9,5,0,6,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,District Axe Powder Blade Plating Conscription
+42,Siege,Legion,5,loss,keeps,76.8,85,90,11,1,3,11,12,0,7,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm,District Axe Powder Blade Plating Conscription Shield
+42,Siege,Guild,1,loss,keeps,101.7,46,31,3,3,0,5,1,0,1,loss,keep plantation workshop barracks farm,District
+42,Siege,Guild,2,win,keeps,74.3,37,17,1,5,0,6,28,0,3,win,keep plantation batteringRam barracks farm infirmary,District Axe Powder
+42,Siege,Guild,3,win,keeps,86.7,62,32,3,6,0,8,12,0,5,win,keep plantation batteringRam barracks farm infirmary workshop farm,District Axe Powder Blade Plating
+42,Siege,Guild,4,win,keeps,49.0,64,33,1,9,1,9,7,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,District Axe Powder Blade Plating Conscription
+42,Siege,Guild,5,win,keeps,41.1,64,30,0,10,3,11,6,0,7,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm,District Axe Powder Blade Plating Conscription Shield
+42,Siege,Guild,6,win,keeps,70.9,112,42,1,13,5,12,5,5,8,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm workshop,District Axe Powder Blade Plating Conscription Shield Drums
+91,Vanguard,Citadel,1,win,keeps,60.7,42,28,0,4,0,4,5,0,2,win,keep plantation barracks barracks,Alarm District
+91,Vanguard,Citadel,2,win,keeps,60.0,48,29,0,5,0,5,9,0,3,win,keep plantation guardhouse barracks signal,Alarm District Rapid
+91,Vanguard,Citadel,3,win,keeps,51.2,47,26,0,6,0,6,0,3,4,win,keep plantation guardhouse guardhouse signal barracks,Alarm District Rapid Shield
+91,Vanguard,Citadel,4,win,keeps,51.3,66,35,0,7,2,8,9,0,5,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy,Alarm District Rapid Shield Shield
+91,Vanguard,Citadel,5,win,keeps,60.5,99,53,0,8,2,10,6,0,6,win,keep plantation guardhouse guardhouse signal guardhouse farm smithy barracks farm,Alarm District Rapid Shield Shield Poison
+91,Vanguard,Legion,1,win,keeps,54.1,38,13,0,4,0,4,5,0,2,win,keep plantation barracks barracks,Alarm District
+91,Vanguard,Legion,2,loss,keeps,61.5,40,31,5,0,0,5,7,0,3,loss,keep plantation guardhouse barracks signal,Alarm District Rapid
+91,Vanguard,Legion,3,loss,keeps,63.2,42,36,6,0,2,6,3,3,4,loss,keep plantation guardhouse guardhouse signal barracks,Alarm District Rapid Shield
+91,Vanguard,Legion,4,loss,keeps,70.5,78,55,8,0,2,8,3,1,5,loss,keep plantation guardhouse guardhouse signal guardhouse farm barracks,Alarm District Rapid Shield Shield
+91,Vanguard,Legion,5,loss,keeps,80.9,124,87,7,0,3,10,5,0,6,loss,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks,Alarm District Rapid Shield Shield Poison
+91,Vanguard,Legion,6,win,keeps,88.0,184,85,0,11,4,12,5,0,7,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse barracks farm,Alarm District Rapid Shield Shield Poison Elite
+91,Vanguard,Legion,7,draw,timeout,112.0,301,163,0,0,6,14,23,0,9,draw,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm guardhouse guardhouse farm barracks smithy,Alarm District Rapid Shield Shield Poison Elite Rear Rapid
+91,Vanguard,Guild,1,win,keeps,51.6,36,22,0,5,0,4,5,0,2,win,keep plantation barracks barracks,Alarm District
+91,Vanguard,Guild,2,win,keeps,53.5,43,25,0,6,0,5,9,0,3,win,keep plantation guardhouse barracks signal,Alarm District Rapid
+91,Vanguard,Guild,3,win,keeps,70.3,64,54,0,8,0,6,0,3,4,win,keep plantation guardhouse guardhouse signal barracks,Alarm District Rapid Shield
+91,Vanguard,Guild,4,win,keeps,59.7,94,48,0,9,2,8,3,0.25,5,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks,Alarm District Rapid Shield Shield
+91,Vanguard,Guild,5,win,keeps,75.2,148,90,0,12,4,10,0,0,6,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks,Alarm District Rapid Shield Shield Poison
+91,Vanguard,Siege,1,win,keeps,79.4,55,33,0,5,0,4,5,0,2,win,keep plantation barracks barracks,Alarm District
+91,Vanguard,Siege,2,win,keeps,98.5,38,44,4,6,0,5,13,0,3,win,keep plantation guardhouse barracks signal,Alarm District Rapid
+91,Vanguard,Siege,3,win,keeps,93.2,62,57,3,7,0,6,4,3,4,win,keep plantation guardhouse guardhouse signal barracks,Alarm District Rapid Shield
+91,Vanguard,Siege,4,win,keeps,105.7,168,141,1,3,3,8,0,0.25,5,win,keep plantation guardhouse guardhouse signal guardhouse farm barracks,Alarm District Rapid Shield Shield
+91,Vanguard,Siege,5,win,keeps,86.1,168,108,1,8,4,10,7,0,6,win,keep plantation guardhouse guardhouse signal guardhouse farm guardhouse farm barracks,Alarm District Rapid Shield Shield Poison
+91,Citadel,Legion,1,win,keeps,69.2,44,19,0,4,0,4,3,0,2,win,keep plantation archery barracks,Alarm District
+91,Citadel,Legion,2,loss,keeps,48.7,25,25,5,0,0,5,10,0,3,loss,keep plantation crossbowmen barracks lookout,Alarm District Rapid
+91,Citadel,Legion,3,loss,keeps,55.7,36,33,7,0,0,7,9,0,4,loss,keep plantation crossbowmen barracks lookout archery farm,Alarm District Rapid Shield
+91,Citadel,Legion,4,loss,keeps,57.6,44,44,8,0,1,8,4,1,5,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,Alarm District Rapid Shield Hammer
+91,Citadel,Legion,5,loss,keeps,53.5,46,57,10,0,2,10,10,2,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery,Alarm District Rapid Shield Hammer Poison
+91,Citadel,Legion,6,loss,keeps,72.3,84,87,12,0,4,12,8,0,7,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm archery,Alarm District Rapid Shield Hammer Poison Rapid
+91,Citadel,Guild,1,draw,timeout,112.0,69,68,0,0,0,4,3,0,2,draw,keep plantation archery barracks,Alarm District
+91,Citadel,Guild,2,win,keeps,59.3,40,30,0,6,0,5,3,0,4,win,keep plantation crossbowmen barracks lookout,Alarm District Rapid Boots
+91,Citadel,Guild,3,loss,keeps,70.9,51,70,7,0,0,7,2,0,5,loss,keep plantation crossbowmen barracks lookout archery farm,Alarm District Rapid Boots Shield
+91,Citadel,Guild,4,win,keeps,51.2,55,44,0,8,2,8,9,1,6,win,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,Alarm District Rapid Boots Shield Hammer
+91,Citadel,Guild,5,loss,keeps,55.5,55,88,10,0,3,10,5,2,7,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery,Alarm District Rapid Boots Shield Hammer Poison
+91,Citadel,Guild,6,loss,keeps,53.3,62,98,12,0,5,12,7,0,8,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm archery,Alarm District Rapid Boots Shield Hammer Poison Rapid
+91,Citadel,Guild,7,loss,keeps,81.1,116,149,13,0,8,14,2,0,9,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm crossbowmen barracks farm,Alarm District Rapid Boots Shield Hammer Poison Rapid Reach
+91,Citadel,Siege,1,win,timeout,112.0,48,65,1,2,0,4,3,0,2,win,keep plantation archery barracks,Alarm District
+91,Citadel,Siege,2,loss,keeps,54.9,21,36,5,0,0,5,16,0,3,loss,keep plantation crossbowmen barracks lookout,Alarm District Rapid
+91,Citadel,Siege,3,win,keeps,100.1,59,86,6,7,0,7,7,0,4,win,keep plantation crossbowmen barracks lookout archery farm,Alarm District Rapid Shield
+91,Citadel,Siege,4,loss,keeps,46.4,26,57,8,0,2,8,13,1,5,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,Alarm District Rapid Shield Hammer
+91,Citadel,Siege,5,loss,keeps,43.2,31,62,11,0,4,11,8,0,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery farm,Alarm District Rapid Shield Hammer Poison
+91,Citadel,Siege,6,loss,keeps,40.8,35,71,12,2,5,12,2,0,7,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm archery,Alarm District Rapid Shield Hammer Poison Rapid
+91,Citadel,Siege,7,loss,keeps,42.4,41,85,14,0,7,14,0,0,8,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm crossbowmen farm crossbowmen barracks farm,Alarm District Rapid Shield Hammer Poison Rapid Reach
+91,Citadel,Vanguard,1,loss,keeps,60.7,28,42,4,0,0,4,3,0,2,loss,keep plantation archery barracks,Alarm District
+91,Citadel,Vanguard,2,loss,keeps,50.8,20,41,5,0,0,5,22,0,3,loss,keep plantation crossbowmen barracks lookout,Alarm District Rapid
+91,Citadel,Vanguard,3,loss,keeps,61.3,38,51,7,0,0,7,9,0,4,loss,keep plantation crossbowmen barracks lookout archery farm,Alarm District Rapid Shield
+91,Citadel,Vanguard,4,loss,keeps,59.0,42,69,8,0,1,8,4,1,5,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks,Alarm District Rapid Shield Hammer
+91,Citadel,Vanguard,5,loss,keeps,64.8,61,93,11,0,3,11,11,0,6,loss,keep plantation crossbowmen barracks lookout crossbowmen farm barracks farm archery farm,Alarm District Rapid Shield Hammer Poison
+91,Legion,Guild,1,win,keeps,78.5,27,37,0,5,0,4,5,4,1,win,keep farm heavyCavalry barracks,Alarm
+91,Legion,Guild,2,win,keeps,56.0,28,27,0,6,0,6,6,0,3,win,keep farm heavyCavalry barracks farm smithy,Alarm Elite Plating
+91,Legion,Guild,3,loss,keeps,56.8,25,56,7,0,0,7,2,4,4,loss,keep farm heavyCavalry barracks farm smithy stables,Alarm Elite Plating LastStand
+91,Legion,Guild,4,win,keeps,68.5,66,58,0,9,0,9,4,0.5,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Alarm Elite Plating LastStand Hammer
+91,Legion,Guild,5,loss,keeps,55.0,48,88,11,0,0,11,12,6,6,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Alarm Elite Plating LastStand Hammer Boots
+91,Legion,Guild,6,loss,keeps,56.0,64,101,13,0,2,13,0,0,7,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Alarm Elite Plating LastStand Hammer Boots Drums
+91,Legion,Guild,7,loss,keeps,62.0,84,113,14,0,5,15,10,0,8,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry barracks farm,Alarm Elite Plating LastStand Hammer Boots Drums Boots
+91,Legion,Guild,8,loss,keeps,60.0,93,145,16,0,8,17,18,0,10,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry barracks farm stables farm,Alarm Elite Plating LastStand Hammer Boots Drums Boots Reach Lance
+91,Legion,Siege,1,loss,keeps,51.2,11,30,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Alarm
+91,Legion,Siege,2,win,keeps,75.8,22,34,2,6,0,6,15,0,3,win,keep farm heavyCavalry barracks farm smithy,Alarm Elite Plating
+91,Legion,Siege,3,loss,keeps,100.7,22,85,7,3,0,7,9,4,4,loss,keep farm heavyCavalry barracks farm smithy stables,Alarm Elite Plating LastStand
+91,Legion,Siege,4,loss,keeps,50.3,22,61,9,0,1,9,6,4,5,loss,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Alarm Elite Plating LastStand Hammer
+91,Legion,Siege,5,win,keeps,100.0,80,141,4,6,3,11,12,0.5,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Alarm Elite Plating LastStand Hammer Boots
+91,Legion,Siege,6,win,keeps,90.9,109,144,3,10,4,13,0,0.5,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Alarm Elite Plating LastStand Hammer Boots Drums Boots
+91,Legion,Siege,7,win,keeps,89.8,114,157,4,10,7,15,7,0,9,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry farm barracks,Alarm Elite Plating LastStand Hammer Boots Drums Boots Boots
+91,Legion,Siege,8,win,keeps,87.0,157,151,4,16,8,17,15,0,11,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm heavyCavalry farm barracks stables farm,Alarm Elite Plating LastStand Hammer Boots Drums Boots Boots Reach Lance
+91,Legion,Vanguard,1,loss,keeps,54.1,13,38,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Alarm
+91,Legion,Vanguard,2,win,keeps,71.8,31,47,0,5,0,6,15,0,3,win,keep farm heavyCavalry barracks farm smithy,Alarm Elite Plating
+91,Legion,Vanguard,3,win,keeps,70.8,42,49,0,5,0,7,6,4,4,win,keep farm heavyCavalry barracks farm smithy stables,Alarm Elite Plating LastStand
+91,Legion,Vanguard,4,win,keeps,60.1,63,61,0,7,0,9,3,0.5,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Alarm Elite Plating LastStand Hammer
+91,Legion,Vanguard,5,win,keeps,63.5,88,78,0,8,1,12,0,0,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables farm,Alarm Elite Plating LastStand Hammer Boots
+91,Legion,Vanguard,6,win,keeps,65.0,108,81,0,10,4,14,3,0,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables farm,Alarm Elite Plating LastStand Hammer Boots Drums Boots
+91,Legion,Citadel,1,loss,keeps,69.2,19,44,4,0,0,4,5,4,1,loss,keep farm heavyCavalry barracks,Alarm
+91,Legion,Citadel,2,win,keeps,58.8,25,29,0,5,0,6,16,0,3,win,keep farm heavyCavalry barracks farm smithy,Alarm Elite Plating
+91,Legion,Citadel,3,win,keeps,49.9,30,26,0,6,0,7,5,4,4,win,keep farm heavyCavalry barracks farm smithy stables,Alarm Elite Plating LastStand
+91,Legion,Citadel,4,win,keeps,45.5,46,32,0,7,0,9,2,0.5,5,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks,Alarm Elite Plating LastStand Hammer
+91,Legion,Citadel,5,win,keeps,49.0,65,45,0,8,0,11,7,0.5,6,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm stables,Alarm Elite Plating LastStand Hammer Boots
+91,Legion,Citadel,6,win,keeps,56.4,92,68,0,11,2,13,1,0.5,8,win,keep farm heavyCavalry barracks farm smithy heavyCavalry farm barracks farm heavyCavalry farm stables,Alarm Elite Plating LastStand Hammer Boots Drums Boots
+91,Guild,Siege,1,loss,keeps,50.2,15,30,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+91,Guild,Siege,2,loss,keeps,50.5,15,33,5,0,0,6,18,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Rapid Bazaar
+91,Guild,Siege,3,win,keeps,92.8,43,69,5,4,2,8,34,0,5,win,keep farm pikemenCamp treasury archery toll barracks farm,Rations Rapid Bazaar LastStand Rapid
+91,Guild,Siege,4,loss,keeps,47.4,32,59,10,0,3,11,0,0,7,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy,Rations Rapid Bazaar LastStand Rapid Rear Boots
+91,Guild,Siege,5,loss,keeps,81.1,55,125,13,0,4,13,15,4,9,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Boots Poison Rear
+91,Guild,Siege,6,loss,keeps,57.3,54,98,15,0,7,16,7,0,10,loss,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm,Rations Rapid Bazaar LastStand Rapid Rear Boots Poison Rear Elite
+91,Guild,Vanguard,1,loss,keeps,51.6,22,36,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+91,Guild,Vanguard,2,loss,keeps,48.4,18,40,6,0,0,6,20,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Rapid Bazaar
+91,Guild,Vanguard,3,loss,keeps,75.3,50,63,8,0,2,8,36,0,5,loss,keep farm pikemenCamp treasury archery toll barracks farm,Rations Rapid Bazaar LastStand Rapid
+91,Guild,Vanguard,4,win,keeps,82.7,93,84,0,6,3,11,5,0,6,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy,Rations Rapid Bazaar LastStand Rapid Rear
+91,Guild,Vanguard,5,win,keeps,61.1,94,73,0,7,4,13,48,4,8,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear
+91,Guild,Vanguard,6,win,keeps,56.4,133,72,0,9,8,17,6,0,9,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite
+91,Guild,Vanguard,7,win,keeps,53.9,145,77,0,10,10,19,32,0,11,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery barracks farm,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite District Tax
+91,Guild,Vanguard,8,win,keeps,53.2,159,86,0,12,13,21,30,0,13,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery pikemenCamp farm archery farm,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite District Tax Rear LastStand
+91,Guild,Citadel,1,draw,timeout,112.0,68,69,0,0,0,5,8,0,1,draw,keep farm barracks market archery,Rations
+91,Guild,Citadel,2,loss,keeps,102.1,56,67,5,0,0,6,40,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Rapid Bazaar
+91,Guild,Citadel,3,win,keeps,53.5,48,28,0,6,2,8,104,0,5,win,keep farm pikemenCamp treasury archery toll barracks farm,Rations Rapid Bazaar LastStand Rapid
+91,Guild,Citadel,4,draw,timeout,112.0,153,88,1,1,3,12,4,2,7,draw,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery smithy,Rations Rapid Bazaar LastStand Rapid Rear Hammer
+91,Guild,Citadel,5,win,keeps,50.2,107,47,0,8,6,15,43,0.5,9,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery smithy farm barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Hammer Poison Rear
+91,Guild,Citadel,6,win,keeps,54.3,125,69,0,11,9,18,4,4.5,11,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery smithy farm pikemenCamp archery farm barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Hammer Poison Rear Elite Tax
+91,Guild,Citadel,7,win,keeps,50.4,148,67,0,12,11,21,7,0,13,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery smithy farm pikemenCamp archery farm pikemenCamp archery farm archery farm,Rations Rapid Bazaar LastStand Rapid Rear Hammer Poison Rear Elite Tax District Training
+91,Guild,Citadel,8,win,keeps,46.2,153,69,0,13,14,23,33,0,15,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm archery smithy farm pikemenCamp archery farm pikemenCamp archery farm archery farm barracks farm,Rations Rapid Bazaar LastStand Rapid Rear Hammer Poison Rear Elite Tax District Training Rear LastStand
+91,Guild,Legion,1,loss,keeps,78.5,37,27,5,0,0,5,8,0,1,loss,keep farm barracks market archery,Rations
+91,Guild,Legion,2,loss,keeps,54.3,22,27,6,0,0,6,26,0,3,loss,keep farm pikemenCamp treasury archery toll,Rations Rapid Bazaar
+91,Guild,Legion,3,loss,keeps,67.8,47,39,8,0,2,8,45,0,5,loss,keep farm pikemenCamp treasury archery toll barracks farm,Rations Rapid Bazaar LastStand Rapid
+91,Guild,Legion,4,win,keeps,70.6,80,41,0,8,3,11,6,0,6,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy,Rations Rapid Bazaar LastStand Rapid Rear
+91,Guild,Legion,5,win,keeps,76.0,116,66,0,9,4,13,48,4,8,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear
+91,Guild,Legion,6,win,keeps,46.9,110,43,0,11,9,17,1,0.5,10,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite Tax
+91,Guild,Legion,7,win,keeps,52.4,145,60,0,12,11,20,0,2.5,11,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery farm barracks archery,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite Tax District
+91,Guild,Legion,8,win,keeps,51.1,170,66,0,12,12,23,5,0,12,win,keep farm pikemenCamp treasury archery toll pikemenCamp farm archery farm smithy pikemenCamp archery farm archery farm archery farm pikemenCamp archery farm barracks farm,Rations Rapid Bazaar LastStand Rapid Rear Poison Rear Elite Tax District Boots
+91,Siege,Vanguard,1,loss,keeps,79.4,33,55,5,0,0,5,1,0,1,loss,keep plantation workshop barracks farm,Alarm
+91,Siege,Vanguard,2,loss,keeps,80.2,53,79,2,0,0,6,12,0,3,loss,keep plantation batteringRam barracks farm infirmary,Alarm Reserves Plating
+91,Siege,Vanguard,3,win,keeps,94.8,82,39,0,5,0,8,0,0,4,win,keep plantation batteringRam barracks farm infirmary workshop farm,Alarm Reserves Plating LastStand
+91,Siege,Vanguard,4,win,keeps,62.4,78,51,1,6,1,9,3,0,5,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,Alarm Reserves Plating LastStand Banner
+91,Siege,Vanguard,5,win,keeps,97.4,139,109,4,6,5,12,5,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm smithy,Alarm Reserves Plating LastStand Banner Boots
+91,Siege,Vanguard,6,loss,keeps,86.8,107,128,12,1,7,13,8,5,7,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm smithy workshop,Alarm Reserves Plating LastStand Banner Boots Reserves
+91,Siege,Vanguard,7,loss,keeps,103.3,143,121,13,5,8,16,1,2,9,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm smithy batteringRam farm farm barracks,Alarm Reserves Plating LastStand Banner Boots Reserves Boots Rapid
+91,Siege,Vanguard,8,loss,timeout,112.0,188,133,11,7,10,19,17,0,11,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm smithy batteringRam farm farm barracks farm workshop farm,Alarm Reserves Plating LastStand Banner Boots Reserves Boots Rapid Training Plating
+91,Siege,Citadel,1,loss,timeout,112.0,65,48,2,1,0,5,1,0,1,loss,keep plantation workshop barracks farm,Alarm
+91,Siege,Citadel,2,loss,keeps,90.6,45,60,6,0,0,6,26,0,3,loss,keep plantation batteringRam barracks farm infirmary,Alarm Reserves Plating
+91,Siege,Citadel,3,win,keeps,48.1,38,21,0,6,0,8,9,0,5,win,keep plantation batteringRam barracks farm infirmary workshop farm,Alarm Reserves Plating LastStand Rapid
+91,Siege,Citadel,4,win,keeps,36.0,45,16,0,7,3,9,3,0,6,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,Alarm Reserves Plating LastStand Rapid Shield
+91,Siege,Citadel,5,win,keeps,44.4,64,32,0,8,6,11,1,0,7,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm,Alarm Reserves Plating LastStand Rapid Shield Poison
+91,Siege,Citadel,6,loss,keeps,89.5,106,95,12,4,6,12,1,5,8,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm workshop,Alarm Reserves Plating LastStand Rapid Shield Poison Drums
+91,Siege,Citadel,7,loss,keeps,96.8,152,136,11,4,7,15,8,2,9,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm batteringRam farm farm barracks,Alarm Reserves Plating LastStand Rapid Shield Poison Drums Reach
+91,Siege,Citadel,8,loss,keeps,95.2,164,153,19,3,10,19,6,0,10,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm batteringRam farm farm barracks farm workshop farm smithy,Alarm Reserves Plating LastStand Rapid Shield Poison Drums Reach Training
+91,Siege,Legion,1,win,keeps,51.2,30,11,0,4,0,5,1,0,1,win,keep plantation workshop barracks farm,Alarm
+91,Siege,Legion,2,loss,keeps,73.7,37,37,6,0,0,6,20,0,2,loss,keep plantation batteringRam barracks farm infirmary,Alarm Reserves
+91,Siege,Legion,3,loss,keeps,83.4,52,30,4,3,0,8,3,0,4,loss,keep plantation batteringRam barracks farm infirmary workshop farm,Alarm Reserves Banner Plating
+91,Siege,Legion,4,loss,keeps,87.6,114,67,2,2,1,9,3,0,5,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks,Alarm Reserves Banner Plating Shield
+91,Siege,Legion,5,win,keeps,65.4,84,26,2,9,5,12,18,0,7,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks workshop farm smithy,Alarm Reserves Banner Plating Shield Poison Boots
+91,Siege,Legion,6,win,keeps,63.0,89,44,4,11,6,13,8,5,8,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks batteringRam farm smithy workshop,Alarm Reserves Banner Plating Shield Poison Boots Powder
+91,Siege,Legion,7,loss,keeps,88.8,122,126,16,1,7,16,3,4,9,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm smithy batteringRam farm farm barracks,Alarm Reserves Banner Plating Shield Poison Boots Powder Powder
+91,Siege,Legion,8,loss,keeps,86.3,126,107,17,3,9,18,24,0,11,loss,keep plantation batteringRam barracks plantation infirmary batteringRam farm barracks batteringRam farm smithy batteringRam farm farm barracks farm workshop,Alarm Reserves Banner Plating Shield Poison Boots Powder Powder Training Boots
+91,Siege,Guild,1,win,keeps,50.2,30,15,0,5,0,5,1,0,1,win,keep plantation workshop barracks farm,Alarm
+91,Siege,Guild,2,win,keeps,55.6,38,16,0,6,0,6,22,0,2,win,keep plantation batteringRam barracks farm infirmary,Alarm Reserves
+91,Siege,Guild,3,loss,keeps,92.1,81,52,3,5,0,8,5,0,3,loss,keep plantation batteringRam barracks farm infirmary workshop farm,Alarm Reserves Banner
+91,Siege,Guild,4,win,keeps,55.4,68,38,0,9,2,10,2,0,5,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy,Alarm Reserves Banner Banner Plating
+91,Siege,Guild,5,win,keeps,66.1,96,56,2,9,5,12,0,0,7,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy workshop farm,Alarm Reserves Banner Banner Plating Poison Rear
+91,Siege,Guild,6,loss,keeps,91.8,114,96,13,7,5,13,2,5,8,loss,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm workshop,Alarm Reserves Banner Banner Plating Poison Rear Boots
+91,Siege,Guild,7,win,timeout,112.0,195,138,8,6,8,16,7,0,9,win,keep plantation batteringRam barracks farm infirmary batteringRam farm barracks smithy batteringRam farm batteringRam farm barracks farm,Alarm Reserves Banner Banner Plating Poison Rear Boots District

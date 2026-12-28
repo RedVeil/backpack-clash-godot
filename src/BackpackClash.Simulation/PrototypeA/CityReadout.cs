@@ -24,9 +24,9 @@ public sealed class CityReadout
             var bonus = Support[b.Id];
             var consumer = Food.Consumers.GetValueOrDefault(b.Id);
             var speed = ClashRules.ProductionRate(config, bonus, consumer?.ProductionSpeed ?? 1, b.Scarred);
-            var pulse = spec.GoldPulse ?? 0;
+            var pulse = (spec.GoldPulse ?? 0) + bonus.Gold;
             double seconds = speed == 0 ? double.PositiveInfinity : (spec.Interval ?? 0) / speed;
-            var damage = spec.Spawns == null ? spec.Damage ?? 0 : config.Units[spec.Spawns].Damage * bonus.Attack;
+            var damage = spec.Spawns == null ? bonus.TowerDamage(spec, b.Scarred, config.ScarYield) : config.Units[spec.Spawns].Damage * bonus.Attack * bonus.UnitHit;
             Buildings[b.Id] = new(b, bonus, seconds, damage, pulse, Food.Producers.GetValueOrDefault(b.Id), consumer);
         }
     }

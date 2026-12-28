@@ -19,6 +19,9 @@ public partial class ClashGame : Node2D
     private RunLoad _load = null!;
     private ClashMatch _choice = new(42, Rival.Vanguard, Difficulty.Standard, Opening.Quick);
     private ClashMatch _match = null!;
+    private ClashOpponent _opponent = null!;
+    private readonly Node2D _ground = new() { ShowBehindParent = true };
+    private (BattlePlaybackSession? Playback, Vector2 Origin, float Size) _cachedGround;
     private CityBuilderInteraction _builder = null!;
     private RunCoordinator _rounds = null!;
     private RunState Run => _builder.Run;
@@ -37,13 +40,15 @@ public partial class ClashGame : Node2D
     public override void _Ready()
     {
         var root = Path.GetFullPath(ProjectSettings.GlobalizePath("res://../"));
-        _config = ClashRules.Load(root);
+        _config = ClashRules.LoadBuildcraft(root);
         _prepared = ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)_config.Territory!).Details,
             _config.Buildings);
-        _save = new(new DirectoryRunSaveStore(ProjectSettings.GlobalizePath("user://prototype-a/v1")), _config, _prepared);
+        _save = new(new DirectoryRunSaveStore(ProjectSettings.GlobalizePath("user://prototype-a/v2")), _config, _prepared);
         _load = _save.Load();
         if (_load.Run is { } run) _choice = ClashMatch.FromRun(run);
         _message = _load.Message ?? "";
+        AddChild(_ground);
+        _ground.Draw += DrawGround;
         _mouse = GetLocalMousePosition();
         Engine.MaxFps = 60;
     }
@@ -53,7 +58,7 @@ public partial class ClashGame : Node2D
         if (!resume && _load.RequiresConfirmation && !_confirm)
         {
             _confirm = true;
-            _message = "Start again to replace the current Prototype A save.";
+            _message = "Start again to replace the current Prototype A2 save.";
             return;
         }
         var run = resume ? _load.Run! : _choice.Start(_config, _prepared);
@@ -63,6 +68,7 @@ public partial class ClashGame : Node2D
             return;
         }
         _match = ClashMatch.FromRun(run);
+        _opponent = new(_match);
         _builder = new(run);
         _rounds = new(_builder, new SnapshotLibrary(new MemorySnapshotStore()), _save);
         _rounds.Recover();
@@ -90,6 +96,9 @@ public partial class ClashGame : Node2D
         _undo.Clear();
         Cancel();
         RefreshCity();
+        _gear = true;
+        _page = 0;
+        _selected = Run.City.Buildings.FirstOrDefault(b => _config.Buildings[b.Kind].IsMilitary)?.Id;
         Frame();
     }
 
@@ -99,7 +108,7 @@ public partial class ClashGame : Node2D
         if (Playback != null)
         {
             _center = new((Playback.Width - 1) / 2f, (Playback.Height - 1) / 2f);
-            _size = 15.6f;
+            _size = 1190f / (Playback.Width + Playback.Height);
             return;
         }
         var map = Run.City.Territory.Map!;
@@ -121,6 +130,13 @@ public partial class ClashGame : Node2D
             _message = issue.Message;
             return;
         }
+        if (!_warning && Run.City.Kit!.Gifts.Length > 0)
+        {
+            _gear = _warning = true;
+            _tool = null;
+            _message = "A free item is waiting. Choose one or fight again to skip it.";
+            return;
+        }
         if (!_warning && (_layout.Food.Summary.Unsatisfied > 1e-6 || _layout.Food.Summary.Demand == 0))
         {
             _warning = true;
@@ -128,7 +144,7 @@ public partial class ClashGame : Node2D
                 : "Short of food. Fight again to accept slower production.";
             return;
         }
-        var quote = _rounds.Fight(_match.Opponent());
+        var quote = _rounds.Fight(_opponent);
         if (!quote.Legal) { _message = quote.Message!; return; }
         Cancel();
         Watch();
@@ -219,7 +235,16 @@ public partial class ClashGame : Node2D
         if (e is InputEventMouseButton click)
         {
             if (click.ButtonIndex == MouseButton.Middle) _drag = click.Pressed;
-            if (!click.Pressed) return;
+            if (!click.Pressed)
+            {
+                if (click.ButtonIndex == MouseButton.Left && _press is { } start)
+                {
+                    _press = null;
+                    if (!_menu && Playback == null && _held != null && start.DistanceTo(_mouse) > 10)
+                        Drop();
+                }
+                return;
+            }
             if (click.ButtonIndex == MouseButton.Left)
             {
                 foreach (var b in _buttons.AsEnumerable().Reverse())
@@ -249,7 +274,7 @@ public partial class ClashGame : Node2D
         if (key.Keycode == Key.Escape)
         {
             if (_replay != null) _replay = null;
-            else if (Playback == null && (_tool != null || _selected != null || _warning)) Cancel();
+            else if (Playback == null && (_tool != null || _selected != null || _warning || _held != null)) Cancel();
             else Menu();
             return;
         }
@@ -267,6 +292,8 @@ public partial class ClashGame : Node2D
         }
         else switch (key.Keycode)
         {
+            case Key.L: _labels = !_labels; break;
+            case Key.G: TabMode(!_gear); break;
             case Key.R: Rotate(); break;
             case Key.Tab: _scroll = _scroll == _maxScroll ? 0 : Math.Min(_maxScroll, _scroll + 8); break;
             case Key.M: MoveSelected(); break;
@@ -278,7 +305,14 @@ public partial class ClashGame : Node2D
     public override void _Draw()
     {
         _buttons.Clear();
-        DrawRect(new Rect2(0, 0, 1280, 720), Ink);
+        // Retain the field drawing across ticks. Only the occupants move.
+        _ground.Visible = !_menu && Playback != null;
+        if (!_ground.Visible) DrawRect(new Rect2(0, 0, 1280, 720), Ink);
+        else if (_cachedGround != (Playback, Origin, _size))
+        {
+            _cachedGround = (Playback, Origin, _size);
+            _ground.QueueRedraw();
+        }
         if (_menu) DrawMenu();
         else if (Playback != null)
         {

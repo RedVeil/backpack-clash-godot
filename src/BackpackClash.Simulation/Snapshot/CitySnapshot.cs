@@ -20,6 +20,7 @@ public sealed record SnapshotRules(int Schema, string Config, string Simulation,
         var territory = ((TerritoryConfig.Procedural)c.Territory!).Details;
         var version = territory.Battlefield.CombatRules switch
         {
+            PrototypeA.ClashRules.Buildcraft => ":prototype-a2-replay-v1",
             PrototypeA.ClashRules.Version => ":prototype-a-replay-v1",
             BattlefieldRulesValidation.SandMovementCombatRulesV5 => ":godot-deployment-v1",
             _ when c.Food == null => ":godot-g10-v1",
@@ -39,10 +40,13 @@ public sealed record SnapshotBuilding(string Id, string Kind, int X, int Y, int 
 public sealed record CitySnapshot(SnapshotRules Rules, double Gold, int NextId, int StartingTileCount,
     FullMap Map, ImmutableArray<SnapshotBuilding> Buildings)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PrototypeA.Loadout? Kit { get; init; }
+
     public static CitySnapshot Capture(CityState city, SnapshotRules rules) =>
         new(rules, city.Gold, city.NextId, city.Territory.StartingTileCount,
             city.Territory.Map ?? throw new SnapshotValidationException("A full map is required."),
-            [.. city.Buildings.Select(b => new SnapshotBuilding(b.Id, b.Kind, b.X, b.Y, b.Rot, b.Scarred, b.Locked, b.Priority))]);
+            [.. city.Buildings.Select(b => new SnapshotBuilding(b.Id, b.Kind, b.X, b.Y, b.Rot, b.Scarred, b.Locked, b.Priority))]) { Kit = city.Kit };
 
     public string ContentId() => Fingerprint.ContentFingerprint(JsonSerializer.SerializeToElement(this));
 
@@ -109,7 +113,10 @@ public static class SnapshotReconstruction
         }
         if (buildings.Count(b => BuildingCatalog.IsHeadquartersKind(b.Kind)) != 1)
             throw new SnapshotValidationException("The city needs exactly one headquarters.");
-        var city = new CityState(snapshot.Gold, buildings, snapshot.NextId, territory);
+        var city = new CityState(snapshot.Gold, buildings, snapshot.NextId, territory) { Kit = snapshot.Kit };
+        if (config.IsBuildcraft != (city.Kit != null) || config.IsBuildcraft && !PrototypeA.SectorLand.Valid(map))
+            throw new SnapshotValidationException("Invalid equipment rules or sectors.");
+        city.Kit?.Validate(config, city);
         FoodNetwork.ForCity(config, city);
         if (buildPhase) return city; // G06 permits temporary blocked outputs until commitment.
         foreach (var b in buildings.Where(b => BuildingCatalog.IsMilitaryKind(config, b.Kind)))
