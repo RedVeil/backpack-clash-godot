@@ -50,8 +50,8 @@ public partial class CastleSiege
             var window = _windows[i];
             window.Visible = !Planning && (!_max.HasValue || _max == (i == 0));
             if (!window.Visible) continue;
-            window.Position = new(0, _max.HasValue || i == 0 ? 64 : 392);
-            window.Size = new(1030, WindowHeight);
+            window.Position = Origin(i == 0);
+            window.Size = new(WindowWidth, WindowHeight);
             window.QueueRedraw();
         }
         if (Planning)
@@ -66,6 +66,7 @@ public partial class CastleSiege
             Header();
             if (Founding && !_away) Found();
             else Planner();
+            MapControls();
             Footer();
         }
         else BattleDesk();
@@ -82,12 +83,12 @@ public partial class CastleSiege
         Poly(Gold, new(18, 14), new(46, 14), new(46, 40), new(32, 51), new(18, 40));
         Poly(Ink, new(22, 20), new(29, 25), new(32, 19), new(35, 25), new(42, 20), new(39, 35), new(25, 35));
         Text("CASTLE SIEGE", 57, 7, 21, Pale);
-        Text($"B2   /   {_game.Settings.Seed}{(_game.Settings.SwapMaps ? " ⇄" : "")}   •   {_game.Settings.Opponent}", 58, 35, 12, Gold);
+        Text($"B3  /   {_game.Settings.Seed}{(_game.Settings.SwapMaps ? " ⇄" : "")}   •   {(_game.Guest ? "Recorded" : _game.Settings.Opponent)}", 58, 35, 12, Gold);
         Text($"Round {_game.Round} / {Rounds}", 262, 8, 17, Pale);
         Text(Planning ? "PLANNING" : Fighting ? "LIVE SIEGES" : "SETTLED", 263, 33, 13, Green);
-        Btn($"Home    {_game.HomeLife}", 397, 12, 148, 40, () => MapTo(false), Blue, !_away, "Your kingdom • paint defenders anywhere inside", 16);
-        Btn($"Invasion    {_game.AwayLife}", 551, 12, 164, 40, () => MapTo(true), Red, _away, "Enemy kingdom • paint attackers on the striped edge", 16);
-        Text("TAB   switch front", 738, 12, 13, Muted);
+        Btn($"Home    {_game.HomeLife}", 397, 12, 148, 40, () => MapTo(false), Blue, !_away, "Your kingdom • paint defenders inside control", 16);
+        Btn($"Invasion    {_game.AwayLife}", 551, 12, 164, 40, () => MapTo(true), Red, _away, "Enemy kingdom • paint attackers on any open edge", 16);
+        Text($"Scout {_game.Player.Intel}/5    •    {City.Board.Side}×{City.Board.Side}    •    TAB", 738, 12, 13, Muted);
         Text(_game.Settings.Level + "  •  " + (_game.Settings.Scenario == Scenario.GrandSiege ? "Grand siege" : _game.Settings.Scenario.ToString()), 738, 32, 13, Pale);
         Btn("Guide", 971, 14, 78, 36, () => _overlay = Overlay.Help);
         Btn("New match", 1055, 14, 116, 36, NewMatch);
@@ -100,9 +101,9 @@ public partial class CastleSiege
         Btn("+", 54, 657, 34, 32, () => Zoom(1.25f, Center));
         Btn("Fit  F", 92, 657, 60, 32, () => { Fit(); });
         Text("Wheel • pan MMB / WASD", 16, 693, 12, Muted);
-        bool inMap = OnMap && Hover.Inside();
+        bool inMap = OnMap && Hover.Inside(Width);
         string hint = _buttons.LastOrDefault(b => b.Area.HasPoint(_pointer)).Hint ?? "";
-        string title = _away ? "Invade from the striped edge  ↘" : "Defend your kingdom   •   Invasion from upper left  ↘";
+        string title = _away ? "Invade on any cyan strip  •  red lanes closed" : "Defend controlled land   •   Invasion edges hidden until commitment";
         string info = Planning ? "Select a building to inspect it. Choose a troop to paint positions." :
             "Space pauses both sieges. Select an incident to locate it.";
         Color accent = Pale;
@@ -117,10 +118,23 @@ public partial class CastleSiege
             var q = City.Preview(s, Hover, _rotation, _move);
             var b = q.Candidate;
             title = $"{(_move != null ? "Move" : "Build")} {s.Title()}  •  {q.Cost} points + {q.Stone} stone   •   R rotates   /   Esc cancels";
-            if (s.Spec().Yield > 0) title += $"   •   {b.Count(City)}/4 {s.Spec().Node}   +{b.Output(City)}  ({(b.Scar ? 100 - ScarPercent : 100)}%)";
+            if (s.Spec().Yield > 0) title += $"   •   {b.Count(City)}/4 {s.Spec().Node}   +{b.Output(City)}  ({(b.Reduced ? 100 - ScarPercent : 100)}%)";
             info = inMap ? q.Error ?? "Click to place here" : "Hover a tile to preview. Click to place.";
+            if (s == Site.Guild && _move == null && q.Error == null) info = "Scouting is permanent • buying intel clears undo history";
             if (s.Barrier() || s.Tower()) info = q.Error != null && inMap ? q.Error : "Drag to build   •   Right-drag to remove fortifications   •   Ctrl+Z undoes a stroke";
             if (inMap && q.Error != null) accent = Red;
+            if (inMap && s.Barrier() && !_move.HasValue)
+            {
+                var run = WallOrder(s);
+                title = $"{s.Title()}  •  {run.Edits} changes  •  {run.Stone} stone  •  {run.Result.Walls} free left";
+                info = run.Error ?? "Drag to place or replace  •  right-drag to erase  •  gates let defenders through";
+                accent = run.Error == null ? Gold : Red;
+            }
+            if (inMap && s.Radius() > 0 && q.Error == null)
+            {
+                var preview = City.Build(s, Hover, _rotation, _move);
+                info = $"Green  +{preview.Zone.ChangedFrom(City.Zone, true).Count()} tiles    /    Red  −{preview.Zone.ChangedFrom(City.Zone, false).Count()} tiles    •    {preview.City.Count(x => x.Service == Service.Outside)} offline after placement";
+            }
         }
         else if (inMap)
         {
@@ -129,12 +143,14 @@ public partial class CastleSiege
             {
                 title = $"{b.Kind.Title()}  #{b.Id}   •   {b.Cells.Length} tiles   •   {(Planning ? b.MaxHealth : Field.Health(b))} HP";
                 if (b.Scar) title += "   •   Raid damage";
-                info = b.Kind.Spec().Yield > 0 ? $"{b.Count(City)} {b.Kind.Spec().Node} tiles  →  {b.Output(City)} {b.Kind.Spec().Source} / round" :
+                info = _away ? "Scouted site • production orders hidden" : b.Kind.Spec().Yield > 0 ? $"{b.Count(City)} {b.Kind.Spec().Node} tiles  →  {b.Output(City)} {b.Kind.Spec().Source} / round" :
                     string.Join("    ", b.Recipes.Select(p => $"{b.Order(p)} {p}"));
             }
-            else title = $"{(at.X < Strip ? "Landing strip" : City.GroundAt(at))}   •   {at.X}, {at.Y}    /   Invaders march ↘ toward the Keep";
+            else title = City.Board.Interior(at) ? $"{(Ford(at) ? "Ford" : City.GroundAt(at))}    •    {at.X - Strip + 1}, {at.Y - Strip + 1}     /     {(_away ? "Opponent territory" : City.Zone.At(at).ToString())}" : $"{Deployment.Side(at, City.Board)} coast";
+            if (_away && _intel && City.Posts.FirstOrDefault(p => p.Cells.Contains(at)) is { } scout)
+                title = $"Defending {scout.Unit}  •  {scout.Unit.Stats().Health} HP";
         }
-        if (Planning && _brush == null && _build == null && inMap)
+        if (Planning && ShowPosts && _brush == null && _build == null && inMap)
         {
             var post = _game.Player.Posts.FirstOrDefault(p => p.Attack == _away && p.Cells.Contains(Hover));
             if (post is not null)
@@ -144,7 +160,7 @@ public partial class CastleSiege
             }
         }
         if (hint.Length > 0) info = hint;
-        if (_noticeTime > 0) { title = _notice; accent = Gold; }
+        if (_noticeTime > 0 && (_build == null || !inMap)) { title = _notice; accent = Gold; }
         if (_error.Length > 0) { title = _error; accent = Red; }
         Text(title, 193, 655, 16, accent, 748);
         Text(info, 193, 684, 14, Muted, 750);
@@ -155,9 +171,9 @@ public partial class CastleSiege
         Text("FOUND YOUR KINGDOM", 979, 95, 19, Gold);
         Text("Place your free Keep", 979, 139, 23, Pale);
         Text("Find a clear 4×4 patch of grass.", 979, 183, 15, Pale);
-        Text("Invaders land on the striped shore.", 979, 207, 15, Muted);
+        Text("Select a basin label to zoom in.", 979, 207, 15, Muted);
         Text("Lakes and peaks protect your flanks.", 979, 230, 15, Muted);
-        Text("Control the bridges with towers.", 979, 253, 15, Muted);
+        Text("Enemy forces can land on any edge.", 979, 253, 15, Muted);
         Box(980, 300, 271, 1, Line);
         Text("FIRST SEASON    /    60 POINTS", 979, 320, 15, Gold);
         int y = 370;
@@ -178,7 +194,7 @@ public partial class CastleSiege
 
     private void Guidance()
     {
-        if (_game.Round != 1 || _game.Settings.Scenario != Scenario.Founding || _away || _zoom > 1.1f) return;
+        if (_game.Round != 1 || _game.Settings.Scenario != Scenario.Founding || _away || _build != null) return;
         var k = _game.Player;
         string tip = k.City.All(b => b.Kind != Site.Farm) ? "Build a farm on gold fields" :
             k.City.All(b => b.Kind != Site.Woodcutter) ? "Build a woodcutter on forest" :
@@ -199,6 +215,7 @@ public partial class CastleSiege
             case Page.Deploy: Muster(); break;
             case Page.Build: Shop(); break;
             case Page.Focus: Details(); break;
+            case Page.Labor: Workers(); break;
             default: Orders(); break;
         }
         Box(968, 400, 298, 1, Line);
@@ -206,31 +223,26 @@ public partial class CastleSiege
         Text("Made", 1097, 409, 13, Muted);
         Text("Used", 1159, 409, 13, Muted);
         Text("Net", 1225, 409, 13, Muted);
-        int y = 432;
+        int y = 428;
         foreach (var p in Goods)
         {
             int net = _ledger.Net(p);
-            if (Area(969, y, 296, 22, () => Supply(p), $"Show every source and use of {p}") || net < 0)
-                Box(969, y, 296, 22, net < 0 ? C("613039") : Raised);
+            if (Area(969, y, 296, 19, () => Supply(p), $"Show every source and use of {p}") || net < 0)
+                Box(969, y, 296, 19, net < 0 ? C("613039") : Raised);
             Text(p.ToString(), 974, y, 14, Pale);
             Text(_ledger.Made(p).ToString(), 1092, y, 14, Pale, 44, HorizontalAlignment.Center);
             Text(_ledger.Used(p).ToString(), 1154, y, 14, Pale, 44, HorizontalAlignment.Center);
             Text(net.ToString("+0;-0;0"), 1206, y, 14, net < 0 ? Red : net > 0 ? Green : Muted, 58, HorizontalAlignment.Center);
-            y += 22;
+            y += 19;
         }
         Box(968, 590, 298, 1, Line);
         if (_ledger.Errors.FirstOrDefault() is { } error)
         {
             Btn(error.Message, 969, 598, 218, 32, () => Issue(error), Red, false, "Locate • " + error.Message, 12);
-            Btn($"Trim {_ledger.Errors.Count}", 1192, 598, 73, 32, () =>
-            {
-                Change(_ => _ledger.Trim());
-                Note(_ledger.Legal ? "Orders reduced to fit • Ctrl+Z to undo" : "Still short of stone • move a quarry or remove new defenses");
-            }, Gold, false,
-                "Cut overbooked orders and withdraw invalid posts • earlier sites first • undo available", 12);
+            Btn($"Trim {_ledger.Errors.Count}", 1192, 598, 73, 32, () => _overlay = Overlay.Trim, Gold, false, "Preview cuts to jobs, orders and posts", 12);
         }
         else Text(_ledger.Idle > 0 ? $"{_ledger.Idle} unposted • will expire" : "All orders ready", 974, 604, 15, _ledger.Idle > 0 ? Gold : Green);
-        Text($"{_game.Player.Allowance} build pts   •   {_game.Player.Walls} free walls   •   no carry", 971, 636, 13, Muted);
+        Text($"{_game.Player.Allowance} build pts   •   {_game.Player.Walls} free walls   •   no carry", 971, 636, 13, Gold);
         Btn("Undo", 969, 663, 75, 42, Undo, Pale, false, "Undo last edit or brush stroke • Ctrl+Z", 14, !_game.CanUndo);
         Btn(_ledger.Legal ? "Commit both  →" : "Fix orders first", 1051, 663, 214, 42, () => _overlay = Overlay.Confirm, Gold, true, "Review both fronts before freezing the plan", 16, !_ledger.Legal);
     }
@@ -279,7 +291,8 @@ public partial class CastleSiege
             Btn(percent + "%", x, 332, 57, 27, () =>
             {
                 if (_game.Player.City.IsEmpty) return;
-                Change(k => Scenarios.Deploy(k, percent, 10, k.City[0].At.X - 4));
+                _showPosts = true;
+                Change(k => Scenarios.Deploy(k, percent, _edge, _multi));
             }, Gold, false, "Replace both layouts • rams lead the attack, remaining troops guard the Keep", 13);
             x += 61;
         }
@@ -291,25 +304,31 @@ public partial class CastleSiege
 
     private void Shop()
     {
-        Text("SITE   /   POINTS   +   STONE", 973, 119, 13, Gold);
+        Btn("Industry + troops", 969, 120, 146, 29, () => { ToolsOff(); _shop = 0; }, Gold, _shop == 0, "Build points + stone");
+        Btn("Town + walls", 1119, 120, 146, 29, () => { ToolsOff(); _shop = 1; }, Gold, _shop == 1, "Build points + stone");
         int i = 0;
-        foreach (var kind in new[] { Site.Farm, Site.Woodcutter, Site.Mine, Site.Quarry, Site.Smith, Site.Bowyer,
-            Site.Barracks, Site.Range, Site.Stables, Site.Workshop, Site.Palisade, Site.Wall, Site.Gate, Site.Barricade, Site.Tower, Site.Ballista })
+        Site[] offered = _shop == 0 ? [Site.Farm,Site.Woodcutter,Site.Mine,Site.Quarry,Site.Smith,Site.Bowyer,
+            Site.Barracks,Site.Range,Site.Stables,Site.Workshop,Site.House,Site.Outpost] :
+            [Site.House, Site.Market, Site.Village, Site.Outpost, Site.Guild, Site.Fortress, Site.Palisade, Site.Wall, Site.Gate, Site.Barricade, Site.Tower, Site.Ballista];
+        foreach (var kind in offered)
         {
             var spec = kind.Spec();
             string hint = spec.Yield > 0 ? $"Cover {spec.Node} • +{spec.Yield} {spec.Source} per matching tile" :
                 spec.Capacity > 0 ? $"Capacity {spec.Capacity} • {string.Join(" / ", new Building(0, kind, default).Recipes)}" :
+                kind.Radius() > 0 ? $"Extends control by {kind.Radius()} tiles" + (kind == Site.Village ? " • 12 residents" : kind == Site.Fortress ? " • shoots at range 8" : "") :
+                kind == Site.House ? "Up to 8 workers for 4 food" : kind == Site.Market ? "Employ 1 • up to 2 tax" : kind == Site.Guild ? "Reveal territory and Keep • buying intel clears undo history" :
                 kind.Tower() ? $"{(kind == Site.Tower ? "Archer" : "Anti-heavy")} • range 7 • up to {TowerLimit} towers" :
                 kind == Site.Barricade ? "Light barrier • can block a bridge" :
                 kind == Site.Wall ? "Always costs 1 stone • preserves free palisades" : "Free segments first • then 1 stone each";
             int stone = kind.Barrier() && City.Walls == 0 ? 1 : spec.Stone;
             string cost = stone > 0 ? $"{spec.Cost}+{stone}" : spec.Cost.ToString();
-            Btn($"{kind.Title()}   {cost}", 969 + 150 * (i % 2), 142 + 32 * (i / 2), 146, 29, () =>
+            Btn($"{kind.Title()}   {cost}", 969 + 150 * (i % 2), 155 + 35 * (i / 2), 146, 32, () =>
             {
                 ToolsOff(); _build = kind; _noticeTime = 0;
             }, kind.Barrier() || kind.Tower() ? Blue : Gold, _build == kind, $"{spec.Width}×{spec.Height}   •   {spec.Health} HP   •   {hint}", 13);
             i++;
         }
+        Text($"Build points + stone   •   R rotates", 975, 368, 14, Muted);
     }
 
     private static string Needs(Product p, int n = 1) => string.Join(" + ", p.Craft().Needs.Select(x =>
@@ -317,6 +336,7 @@ public partial class CastleSiege
 
     private void Details()
     {
+        if (_selected > City.City.Length || _selected < 1) { PageTo(Page.Deploy); return; }
         var b = City.City[_selected - 1];
         var spec = b.Kind.Spec();
         Text($"{b.Kind.Title()}   #{b.Id}", 971, 122, 18, Gold);
@@ -325,11 +345,30 @@ public partial class CastleSiege
             {
                 PageTo(Page.Build); _move = b.Id; _build = b.Kind; _rotation = b.Rotation;
             }, Pale, false, "Free relocation • scars and orders follow the building");
-        Text(b.Scar ? $"Raided • −{ScarPercent}% this round (floor)" : $"{b.Cells.Length} tiles   •   {b.MaxHealth} HP", 971, 153, 14, b.Scar ? Red : Muted);
-        if (spec.Yield > 0)
+        Text(_away ? $"{b.Cells.Length} tiles   •   {b.MaxHealth} HP" : b.Service == Service.Outside ? "Offline • reconnect territory" : b.Reduced ? $"{(b.Scar ? "Raided" : "Broken link")} • −{ScarPercent}% this round" : $"{b.Cells.Length} tiles   •   {b.MaxHealth} HP   •   {b.Workers} jobs", 971, 153, 14, b.Reduced || b.Service == Service.Outside ? Red : Muted);
+        if (_away)
         {
-            Text($"{b.Count(City)} {spec.Node} × {spec.Yield}  →  {b.Output(City)} {spec.Source}", 971, 198, 17, Pale);
-            if (!_away) Btn("Trace supply", 971, 239, 181, 34, () => Supply(spec.Source));
+            Text("Revealed by your Scout guild", 972, 195, 16, Pale);
+            Text($"Base HP  {spec.Health}   •   Range  {b.Kind.Reach()}", 972, 229, 14, Muted);
+            Text("Enemy production orders are hidden.", 972, 262, 14, Muted);
+        }
+        else if (b.Staffing > 0)
+        {
+            Staff(b, 185);
+            string effect = spec.Yield > 0 ? $"{b.Count(City)}/4 {spec.Node}   →   {b.Output(City)} {spec.Source}" :
+                b.Kind == Site.Market ? "1 job → up to 2 tax per market" : $"{(b.Residents + 1) / 2} food → {b.Residents} workers";
+            Text(effect, 972, 228, 16, Pale);
+            if (b.Kind == Site.Village) Text("District • extends control 11 tiles", 972, 260, 14, Gold);
+            if (spec.Yield > 0) Btn("Trace supply", 971, 275, 153, 32, () => Supply(spec.Source));
+            else Btn("Workforce", 971, 286, 153, 32, Labor);
+        }
+        else if (b.Kind == Site.Guild)
+        {
+            int lv = City.Intel;
+            Text($"Level {lv}  •  {Reports[lv]}", 974, 194, 15, Blue);
+            if (lv is > 0 and < 5)
+                Btn($"Reveal {Reports[lv + 1]}   /   {GuildCost[lv + 1]} pt", 970, 235, 294, 35, () => Change(k => k.Upgrade()), Gold, false, "Buy intel now • clears undo history", 14, City.Allowance < GuildCost[lv + 1]);
+            Btn("Inspect enemy", 971, 285, 182, 33, () => MapTo(true));
         }
         else if (spec.Capacity > 0)
         {
@@ -346,6 +385,8 @@ public partial class CastleSiege
         }
         else Text(b.Kind switch
         {
+            Site.Outpost => "Relays control up to 8 tiles",
+            Site.Fortress => "Expands 9 tiles • fires at range 8",
             Site.Palisade => "Timber barrier • drag to extend",
             Site.Barricade => "Blocks crossings until broken",
             Site.Ballista => "Prioritizes heavy troops and rams",
@@ -354,9 +395,54 @@ public partial class CastleSiege
             Site.Tower => "Covers 7 tiles • fires over walls",
             _ => "Keep • fires up to 5 tiles"
         }, 971, 192, 15, Pale);
-        Btn("Deploy", 971, 357, 92, 32, () => PageTo(Page.Deploy));
-        if (!_away && b.Kind.Spec().Yield > 0) Btn("Build more", 1071, 357, 116, 32, () => PageTo(Page.Build));
-        if (!_away && b.Kind.Spec().Capacity > 0) Btn("All orders", 1070, 357, 125, 32, () => PageTo(Page.Orders));
+        Btn("Deploy", 971, 357, 77, 32, () => PageTo(Page.Deploy));
+        if (!_away && b.Kind != Site.Keep)
+        {
+            if (!_remove) Btn("Orders", 1053, 357, 78, 32, () => PageTo(Page.Orders));
+            if (b.PaidForIntel)
+            {
+                Text("Locked this round", 1141, 364, 13, Muted);
+                return;
+            }
+            if (_remove)
+            {
+                int offline = City.Dismantle(b.At).City.Count(x => x.Service == Service.Outside);
+                Text($"{offline} offline after", 1053, 364, 12, Red);
+            }
+            Btn(_remove ? "Confirm" : "Remove", _remove ? 1161 : 1137, 357, _remove ? 104 : 128, 32, () =>
+            {
+                if (!_remove) { _remove = true; return; }
+                Change(k => k.Dismantle(b.At)); PageTo(Page.Build);
+            }, Red, _remove, "Preview lost territory in red • refund current spending only");
+        }
+    }
+
+    private void Staff(Building b, int y)
+    {
+        Text($"{(b.Kind is Site.House or Site.Village ? "Residents" : "Jobs")} {b.Staff}", 972, y + 5, 14, Pale);
+        void Set(int n, bool drag = false) => Change(k => k.Assign(b.Id, Math.Clamp(n, 0, b.Staffing)), drag);
+        Btn("−", 1078, y, 27, 29, () => Set(b.Staff - 1));
+        Btn("+", 1238, y, 27, 29, () => Set(b.Staff + 1));
+        Bar(1116, y + 12, 111, 5, b.Staff / (float)b.Staffing, Green);
+        DrawCircle(new(1116 + 111f * b.Staff / b.Staffing, y + 14), 6, Gold);
+        Area(1106, y, 130, 30, () => { _slide = x => Set(Mathf.RoundToInt((x - 1116) / 111 * b.Staffing), true); _slide(_pointer.X); }, "Adjust staffing • the ledger updates as you drag");
+    }
+
+    private void Workers()
+    {
+        Text($"Keep +{BaseWorkers}   •   Homes +{_ledger.Population}   •   {_ledger.HousingFood} food", 972, 123, 13, Gold);
+        Btn("↑", 1200, 120, 30, 27, () => _scroll--);
+        Btn("↓", 1235, 120, 30, 27, () => _scroll++);
+        var rows = City.City.Where(b => b.Staffing > 0 || b.Workers > 0).OrderByDescending(b => b.Reduced).ToArray();
+        _scroll = Math.Clamp(_scroll, 0, Math.Max(0, rows.Length - 4));
+        int y = 151;
+        foreach (var b in rows.Skip(_scroll).Take(4))
+        {
+            Btn($"{b.Kind.Title()} #{b.Id}    +{b.Residents} workers   −{b.Workers} jobs   ↗", 969, y, 296, 24, () => Inspect(b, true), b.Reduced ? Red : Pale, false, "Locate or edit production", 13);
+            if (b.Staffing > 0) Staff(b, y + 25);
+            else Text("Jobs scale with orders • click to edit", 972, y + 27, 13, Muted);
+            y += 60;
+        }
     }
 
     private void Slider(Building b, Product p, int y)
@@ -384,7 +470,17 @@ public partial class CastleSiege
         bool all = _page == Page.Orders;
         var rows = _ledger.Entries.Where(x => all ? x.Recipe == x.Product : x.Product == _resource).ToList();
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, rows.Count - 4));
-        Text(all ? "PRODUCTION" : $"{_resource.ToString().ToUpperInvariant()}   /   FLOW", 972, 124, 14, Gold);
+        if (all)
+        {
+            Btn("Pin", 969, 120, 67, 27, () => { _game.Pin(); Save(); Note("Staff and production orders pinned to these sites"); },
+                Gold, false, "Remember staffing and production by building and location across rounds", 13);
+            Btn("Recall", 1041, 120, 69, 27, () =>
+            {
+                if (_game.Recall()) { Refresh(); Save(); Note("Orders restored on matching sites • Ctrl+Z to undo"); }
+                else Note("No matching orders changed.");
+            }, Blue, false, "Restore pinned orders at the same sites • troop posts stay unchanged", 13, !_game.CanRecall);
+        }
+        else Text($"{_resource.ToString().ToUpperInvariant()}   /   FLOW", 972, 124, 14, Gold);
         Text(rows.Count == 0 ? "No flows" : $"{_scroll + 1}–{Math.Min(rows.Count, _scroll + 4)} of {rows.Count}", 1118, 125, 12, Muted);
         Btn("↑", 1200, 120, 30, 27, () => _scroll--);
         Btn("↓", 1235, 120, 30, 27, () => _scroll++);
@@ -394,11 +490,12 @@ public partial class CastleSiege
             var b = row.Building;
             var cap = b.Kind.Spec().Capacity > 0 ? $"  •  {b.First + b.Second}/{b.Limit}" : "";
             bool over = b.First + b.Second > b.Limit;
-            string label = $"{b.Kind.Title()} #{b.Id}{cap}   {row.Change:+0;-0;0} {row.Product}   ↗";
+            string label = $"{(b.Reduced ? "! " : "")}{b.Kind.Title()} #{b.Id}{cap}   {row.Change:+0;-0;0} {row.Product}   ↗";
             if (Area(969, y, 296, 24, () => Inspect(b, true), "Focus on map and inspect building")) Box(969, y, 296, 24, Line);
-            Text(label, 972, y, 13, over ? Red : row.Change < 0 ? Gold : Blue);
+            Text(label, 972, y, 13, over || b.Reduced ? Red : row.Change < 0 ? Gold : Blue);
             if (row.Recipe is { } p) Slider(b, p, y + 23);
-            else Text(b.PaidStone > 0 ? "One-time construction cost" : "Terrain output • select to locate", 972, y + 26, 13, Muted);
+            else if (b.Staffing > 0) Staff(b, y + 24);
+            else Text(b.PaidStone > 0 ? "One-time construction cost" : "Keep supply • select to locate", 972, y + 26, 13, Muted);
             y += 60;
         }
     }

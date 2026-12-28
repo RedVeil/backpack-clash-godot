@@ -13,7 +13,7 @@ public partial class CastleSiege
         Blue = C("5be2e2"), Red = C("ff8276"), Green = C("98e09d"), Shadow = C("0a1a2380");
     private Color Local => _away ? Red : Blue;
     private Color Visitor => _away ? Blue : Red;
-    private float Half => 12 * _zoom;
+    private float Half => TileW;
     private void Poly(Color color, params Vector2[] pts) => _surface.DrawColoredPolygon(pts, color);
     private void Stroke(Vector2 a, Vector2 b, Color color, float w = 1) => _surface.DrawLine(a, b, color, w, true);
     private Vector2 North => -(AxisX + AxisY) / 2;
@@ -43,7 +43,12 @@ public partial class CastleSiege
         }
     }
 
-    private void Map()
+    // The shallow central river crossing and timber bridges share the
+    // same crossing rules. A barricade is the only allowed construction.
+    private bool Ford(GridCoord c) => City.GroundAt(c) == Ground.Bridge &&
+        Math.Abs(c.X - Mid) <= 8 && Math.Abs(c.Y - Mid) <= 8;
+
+    private void Landscape()
     {
         // Shallow sea and raised, diamond-tiled island.
         Box(0, 0, 1280, 720, C("123547"));
@@ -52,10 +57,10 @@ public partial class CastleSiege
             var a = new Vector2((i * 1777) % 950, (i * 281) % 635);
             Stroke(a, a + new Vector2(i % 19 + 3, 0), C("27536788"), 1.4f);
         }
-        var top = Pos(new(0, 0)) + North;
-        var left = Pos(new(0, Height - 1)) - East;
-        var bottom = Pos(new(Width - 1, Height - 1)) - North;
-        var right = Pos(new(Width - 1, 0)) + East;
+        var top = Pos(new(Strip, Strip)) + North;
+        var left = Pos(new(Strip, Height - Strip - 1)) - East;
+        var bottom = Pos(new(Width - Strip - 1, Height - Strip - 1)) - North;
+        var right = Pos(new(Width - Strip - 1, Strip)) + East;
         var drop = new Vector2(0, Half * 0.78f);
         _surface.DrawPolyline([top, right + drop, bottom + drop, left + drop, top], C("357183"), 7, true);
         Poly(C("795036"), left, bottom, bottom + drop, left + drop);
@@ -70,6 +75,7 @@ public partial class CastleSiege
             for (int x = 0; x < Width; x++)
             {
                 var c = new GridCoord(x, y);
+                if (!City.Board.Interior(c)) continue;
                 var p = Pos(c);
                 if (!VisibleAt(p, 3 * Half)) continue;
                 var terrain = City.GroundAt(c);
@@ -89,19 +95,17 @@ public partial class CastleSiege
                     _ => C("9abc68").Lerp(C("42885f"), sunlight + hash / 100f)
                 };
                 Tile(p, color, 1.035f);
-                if (Planning && terrain < Ground.River)
+                if (Planning && _zoom >= 1.35f && terrain < Ground.River)
                 {
                     Stroke(p - East, p - North, C("24493239"));
                     Stroke(p - North, p + East, C("24493239"));
                 }
-                if (_build?.Spec().Node == terrain && terrain is > Ground.Grass and < Ground.River)
-                    Tile(p, C("ffcd4850"), 1, Gold);
                 if (terrain is Ground.River or Ground.Lake)
                 {
                     void Bank(int dx, int dy, Vector2 a, Vector2 b)
                     {
                         var next = c.Offset(dx, dy);
-                        if (!next.Inside() || City.GroundAt(next) is Ground.River or Ground.Lake or Ground.Bridge) return;
+                        if (!next.Inside(Width) || City.GroundAt(next) is Ground.River or Ground.Lake or Ground.Bridge) return;
                         Stroke(p + a, p + b, C("b3e4cb"), 1.8f * _zoom);
                     }
                     Bank(-1, 0, North, -East);
@@ -109,7 +113,14 @@ public partial class CastleSiege
                     Bank(0, -1, North, East);
                     Bank(0, 1, -North, -East);
                 }
-                if (terrain != Ground.Grass) Resource(p, terrain, hash);
+                if (Ford(c))
+                {
+                    Tile(p, C("64b7ae"), 1.04f);
+                    Stroke(p - East * .54f, p + East * .19f, C("c3eee0"), Half * .16f);
+                    _surface.DrawCircle(p + AxisX * .2f, Half * .20f, C("dec898"));
+                    _surface.DrawCircle(p - AxisX * .2f, Half * .13f, C("908e78"));
+                }
+                else if (terrain != Ground.Grass) Resource(p, terrain, hash);
                 else if (hash <= 4 && x >= Strip)
                 {
                     Stroke(p, p + new Vector2(2, -2) * _zoom, C("cedb8299"));
@@ -117,28 +128,31 @@ public partial class CastleSiege
                     if (hash == 1) _surface.DrawCircle(p + new Vector2(2, -3) * _zoom, 1.15f * _zoom, C("f9dc91"));
                 }
             }
-        var a1 = Pos(new(Strip, 0)) + North;
-        var a2 = Pos(new(Strip, Height - 1)) - East;
-        Stroke(a1, a2, Pale, 2);
-        for (int j = 2; j < Height; j += 5)
-        {
-            var center = Pos(new(Strip - 1, j));
-            Stroke(center + new Vector2(-6, -3) * _zoom, center + new Vector2(6, 3) * _zoom, Pale, 2);
-            Stroke(center + new Vector2(0, 4) * _zoom, center + new Vector2(6, 3) * _zoom, Pale, 2);
-            Stroke(center + new Vector2(6, -2) * _zoom, center + new Vector2(6, 3) * _zoom, Pale, 2);
-        }
+    }
 
+    private void Settlement(bool staticPass = false)
+    {
         foreach (var b in City.City.OrderBy(b => Pos(b.At).Y))
         {
+            var p = BuildingCenter(b);
+            if (!VisibleAt(p, Half * 6)) continue;
+            if (!Planning && !staticPass && Field.Health(b) > 0)
+            {
+                if (Field.Health(b) < b.MaxHealth)
+                {
+                    float w = b.Kind == Site.Keep ? 42 : Math.Clamp(Half * 2, 11, 30);
+                    Bar(p.X - w / 2, p.Y - Half * (b.Kind == Site.Keep ? 5 : 2.35f), w, b.Kind == Site.Keep ? 5 : 3, Field.Health(b) / (float)b.MaxHealth, Local);
+                }
+                continue;
+            }
             var cells = b.Cells;
             Color baseColor = b.Kind.Barrier() ? C("666958") : C("ad905c");
             bool selected = Planning && (_selected == b.Id || cells.Contains(Hover) && _build == null && _brush == null);
-            foreach (var cell in cells) Tile(Pos(cell), selected ? Gold : baseColor, 0.99f, selected ? Pale : Shadow);
+            if (Planning || staticPass) foreach (var cell in cells) Tile(Pos(cell), selected ? Gold : baseColor, 0.99f, selected ? Pale : Shadow);
             if (selected) ShowRange(b);
-            var p = BuildingCenter(b);
             if (!Planning && Field.Health(b) == 0)
             {
-                foreach (var c in cells) Resource(Pos(c), Ground.Rock, 1);
+                if (staticPass) { foreach (var c in cells) Resource(Pos(c), Ground.Rock, 1); continue; }
                 float spark = Mathf.Sin((Field.Tick + (float)_clock) * .67f + b.Id);
                 float radius = Half * (b.Kind.Barrier() ? .33f : .68f);
                 Poly(C("ee6335"), p - new Vector2(radius, 0), p - new Vector2(radius * .55f, radius * (1.6f + spark * .35f)), p + new Vector2(0, -radius * .6f), p + new Vector2(radius * .51f, -radius * 1.25f), p + new Vector2(radius, 0));
@@ -148,58 +162,52 @@ public partial class CastleSiege
             }
             if (b.Kind.Barrier()) Rampart(b, p);
             else BuildingArt(b, p);
-            if (Planning && b.Scar) _surface.DrawCircle(p, Half * .25f, Red);
-            if (!Planning && Field.Health(b) < b.MaxHealth)
-                Bar(p.X - 21, p.Y - Half * 2.35f, 42, 5, Field.Health(b) / (float)b.MaxHealth, Local);
+            if (Planning && (b.Reduced || b.Service == Service.Outside)) _surface.DrawCircle(p, Half * .25f, Red);
         }
+        if (staticPass) return;
         if (Planning)
         {
             _occupiedLabels.Clear();
-            foreach (var post in _game.Player.Posts.Where(p => p.Attack == _away))
+            if (_away && _intel)
+                foreach (var guard in City.Posts) _occupiedLabels.Add(new Rect2(Pos(guard.At) - new Vector2(6, 12), new Vector2(12, 15)));
+            foreach (var post in _game.Player.Posts.Where(p => ShowPosts && p.Attack == _away))
                 _occupiedLabels.Add(new Rect2(Pos(post.At) - new Vector2(10, 18) * _zoom, new Vector2(20, 25) * _zoom));
-            foreach (var b in City.City.Where(b => _build == null && _brush == null && !b.Kind.Barrier()))
+            foreach (var b in City.City.Where(b => _labels && _build == null && _brush == null && !b.Kind.Barrier()))
             {
                 var p = BuildingCenter(b) + new Vector2(0, b.Kind == Site.Keep ? Half * 1.35f : Half * 0.88f);
                 bool issue = !_away && _ledger.Errors.Any(e => e.Building == b);
-                string name = (b.Scar ? "! " : "") + b.Kind.Title();
-                if (b.Kind.Spec().Yield > 0) name += $" +{b.Output(City)}";
-                if (b.Kind.Spec().Capacity > 0) name += $" {b.First + b.Second}";
-                if (b.Kind == Site.Keep || b.Scar || _zoom >= 1.25f || b.Kind.Spec().Yield > 0 || _selected == b.Id)
-                    Nameplate(p, name, issue || b.Scar ? Red : Pale, b);
+                string name = (b.Service == Service.Outside ? "OFF • " : b.Service == Service.Disrupted ? "LINK • " : b.Scar ? "! " : "") + b.Kind.Title();
+                if (!_away && b.Kind.Spec().Yield > 0) name += $" +{b.Output(City)}";
+                if (!_away && b.Kind.Spec().Capacity > 0) name += $" {b.First + b.Second}";
+                if (!_away && _layer == Layer.Workers && b.Workers + b.Residents > 0) name = b.Residents > 0 ? $"+{b.Residents} workers" : $"{b.Workers} {(b.Workers == 1 ? "job" : "jobs")}";
+                if (b.Kind == Site.Keep || b.Reduced || b.Service == Service.Outside || _zoom >= 1.85f || b.Kind.Radius() > 0 || _selected == b.Id || !_away && _layer == Layer.Workers)
+                    Nameplate(p, name, issue || b.Reduced || b.Service == Service.Outside || !_away && _layer == Layer.Workers && _ledger.Jobs > _ledger.Workforce && b.Workers > 0 ? Red : Pale, b);
             }
-            foreach (var post in _game.Player.Posts.Where(p => p.Attack == _away))
+            foreach (var post in _game.Player.Posts.Where(p => ShowPosts && p.Attack == _away))
             {
                 bool bad = _ledger.Errors.Any(e => e.Post == post);
                 foreach (var c in post.Cells) Tile(Pos(c), bad ? Red : Blue.Darkened(0.25f), 1, bad ? Gold : Blue);
                 Army(post.Unit, Pos(post.At), Blue, false);
                 if (bad) Tag(Pos(post.At) - new Vector2(0, 21), "!", Red);
             }
-            if (!_away)
+            if (_away && _intel)
             {
-                // Scout approximate landing sectors, not the CPU's exact formation.
-                foreach (var wave in _game.Cpu.Posts.Where(p => p.Attack).GroupBy(p => p.At.Y / 7))
-                {
-                    var p = Pos(new(0, wave.Key * 7 + 3));
-                    var tail = p - new Vector2(37, 18) * _zoom;
-                    Stroke(tail, p, Red, 3);
-                    Stroke(p, p - new Vector2(3, 10), Red, 3);
-                    Stroke(p, p - new Vector2(10, -2), Red, 3);
-                    if (OnMap && p.DistanceTo(_pointer) < 35) Tag(tail - new Vector2(0, 16), "Incoming • " + wave.Count(), Red);
-                }
+                foreach (var post in City.Posts) Army(post.Unit, Pos(post.At), Red, false);
+                foreach (var report in _game.Report.Regions)
+                    Tag(Pos(report.Center), $"~ {report.Size} {report.Category}", Red);
             }
+            if (!_away && _layer == Layer.Damage)
+                foreach (var site in City.City.Where(b => b.Reduced || b.Service == Service.Outside))
+                    Tile(BuildingCenter(site), C("ff48337a"), 2, Red);
+            if (!_away && _layer == Layer.Defenders)
+                foreach (var post in City.Posts.Where(p => !p.Attack)) _surface.DrawArc(Pos(post.At), Half * .8f, 0, Mathf.Tau, 12, Pale, 1);
             Preview();
         }
         else BattleArt();
-
-        if (_zoom < 1.2f && Planning)
-        {
-            var start = Pos(new(0, 0));
-            Tag(new Vector2(78, Math.Clamp(start.Y + 12, 88, 605)), _away ? "OUR LANDING" : "ENEMY LANDING", Visitor);
-        }
     }
 
     private bool VisibleAt(Vector2 p, float margin) =>
-        p.X >= -margin && p.X <= 1030 + margin && p.Y >= -margin && p.Y <= (Planning ? 644 : WindowHeight) + margin;
+        p.X >= -margin && p.X <= (Planning ? 954 : WindowWidth) + margin && p.Y >= -margin && p.Y <= (Planning ? 644 : WindowHeight) + margin;
 
     private Vector2 BuildingCenter(Building b)
     {
@@ -219,12 +227,20 @@ public partial class CastleSiege
 
     private void Preview()
     {
-        if (!OnMap || !Hover.Inside()) return;
+        if (!OnMap || !Hover.Inside(Width)) return;
         IEnumerable<GridCoord> cells = [Hover];
         bool legal = true;
         if (_build is { } kind)
         {
+            if (kind.Barrier() && !_move.HasValue)
+            {
+                var plan = WallOrder(kind);
+                foreach (var c in plan.Cells) Tile(Pos(c), _erase ? Red : Gold, 1, Pale);
+                if (plan.Error != null) Tile(Pos(Hover), Red);
+                return;
+            }
             var q = City.Preview(kind, Hover, _rotation, _move);
+            if (q.Error == null && kind.Radius() > 0) Influence(City.Build(kind, Hover, _rotation, _move));
             cells = q.Candidate.Cells;
             legal = q.Error == null;
             if (legal) ShowRange(q.Candidate);
@@ -236,7 +252,7 @@ public partial class CastleSiege
                 var region = BrushTiles(Hover).ToHashSet();
                 var filled = _erase ? _game.Player.Posts.Where(p => p.Attack == _away && p.Cells.Any(region.Contains)) :
                     Fill(unit, region).Posts.Skip(_game.Player.Posts.Length);
-                foreach (var c in region.Where(c => c.Inside())) Tile(Pos(c), C("101d2a44"), 1, Muted);
+                foreach (var c in region.Where(c => c.Inside(Width))) Tile(Pos(c), C("101d2a44"), 1, Muted);
                 foreach (var c in filled.SelectMany(p => p.Cells))
                     Tile(Pos(c), _erase ? C("f43235ad") : C("fff7a78a"), 1, _erase ? Red : Gold);
                 return;
@@ -333,10 +349,13 @@ public partial class CastleSiege
             Site.Smith or Site.Mine => slate,
             Site.Farm or Site.Stables => C("df9a43"),
             Site.Woodcutter or Site.Bowyer => C("3f8265"),
-            Site.Keep => Local.Darkened(0.28f),
+            Site.House => C("9d4852"),
+            Site.Market => C("da7851"),
+            Site.Guild => C("755999"),
+            Site.Village or Site.Keep or Site.Fortress => Local.Darkened(0.28f),
             _ => C("c75233")
         };
-        bool castle = b.Kind.Tower() || b.Kind == Site.Keep;
+        bool castle = b.Kind.Tower() || b.Kind is Site.Keep or Site.Fortress or Site.Outpost;
         float h = b.Kind.Tower() ? 1.42f : castle ? .88f : .56f;
         Tile(p + new Vector2(0, size * .14f), Shadow, 1.11f * size / Half);
         Poly(castle ? stone : light, V(-.83f, 0), V(0, .41f), V(0, .41f - h), V(-.83f, -h));
@@ -367,6 +386,11 @@ public partial class CastleSiege
                     Stroke(V(x, -.45f), V(x, -.71f), Ink, size * .08f);
                 }
             }
+            if (b.Kind == Site.Outpost || b.Kind == Site.Fortress)
+            {
+                Stroke(V(0, -.8f), V(0, -1.7f), dark, size * .25f);
+                Poly(Local, V(-.64f, -1.32f), V(0, -2), V(.64f, -1.32f));
+            }
             if (b.Kind == Site.Ballista)
             {
                 Stroke(V(-.52f, -1.92f), V(.55f, -1.11f), dark, size * .24f);
@@ -380,6 +404,14 @@ public partial class CastleSiege
             Stroke(V(-.28f, -h - .68f), V(.51f, -h - .31f), Gold, 1.3f);
             if (b.Kind is Site.Smith or Site.Workshop or Site.Mine)
                 Stroke(V(.32f, -h - .26f), V(.32f, -h - .92f), slate, size * .24f);
+            if (b.Kind is Site.Market or Site.House)
+                for (int i = 0; i < 4; i++) Stroke(V(.12f + .17f * i, -.28f - .08f * i), V(.12f + .17f * i, .03f - .08f * i), i % 2 == 0 ? Gold : Pale, size * .13f);
+            if (b.Kind is Site.Guild or Site.Village)
+            {
+                Stroke(V(.18f, -.5f), V(.18f, -1.41f), stone, size * .35f);
+                Poly(roof, V(-.22f, -1.38f), V(.18f, -2.09f), V(.56f, -1.38f));
+                _surface.DrawCircle(V(.18f, -1.18f), size * .1f, Gold);
+            }
             if (b.Kind == Site.Smith)
             {
                 _surface.DrawCircle(V(-.44f, -.06f), size * .16f, C("f48137"));
@@ -425,7 +457,7 @@ public partial class CastleSiege
 
     private void Army(Product type, Vector2 p, Color team, bool hit, float? scale = null)
     {
-        float s = scale ?? MathF.Max(.85f, _zoom * .86f);
+        float s = scale ?? MathF.Max(.50f, Half * .067f);
         Vector2 V(float x, float y) => p + new Vector2(x, y) * s;
         if (type == Product.Ram)
         {
@@ -465,8 +497,8 @@ public partial class CastleSiege
             if (!VisibleAt(p, 3 * Half)) continue;
             if (t is > 0 and < 1) p.Y -= MathF.Sin(t * MathF.PI) * 2;
             Army(u.Order.Unit, p, team, Field.Tick - u.Wounded < 3);
-            if (_zoom > 1.6f || u.Health < u.Stats.Health)
-                Bar(p.X - 6, p.Y - 15 * _zoom - 3, 12, 2, u.Health / (float)u.Stats.Health, team);
+            if (_zoom > 1.6f || Half >= 7 && u.Health < u.Stats.Health)
+                Bar(p.X - 6, p.Y - 1.15f * Half - 3, 12, 2, u.Health / (float)u.Stats.Health, team);
         }
         if (Field.Result != Finish.Fighting) return;
         foreach (var hit in Field.Hits)

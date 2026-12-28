@@ -2,10 +2,10 @@ using BackpackClash.Simulation.Geometry;
 
 namespace BackpackClash.Simulation.Siege;
 
-public enum Site { Farm, Woodcutter, Mine, Quarry, Smith, Bowyer, Barracks, Range, Stables, Workshop, Wall, Gate, Tower, Keep, Palisade, Ballista, Barricade }
+public enum Site { Farm, Woodcutter, Mine, Quarry, Smith, Bowyer, Barracks, Range, Stables, Workshop, House, Market, Guild, Outpost, Village, Wall, Gate, Tower, Keep, Palisade, Ballista, Barricade, Fortress }
 public enum Product { Food, Wood, Iron, Stone, Weapons, Armor, Bows, Militia, Guard, Archer, Knight, Ram }
 public enum Ground { Grass, Fertile, Forest, Iron, Rock, River, Bridge, Lake, Mountain }
-public enum Rival { Raiders, Wardens, Legion, Rangers, Engineers }
+public enum Rival { Raiders, Wardens, Legion, Rangers, Engineers, Growers, Settlers, Pincers, Vanguard, Reavers }
 public enum Difficulty { Easy, Normal, Hard }
 
 public sealed record Blueprint(int Width, int Height, int Cost, int Health, int Capacity = 0,
@@ -15,9 +15,16 @@ public sealed record Soldier(int Width, int Height, int Health, int Damage, int 
 
 public static class Rules
 {
-    public const int Width = 54, Height = 21, Strip = 8;
-    public const int Opening = 60, Budget = 25, BasicWalls = 15, WallLimit = 60, TowerLimit = 8, ScarPercent = 25;
-    public const int Rounds = 7, TickRate = 10, Seconds = 120, Crown = 100;
+    public const int DefaultSide = 48, Strip = 5;
+    public const int BaseWorkers = 12, BaseFood = 6, TaxCap = 12, ResidentsPerTax = 4;
+    public const int SnapshotPercent = 100;
+    public static readonly int[] GuildCost = [0, 4, 3, 4, 5, 6];
+    public static readonly string[] Reports = ["Terrain and entries", "Territory and Keep", "Walls and defenses", "Economy and military sites", "Regional garrisons", "Exact defenders"];
+    public static int Radius(this Site s) => s switch { Site.Keep => 12, Site.Outpost => 8, Site.Village => 11, Site.Fortress => 9, _ => 0 };
+    public static bool Civic(this Site s) => s is Site.House or Site.Village or Site.Market;
+    public static int Seats(this Site s) => s switch { Site.House => 8, Site.Village => 12, Site.Market => 1, _ => 0 };
+    public const int Opening = 60, Budget = 24, BasicWalls = 15, WallLimit = 90, TowerLimit = 8, ScarPercent = 25;
+    public const int Rounds = 9, TickRate = 10, Seconds = 120, Crown = 150;
     public static readonly int[] Seeds = [17, 42, 91];
     public static readonly Product[] Goods = [.. Enum.GetValues<Product>().Where(p => p < Product.Militia)];
     public static readonly Product[] Troops = [.. Enum.GetValues<Product>().Where(p => p >= Product.Militia)];
@@ -34,6 +41,12 @@ public static class Rules
         Site.Range => new(3, 3, 7, 150, 15),
         Site.Stables => new(4, 2, 8, 165, 10),
         Site.Workshop => new(4, 2, 8, 165, 6),
+        Site.Outpost => new(2, 2, 4, 115),
+        Site.House => new(2, 2, 4, 90),
+        Site.Village => new(3, 3, 9, 195),
+        Site.Fortress => new(3, 3, 10, 360, Stone: 5),
+        Site.Market => new(3, 2, 5, 120),
+        Site.Guild => new(2, 2, GuildCost[1], 120),
         Site.Palisade => new(1, 1, 0, 75),
         Site.Barricade => new(1, 1, 0, 42),
         Site.Wall => new(1, 1, 0, 165, Stone: 1),
@@ -74,6 +87,8 @@ public static class Rules
     public static string Title(this Site site) => site switch
     {
         Site.Mine => "Iron mine",
+        Site.Guild => "Scout guild",
+        Site.Village => "Village hall",
         Site.Wall => "Stone wall",
         Site.Tower => "Archer tower",
         Site.Ballista => "Bolt tower",
@@ -82,12 +97,12 @@ public static class Rules
         _ => site.ToString()
     };
 
-    public static int Reach(this Site site) => site switch { Site.Tower or Site.Ballista => 7, Site.Keep => 5, _ => 0 };
+    public static int Reach(this Site site) => site switch { Site.Tower or Site.Ballista => 7, Site.Fortress => 8, Site.Keep => 5, _ => 0 };
     public static bool Barrier(this Site site) => site is Site.Wall or Site.Gate or Site.Palisade or Site.Barricade;
     public static bool Tower(this Site site) => site is Site.Tower or Site.Ballista;
     public static bool Passable(this Ground ground) => ground is not (Ground.River or Ground.Lake or Ground.Mountain);
-    public static bool Inside(this GridCoord c) => c.X is >= 0 and < Width && c.Y is >= 0 and < Height;
-    public static int Index(this GridCoord c) => c.Y * Width + c.X;
+    public static bool Inside(this GridCoord c, int width) => c.X >= 0 && c.X < width && c.Y >= 0 && c.Y < width;
+    public static int Index(this GridCoord c, int width) => c.Y * width + c.X;
     public static int Distance(this GridCoord a, GridCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
     public static GridCoord Offset(this GridCoord c, int x, int y) => new(c.X + x, c.Y + y);
 

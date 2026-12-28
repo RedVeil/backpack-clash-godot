@@ -18,9 +18,11 @@ public sealed class Fighter(Post order)
     public int Moved { get; internal set; } = -100;
     public int Wounded { get; internal set; } = -100;
     public int Ready { get; internal set; }
-    internal int Waiting;
+    internal int Waiting, DetourUntil;
+    internal int BestRoute = int.MaxValue;
     internal int BestDistance = int.MaxValue;
     internal int LastProgress;
+    public bool Engaged { get; internal set; }
     internal int RaidId;
     internal int Damage;
     public int TravelTicks { get; internal set; } = 1;
@@ -54,13 +56,22 @@ public sealed partial class Front
     public int Loss => Math.Min(42, KeepLoss + RaidLoss + Pressure);
     public int Pressure { get; }
     private readonly int[] _hp, _damage;
-    private readonly int[] _structures = new int[Width * Height];
-    private readonly Fighter?[] _occupied = new Fighter?[Width * Height];
+    private int Width => Land.Width;
+    public int FieldBuilds { get; private set; }
+    public int LocalSearches { get; private set; }
+    public int FirstContact { get; private set; }
+    public int Stalled => Units.Count(u => u.Invader && u.Health > 0 && Tick - u.LastProgress > 200);
+    private readonly int[] _structures;
+    private readonly Fighter?[] _occupied;
     private readonly GridCoord[][] _cells;
 
-    internal Front(Kingdom land, Kingdom opponent, int round)
+    internal Front(Kingdom land, Kingdom opponent, int round, int reinforcementPercent = 100)
     {
         Land = land;
+        _structures = new int[land.Map.Length];
+        _occupied = new Fighter?[land.Map.Length];
+        _first = new GridCoord[land.Map.Length];
+        _cost = new int[land.Map.Length];
         Pressure = (opponent.Posts.Any(p => p.Attack) ? round : 0)
             + (!land.Posts.Any(p => p.Attack) ? 8 : 0);
         _hp = new int[land.City.Length + 1];
@@ -70,10 +81,14 @@ public sealed partial class Front
         {
             _hp[b.Id] = b.MaxHealth;
             _cells[b.Id] = b.Cells;
-            foreach (var c in _cells[b.Id]) _structures[c.Index()] = b.Id;
+            foreach (var c in _cells[b.Id]) _structures[c.Index(Width)] = b.Id;
         }
         Units = opponent.Posts.Where(p => p.Attack).Concat(land.Posts.Where(p => !p.Attack)).Select(p => new Fighter(p)).ToArray();
-        foreach (var u in Units) Occupy(u, u);
+        foreach (var u in Units)
+        {
+            if (u.Invader) u.Health = Math.Max(1, u.Health * reinforcementPercent / 100);
+            Occupy(u, u);
+        }
         if (Raiders == 0) Result = Finish.Repelled;
     }
 
@@ -81,19 +96,21 @@ public sealed partial class Front
     {
         for (int y = 0; y < u.Stats.Height; y++)
             for (int x = 0; x < u.Stats.Width; x++)
-                _occupied[u.At.Offset(x, y).Index()] = occupant;
+                _occupied[u.At.Offset(x, y).Index(Width)] = occupant;
     }
 
     internal void Step()
     {
         if (Result != Finish.Fighting) return;
         Tick++;
+        if (Tick % 30 == 0)
+            foreach (var shape in _fields.Keys.Where(s => s.Reroute).ToArray()) _fields.Remove(shape);
         _hits.RemoveAll(h => Tick - h.Tick > 6);
         if (Tick % 14 == 1)
         {
             foreach (var b in Land.City)
             {
-                if (b.Kind.Reach() == 0 || Health(b) == 0) continue;
+                if (b.Kind.Reach() == 0 || b.Service == Service.Outside || Health(b) == 0) continue;
                 var origin = b.At;
                 Fighter? victim = null;
                 int best = int.MaxValue;
@@ -115,8 +132,13 @@ public sealed partial class Front
         }
 
         // All strikes due this tick land together, including mutual kills.
-        foreach (var u in Units)
+        // Rotate right of way for same-tick movement contests.
+        for (int i = 0; i < Units.Count; i++)
+        {
+            var u = Units[(Tick + i) % Units.Count];
             if (u.Health > 0 && u.Ready <= Tick) Act(u);
+        }
+        if (FirstContact == 0 && _hits.Count != 0) FirstContact = Tick;
         foreach (var u in Units)
         {
             if (u.Damage == 0) continue;
@@ -135,7 +157,7 @@ public sealed partial class Front
             if (_hp[i] > 0) continue;
             _events.Add(new(Tick, b, true));
             _fields.Clear();
-            foreach (var c in _cells[i]) _structures[c.Index()] = 0;
+            foreach (var c in _cells[i]) _structures[c.Index(Width)] = 0;
         }
         Result = Keep == 0 ? Finish.Fallen : Raiders == 0 ? Finish.Repelled :
             Tick >= Seconds * TickRate ? Finish.Timeout : Finish.Fighting;
@@ -173,6 +195,22 @@ public sealed partial class Front
             return;
         }
 
+        // Staging is a one-way approach, never an out-of-bounds detour.
+        if (u.Invader && !Inside(u, u.At))
+        {
+            var dir = Deployment.Side(u.Order.At, Land.Board)!.Value.Inward();
+            var step = u.At.Offset(dir.X, dir.Y);
+            int id = Obstacle(u, step);
+            if (id > 0) Bash(u, id, _cells[id].MinBy(c => u.Gap(c)));
+            else if (enemy != null && closest == 1 && Traffic(u, step))
+            {
+                Strike(u, enemy.At, stats.Damage);
+                enemy.Damage += stats.Damage;
+            }
+            else Advance(u, step);
+            return;
+        }
+
         // Do not chase a unit indefinitely along the other bank. If this
         // column has made no progress, resume the direct siege until contact.
         if (u.Invader && Tick - u.LastProgress > 100 && closest > stats.Reach)
@@ -197,7 +235,7 @@ public sealed partial class Front
             int best = 5;
             foreach (var b in Land.City)
             {
-                if (b.Kind >= Site.Wall || Health(b) == 0 || b.At.X + 2 < u.At.X || b.At.Distance(u.At) > 10) continue;
+                if (b.Kind >= Site.Wall || Health(b) == 0 || b.At.Distance(u.At) > 10) continue;
                 int d = Gap(u, b.Id);
                 if (d >= best) continue;
                 best = d;
@@ -245,6 +283,7 @@ public sealed partial class Front
     private void Strike(Fighter u, GridCoord c, int damage)
     {
         u.LastProgress = Tick;
+        u.Engaged = true;
         u.Aim = c;
         u.Ready = Tick + u.Stats.StrikeTicks;
         _hits.Add(new(u.At, c, damage, u.Invader, Tick, u.Stats.Reach > 1));
@@ -268,7 +307,7 @@ public sealed partial class Front
         }
         Occupy(u, u);
         u.Moved = Tick;
-        u.TravelTicks = u.Stats.MoveTicks + Terrain(u, next);
+        u.TravelTicks = u.Stats.MoveTicks + Math.Max(0, Terrain(u, next));
         u.Ready = Tick + u.TravelTicks;
     }
 }

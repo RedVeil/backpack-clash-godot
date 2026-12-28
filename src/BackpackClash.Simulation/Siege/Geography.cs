@@ -1,141 +1,234 @@
 using BackpackClash.Simulation.Geometry;
 using BackpackClash.Simulation.Rng;
+using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 using static BackpackClash.Simulation.Siege.Rules;
 
 namespace BackpackClash.Simulation.Siege;
 
-/// <summary>Three passes across a watershed. Obstructions are shaped before resource growth,
-/// so harvesting never opens or closes an approach.</summary>
-internal sealed class Geography(int seed, Scenario scenario)
+public sealed record Board(int Seed, int Side, Scenario Profile, ImmutableArray<Ground> Tiles,
+    ImmutableArray<GridCoord> Settlements)
+{
+    [JsonIgnore] public int Width => Side + 2 * Strip;
+    [JsonIgnore] public int End => Side + Strip;
+    public bool Interior(GridCoord c) => c.X >= Strip && c.Y >= Strip && c.X < End && c.Y < End;
+    public Ground At(GridCoord c) => Tiles[c.Index(Width)];
+    public static Board Create(int seed, int side = DefaultSide, Scenario profile = Scenario.Founding)
+    {
+        if (side is not (48 or 64) || !Enum.IsDefined(profile)) throw new ArgumentOutOfRangeException(nameof(side));
+        return new Geography(seed, side, profile).Generate();
+    }
+}
+
+/// <summary>Four habitable basins around a watershed. Local coordinates rotate and
+/// vary with the seed. Routes are checked in footprint space before planting.</summary>
+internal sealed class Geography(int seed, int n, Scenario scenario)
 {
     private readonly Mulberry32Rng _rng = new(Mulberry32Rng.FormatSeed((uint)seed));
-    private readonly Ground[] _map = new Ground[Width * Height];
-    private readonly HashSet<int> _passes = [];
-    private readonly HashSet<int> _plains = [];
-    private int Roll(int n) => (int)(_rng.NextUint32() % n);
+    private readonly Ground[] _map = new Ground[(n + Strip * 2) * (n + Strip * 2)];
+    private readonly HashSet<int> _commons = [];
+    private int Roll(int k) => (int)(_rng.NextUint32() % k);
+    private int W => n + 2 * Strip;
+    private int Index(int x, int y) => (y + Strip) * W + x + Strip;
+    private bool In(int x, int y) => x >= 0 && x < n && y >= 0 && y < n;
+    private int Half => n / 2;
 
-    public Kingdom Generate()
+    public Board Generate()
     {
-        int[] crossings = [1 + Roll(2), 8 + Roll(2), 15 + Roll(3)];
-        int span = scenario switch { Scenario.Fortress => 2, Scenario.River => 4, _ => 3 };
-        foreach (int y in crossings)
-            for (int i = 0; i < span; i++) _passes.Add(y + i);
-        int x = 20 + Roll(9), breadth = scenario == Scenario.River ? 4 : 2 + Roll(2);
-        int drift = Roll(2) == 1 ? 1 : -1;
-        for (int y = 0; y < Height; y++)
+        var villages = new List<GridCoord>();
+        int quarter = n / 4;
+        for (int i = 0; i < 4; i++)
         {
-            if (Roll(4) == 0) drift *= -1;
-            if (Roll(3) != 0) x = Math.Clamp(x + drift, 18, 30);
-            for (int i = -1; i < breadth + 1; i++)
-                _map[new GridCoord(x + i, y).Index()] = _passes.Contains(y) ? Ground.Bridge : Ground.River;
+            var c = new GridCoord(quarter + (i % 2) * Half + Roll(5) - 4, quarter + (i / 2) * Half + Roll(5) - 4);
+            villages.Add(c);
+            foreach (var p in Rectangle(c.Offset(-2, -2), 8, 8)) _commons.Add(Index(p.X, p.Y));
         }
-
-        // A wide, irregular lake on one bank and spurs along the opposite bank.
-        int basin = Roll(2);
-        int lakeX = basin == 0 ? 13 : 38 + Roll(5);
-        int lakeY = Roll(2) == 0 ? 6 : 13;
-        int rx = 3 + Roll(3), ry = 2 + Roll(2);
-        for (int dx = -rx; dx <= rx; dx++)
-            for (int dy = -ry; dy <= ry; dy++)
-                if (dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry + Roll(14))
-                    Block(lakeX + dx, lakeY + dy, Ground.Lake);
-
-        int ridges = scenario == Scenario.Fortress ? 7 : 4;
-        for (int i = 0; i < ridges; i++)
+        // Three broad routes across the watershed. A winding river runs all
+        // the way to both coasts, so some deployment columns are unusable.
+        int[] passes = [5 + Roll(5), Half - 3 + Roll(6), n - 10 + Roll(5)];
+        int span = scenario == Scenario.Fortress ? 3 : scenario == Scenario.River ? 6 : 4;
+        int offset = Roll(5) - 2, drift = 1;
+        var river = new int[n];
+        for (int y = 0; y < n; y++)
         {
-            int y = new[] { 6, 13, 0, Height - 1 }[i % 4];
-            int start = i < 2 && basin == 1 ? 10 : 33 + Roll(8);
-            int length = 6 + Roll(7);
-            int slope = Roll(2) == 0 ? 1 : -1;
-            for (int j = 0; j < length; j++)
+            if (Roll(4) == 0) drift = -drift;
+            if (Roll(3) != 0) offset = Math.Clamp(offset + drift, -4, 4);
+            int center = river[y] = Half + offset;
+            int width = scenario == Scenario.River ? 3 : 1;
+            for (int x = center - width; x <= center + width; x++)
+                _map[Index(x, y)] = passes.Any(p => y >= p && y < p + span) ? Ground.Bridge : Ground.River;
+        }
+        void Place(int x, int y, Ground terrain)
+        {
+            if (!In(x, y) || _commons.Contains(Index(x, y))) return;
+            int ix = Index(x, y);
+            if (_map[ix] == Ground.Grass) _map[ix] = terrain;
+        }
+        // Spurs run from both coasts into the interior, broken by wide saddles.
+        for (int s = 0; s < 2; s++)
+        {
+            int pass = quarter + Roll(7) - 3;
+            int y = Half + Roll(7) - 3;
+            for (int j = 0; j < Half - 2; j++)
             {
-                if (Roll(4) == 0) slope = -slope;
-                if (Roll(3) == 0) y = Math.Clamp(y + slope, 0, Height - 1);
-                int depth = 1 + Roll(scenario == Scenario.Fortress ? 4 : 3);
-                for (int k = -1; k < depth; k++) Block(start + j, y + k, Ground.Mountain);
+                if (Roll(3) > 0) y = Math.Clamp(y + Roll(3) - 1, Half - 4, Half + 4);
+                if (j >= pass && j < pass + span) continue;
+                int x = s == 0 ? j : n - j - 1;
+                int depth = Roll(3) + (scenario == Scenario.Fortress ? 3 : 1);
+                for (int k = -1; k < depth; k++) Place(x, y + k, Ground.Mountain);
+            }
+        }
+        foreach (var c in villages)
+        {
+            int sign = c.X < Half ? -1 : 1;
+            int vertical = c.Y < Half ? -1 : 1;
+            int cx = c.X + 1 + sign * (7 + Roll(4)), cy = c.Y + 1 + vertical * Roll(5);
+            int rx = 3 + Roll(3), ry = 3 + Roll(4);
+            for (int x = -rx; x <= rx; x++)
+                for (int y = -ry; y <= ry; y++)
+                    if (x * x * ry * ry + y * y * rx * rx <= rx * rx * ry * ry + Roll(20)) Place(cx + x, cy + y, Ground.Lake);
+            int x0 = c.X + 1 + Roll(7) - 3;
+            int y0 = c.Y + vertical * (7 + Roll(4));
+            for (int i = -5; i < 7; i++)
+            {
+                y0 += Roll(3) - 1;
+                for (int j = 0; j < 2 + Roll(2); j++) Place(x0 + i, y0 + j, Ground.Mountain);
             }
         }
         Connect();
-        // Preserve multiple entirely clear building areas on both banks.
-        foreach (var origin in new GridCoord[] { new(48, 1), new(48, 8), new(48, 15), new(9, crossings[1]) })
-            foreach (var c in Rectangle(origin, 5, 5)) _plains.Add(c.Index());
-        foreach (var type in new[] { Ground.Fertile, Ground.Iron, Ground.Forest, Ground.Rock })
+        var board = new Board(seed, n, scenario, [.. _map], []);
+        foreach (var c in villages)
         {
-            foreach (int region in new[] { 0, 2, 1 }) Grow(type, region, 15 + Roll(7));
-            int missing = 40 - _map.Count(t => t == type);
-            if (missing > 0) Grow(type, 1, missing + 4);
+            var initial = new Territory(board, [new Building(1, Site.Keep, c.Offset(Strip, Strip))]);
+            int dir = c.X < Half ? 1 : -1;
+            Grow(c.X + dir * 6, c.Y + 1, Ground.Fertile, 15 + Roll(8), initial);
+            Grow(c.X + 1, c.Y + (c.Y < Half ? 7 : -6), Ground.Forest, 20 + Roll(11), initial);
+            Grow(c.X, c.Y < Half ? Half - 6 : Half + 6, Ground.Rock, 13 + Roll(7), initial);
+            Grow(c.X, c.Y < Half ? c.Y - 8 : c.Y + 10, Ground.Iron, 12 + Roll(7), initial);
         }
-        return new([.. _map], [], []);
+        for (int j = 0; j < 4; j++)
+        {
+            int y = (j * n / 4) + Roll(n / 4);
+            Grow(river[y] + (j % 2 == 0 ? 5 : -5), y, Ground.Fertile, 22);
+            Grow(Roll(n), Roll(n), Ground.Forest, 25);
+        }
+        // Very tight river valleys occasionally leave a cluster hemmed
+        // in by cliffs. Add an inland seam rather than isolated speckles.
+        foreach (var kind in new[] { Ground.Iron, Ground.Rock })
+            if (_map.Count(t => t == kind) < 44) Grow(Half, Half, kind, 18);
+        int turn = Roll(4);
+        GridCoord Transform(GridCoord p, int size)
+        {
+            for (int i = 0; i < turn; i++) p = new(n - size - p.Y, p.X);
+            return p.Offset(Strip, Strip);
+        }
+        var rotated = new Ground[W * W];
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                rotated[Transform(new(x, y), 1).Index(W)] = _map[Index(x, y)];
+        return new(seed, n, scenario, [.. rotated], [.. villages.Select(v => Transform(v, 4))]);
     }
 
-    private void Block(int x, int y, Ground ground)
-    {
-        if (x < Strip + 1 || x > 46 || y < 0 || y >= Height || _passes.Contains(y)) return;
-        int i = y * Width + x;
-        if (_map[i] == Ground.Grass) _map[i] = ground;
-    }
-
-    // Flood the 2×2 anchor grid. Remove any slivers or islands outside the
-    // swept area of a ram. Every smaller footprint can then reach a main lane.
     private void Connect()
     {
-        bool[] swept = new bool[_map.Length], seen = new bool[_map.Length];
+        // Keep the main 2×2 component. A rare isolated basin is joined by a
+        // two-wide pass, then any remaining impassable slivers become cliffs.
+        var seen = new bool[_map.Length];
+        var swept = new bool[_map.Length];
         var queue = new Queue<int>();
-        queue.Enqueue(0);
-        while (queue.TryDequeue(out int i))
+        void Flood()
         {
-            if (i < 0 || i >= Width * (Height - 1) || i % Width == Width - 1 || seen[i]) continue;
-            seen[i] = true;
-            if (!_map[i].Passable() || !_map[i + 1].Passable() ||
-                !_map[i + Width].Passable() || !_map[i + Width + 1].Passable()) continue;
-            swept[i] = swept[i + 1] = swept[i + Width] = swept[i + Width + 1] = true;
-            queue.Enqueue(i - 1);
-            queue.Enqueue(i + 1);
-            queue.Enqueue(i - Width);
-            queue.Enqueue(i + Width);
+            Array.Clear(seen); Array.Clear(swept);
+            queue.Enqueue(_commons.Min());
+            while (queue.TryDequeue(out int i))
+            {
+                if (seen[i]) continue;
+                seen[i] = true;
+                if (i % W < Strip || i % W >= n + Strip - 1 || i / W < Strip || i / W >= n + Strip - 1) continue;
+                if (!_map[i].Passable() || !_map[i + 1].Passable() || !_map[i + W].Passable() || !_map[i + W + 1].Passable()) continue;
+                swept[i] = swept[i + 1] = swept[i + W] = swept[i + W + 1] = true;
+                queue.Enqueue(i - 1); queue.Enqueue(i + 1); queue.Enqueue(i - W); queue.Enqueue(i + W);
+            }
         }
-        for (int i = 0; i < swept.Length; i++)
-            if (!swept[i] && _map[i].Passable()) _map[i] = Ground.Mountain;
+        Flood();
+        foreach (int i in _commons.Order())
+        {
+            if (swept[i]) continue;
+            int a = _commons.Min();
+            void Carve(int t)
+            {
+                foreach (int d in new[] { 0, 1, W, W + 1 })
+                    if (!_map[t + d].Passable()) _map[t + d] = _map[t + d] == Ground.Mountain ? Ground.Grass : Ground.Bridge;
+            }
+            while (a % W != i % W) { a += Math.Sign(i % W - a % W); Carve(a); }
+            while (a != i) { a += Math.Sign(i - a) * W; Carve(a); }
+            Flood();
+        }
+        // A chain of lakes can seal a coast. Ensure both halves of each
+        // coast admit formations by cutting a short saddle to the main basin.
+        for (int side = 0; side < 4; side++)
+            for (int half = 0; half < 2; half++)
+            {
+                int Tile(int t, int d) => side switch
+                {
+                    0 => Index(t, d),
+                    1 => Index(n - 1 - d, t),
+                    2 => Index(t, n - 1 - d),
+                    _ => Index(d, t)
+                };
+                int start = half * Half;
+                bool Open(int t) => swept[Tile(t, 0)] && swept[Tile(t, 1)];
+                if (Enumerable.Range(start, Half - 1).Count(t => Open(t) && Open(t + 1)) >= 4) continue;
+                int center = start + Half / 2;
+                for (int d = 0; d < Half; d++)
+                {
+                    if (swept[Tile(center, d)] && swept[Tile(center + 1, d)] && swept[Tile(center, d + 1)] && swept[Tile(center + 1, d + 1)]) break;
+                    for (int t = center - 3; t < center + 3; t++)
+                    {
+                        int i = Tile(t, d);
+                        if (!_map[i].Passable()) _map[i] = _map[i] == Ground.River ? Ground.Bridge : Ground.Grass;
+                    }
+                }
+                Flood();
+            }
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                int i = Index(x, y);
+                if (!swept[i] && _map[i].Passable()) _map[i] = Ground.Mountain;
+            }
     }
 
-    private void Grow(Ground kind, int region, int count)
+    private void Grow(int x, int y, Ground kind, int count, Territory? initial = null)
     {
-        bool Free(GridCoord p) => p.Inside() && p.X >= Strip && _map[p.Index()] == Ground.Grass && !_plains.Contains(p.Index());
-        int cx = new[] { 11 + Roll(5), 27 + Roll(9), 41 + Roll(7) }[region];
-        int cy = 1 + Roll(18);
-        // Select a rich core, with a bias towards foothills and riverbanks.
-        int best = int.MaxValue;
-        GridCoord core = default;
-        for (int y = 0; y < Height - 1; y++)
-            for (int x = Strip; x < Width - 1; x++)
+        bool Free(int i) => i % W >= Strip && i % W < n + Strip && i / W >= Strip && i / W < n + Strip && _map[i] == Ground.Grass && !_commons.Contains(i);
+        int score = int.MaxValue, core = -1;
+        var bias = kind == Ground.Fertile ? Ground.River : kind == Ground.Forest ? Ground.Lake : Ground.Mountain;
+        for (int r = 0; r < n - 1; r++) for (int col = 0; col < n - 1; col++)
             {
-                var c = new GridCoord(x, y);
-                if (!Free(c) || !Free(c.Offset(1, 0)) || !Free(c.Offset(0, 1)) || !Free(c.Offset(1, 1))) continue;
-                int score = 4 * Math.Abs(x - cx) + 2 * Math.Abs(y - cy) + Roll(8);
-                var neighbor = kind == Ground.Fertile ? Ground.River : Ground.Mountain;
-                if (x > 1 && (_map[c.Index() - 2] == neighbor || y > 1 && _map[c.Index() - 2 * Width] == neighbor)) score -= 9;
-                if (score >= best) continue;
-                best = score;
-                core = c;
+                int i = Index(col, r);
+                if (!Free(i) || !Free(i + W) || !Free(i + 1) || !Free(i + 1 + W)) continue;
+                int value = 3 * (Math.Abs(x - col) + Math.Abs(y - r)) + Roll(6);
+                if (_map[i - 1] == bias || _map[i - W] == bias || _map[i + 2] == bias || _map[i + 2 * W] == bias) value -= 10;
+                if (initial != null)
+                {
+                    var cell = new GridCoord(col + Strip, r + Strip);
+                    if (initial.At(cell) == Service.Outside || initial.At(cell.Offset(1, 0)) == Service.Outside ||
+                        initial.At(cell.Offset(0, 1)) == Service.Outside || initial.At(cell.Offset(1, 1)) == Service.Outside) value += 500;
+                }
+                if (value < score) { score = value; core = i; }
             }
-        if (best == int.MaxValue) return;
-        var edge = new List<GridCoord>();
-        void Add(GridCoord p)
+        if (core < 0) return;
+        List<int> fringe = [];
+        void Add(int i)
         {
-            _map[p.Index()] = kind;
-            count--;
-            edge.Add(p.Offset(1, 0));
-            edge.Add(p.Offset(-1, 0));
-            edge.Add(p.Offset(0, 1));
-            edge.Add(p.Offset(0, -1));
+            _map[i] = kind; count--;
+            fringe.Add(i - 1); fringe.Add(i + 1); fringe.Add(i - W); fringe.Add(i + W);
         }
-        foreach (var p in Rectangle(core, 2, 2)) Add(p);
-        while (count > 0 && edge.Count > 0)
+        Add(core); Add(core + 1); Add(core + W); Add(core + W + 1);
+        while (count > 0 && fringe.Count > 0)
         {
-            int index = Roll(edge.Count);
-            var p = edge[index];
-            edge.RemoveAt(index);
-            if (Free(p)) Add(p);
+            int j = Roll(fringe.Count), i = fringe[j];
+            fringe[j] = fringe[^1]; fringe.RemoveAt(fringe.Count - 1);
+            if (Free(i)) Add(i);
         }
     }
 }
