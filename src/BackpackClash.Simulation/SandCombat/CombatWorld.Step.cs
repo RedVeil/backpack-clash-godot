@@ -144,16 +144,24 @@ internal sealed partial class CombatWorld
         foreach (var (u, aim) in _strikes)
         {
             if (aim.Unit is not { } target) continue;
-            target.Hp -= u.Spec.Damage;
+            double damage = u.Spec.Damage * (1 - target.Reduction);
+            if (_clash)
+            {
+                if (u.Spec.Id == "pikeman" && target.Spec.Id is "heavyCav" or "lightCav" or "horseArcher") damage *= 2;
+                if (u.Spec.Id is "lightCav" or "heavyCav" && target.Spec.Role is Config.UnitRoleKind.Ranged or Config.UnitRoleKind.Siege) damage *= 1.7;
+            }
+            target.Hp -= damage;
             Attacks.Add(new(u.Side, u.Id, null, target.Id, null, u.Spec.AttackKind!.Value,
-                aim.From, aim.Cell, u.Spec.Damage));
+                aim.From, aim.Cell, damage));
         }
         foreach (var (u, aim) in _strikes)
         {
             if (aim.Building is not { } target) continue;
-            target.Hp -= u.Spec.Damage;
+            double damage = u.Spec.Damage;
+            if (_clash && u.Spec.Role == Config.UnitRoleKind.Siege) damage *= 2;
+            target.Hp -= damage;
             Attacks.Add(new(u.Side, u.Id, null, null, target.Id, u.Spec.AttackKind!.Value,
-                aim.From, aim.Cell, u.Spec.Damage));
+                aim.From, aim.Cell, damage));
         }
     }
 }

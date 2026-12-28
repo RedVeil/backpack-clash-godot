@@ -50,6 +50,7 @@ internal static class RunSaveValidation
             || new Mulberry32Rng(save.Seed).Seed != save.Seed || save.City.Map.Seed != save.Seed)
             throw new InvalidDataException("Invalid run identity or phase.");
 
+        if (config.IsClash) PrototypeA.ClashMatch.Parse(save.RunKey, save.Seed);
         var end = save.Wins == config.WinsToEnd ? RunEnd.WinCap :
             save.Losses == config.LossesToEnd ? RunEnd.LossCap : (RunEnd?)null;
         if (save.Wins < 0 || save.Wins > config.WinsToEnd || save.Losses < 0 || save.Losses > config.LossesToEnd
@@ -74,16 +75,22 @@ internal static class RunSaveValidation
         var map = city.Territory.Map!;
         var keep = city.Buildings[0];
         var original = initial.Buildings[0];
-        if (city.NextId != city.Buildings.Count + 1 || !keep.Locked ||
+        if ((config.IsClash ? city.NextId < 2 : city.NextId != city.Buildings.Count + 1) || !keep.Locked ||
             (keep.Id, keep.Kind, keep.X, keep.Y, keep.Rot) != (original.Id, original.Kind, original.X, original.Y, original.Rot))
             throw new InvalidDataException("Invalid headquarters or next building ID.");
+        int previous = 1;
         for (int i = 1; i < city.Buildings.Count; i++)
         {
             var b = city.Buildings[i];
             var split = b.Id.LastIndexOf('-');
-            if (split <= 0 || b.Id[split..] != $"-{i + 1}" || !ShopCatalog.IsShopKind(config, b.Id[..split])
+            // Prototype sales leave gaps. Never reuse IDs or allow reordering.
+            if (split <= 0 || !int.TryParse(b.Id[(split + 1)..], out int sequence)
+                || sequence <= previous || sequence >= city.NextId || b.Id[split..] != $"-{sequence}"
+                || !ShopCatalog.CanBuy(config, b.Id[..split]) && config.IsClash
+                || !ShopCatalog.IsShopKind(config, b.Id[..split])
                 || b.Kind != b.Id[..split] && !BuildingUpgrade.UpgradeOptions(config, b.Id[..split]).Any(u => u.Into == b.Kind))
                 throw new InvalidDataException("Invalid building order or specialization.");
+            previous = sequence;
         }
 
         // G06 can only acquire locked cells and clear owned terrain according to the terrain table.

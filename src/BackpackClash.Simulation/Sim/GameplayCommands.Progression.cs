@@ -25,6 +25,10 @@ public static partial class GameplayCommands
         // A retained Build value may be delivered again after the library has changed.
         if (command.Recorder?.AlreadyRecorded(run) == true) return StaleBattle();
 
+        if (run.Config.IsClash && DeploymentPreview.Inspect(run).FirstOrDefault(w =>
+            w.Risk is DeploymentRisk.Blocked or DeploymentRisk.Sealed) is { } blocked)
+            return Rejection("stranded", $"{blocked.BuildingId} — {blocked.Message}",
+                new() { BuildingId = blocked.BuildingId, Output = blocked.Exit });
         battle = (command.Opponent ?? new MirrorOpponentProvider()).SelectOpponent(MatchmakingContext.FromRun(run));
         if (battle.Result is BattlePreparationResult.Fail fail)
         {
@@ -75,7 +79,10 @@ public static partial class GameplayCommands
     }
 
     private static double NextGold(RunState run, BattleResult fight) =>
-        GoldBalance.Clamp(fight.PlayerEndGold + run.Config.Stipend + fight.Loot);
+        GoldBalance.Clamp(fight.PlayerEndGold + Stipend(run, fight) + fight.Loot);
+
+    private static double Stipend(RunState run, BattleResult fight) =>
+        run.Config.Stipend + (run.Config.IsClash && fight.Outcome != "win" ? 16 : 0);
 
     internal static RunState ApplyFightResult(RunState run, BattleResult fight)
     {
@@ -102,7 +109,9 @@ public static partial class GameplayCommands
             City = run.City with { Buildings = buildings, Gold = gold },
             Wins = wins, Losses = losses, Round = run.Round + 1,
             Over = end.HasValue, EndReason = end, Phase = GameplayPhase.Settled,
-            Settlement = new RoundSettlement(run.Round, run.Config.Stipend, gold, scarred, recovered,
+            FreeLandUnlocks = run.Config.IsClash ? TileLand.GrantLandUnlocks(run.City.Territory, run.FreeLandUnlocks,
+                run.Procedural.FullMap.FreeUnlocksPerReward + (fight.Outcome == "win" ? 0 : 3), true) : run.FreeLandUnlocks,
+            Settlement = new RoundSettlement(run.Round, Stipend(run, fight), gold, scarred, recovered,
                 TerritoryParcelGeometry.OwnedTiles(run.City.Territory).Count),
         };
     }

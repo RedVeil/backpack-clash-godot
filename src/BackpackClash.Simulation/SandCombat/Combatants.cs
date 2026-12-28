@@ -21,6 +21,7 @@ internal sealed class Structure
     internal readonly int SumX, SumY;
     internal double Hp, Cooldown, Charge;
     internal double ProductionSpeed = 1;
+    internal PrototypeA.Support Bonus = PrototypeA.Support.None;
     internal int Queue;
     internal bool SpawnReady => Charge >= 1 || Queue > 0;
     internal double? GoldPulse;
@@ -77,6 +78,8 @@ internal sealed class Fighter(int id, BattleSide side, UnitDefinition spec, Grid
     internal GridCoord Cell => Cells[0];
     internal double Hp = spec.Hp, Cooldown = spec.Interval, MoveAcc;
     internal bool Moved;
+    internal string? OriginId;
+    internal double Reduction;
     internal Aim? Trace;
     internal readonly Memory Memory = new();
     internal readonly Plan Plan = new();

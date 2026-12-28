@@ -109,6 +109,7 @@ internal sealed partial class CombatWorld
         if (best == null) return;
         double damage = tower.Spec.Damage ?? 0;
         if (tower.Scarred) damage = Math.Floor(damage * scarYield);
+        damage *= 1 - best.Reduction;
         best.Hp -= damage;
         Attacks.Add(new(tower.Side, null, tower.Id, best.Id, null, UnitAttackKind.Ranged, origin, hit, damage));
     }

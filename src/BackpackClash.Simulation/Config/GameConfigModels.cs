@@ -188,5 +188,6 @@ public sealed class GameConfigRoot
     public double ShopMoveFeeFraction => Shop.MoveFeeFraction;
     public int FightNeutralTiles => Fight.NeutralTiles;
     public int FightTowerNeutralReach => Fight.TowerNeutralReach;
+    public bool IsClash => Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ClashRules.Version;
     public bool HasTerritory => Territory is not null;
 }

@@ -57,6 +57,7 @@ public static partial class GameplayCommands
             BeginBattleCommand => EvaluateBattle(run, null),
             ApplyBattleResultCommand apply => EvaluateBattle(run, apply),
             BeginBuildPhaseCommand => EvaluateBeginBuild(run),
+            SellBuildingCommand sell => EvaluateSale(run, sell),
             PlaceBuildingCommand place => EvaluatePlace(run, place),
             MoveBuildingCommand move => EvaluateMove(run, move, out movedCity),
             SetFoodPriorityCommand priority => EvaluatePriority(run, priority),
@@ -97,6 +98,7 @@ public static partial class GameplayCommands
         BeginBattleCommand => run with { Phase = GameplayPhase.Battle },
         ApplyBattleResultCommand apply => ApplyFightResult(run, apply.Fight),
         BeginBuildPhaseCommand => BeginBuildPhase(run),
+        SellBuildingCommand sell => Sell(run, sell),
         PlaceBuildingCommand place => ApplyPlace(run, place),
         SetFoodPriorityCommand change => run with
         {
@@ -193,6 +195,7 @@ public static partial class GameplayCommands
         var military = BuildingCatalog.IsMilitaryKind(run.Config, current.Kind);
         var output = military ? BuildingFacing.ResolvedOutput(next, run.Config) : null;
         var unchanged = SameCells(current.Cells, next.Cells) &&
+            (!run.Config.IsClash || current.Kind != "academy" || current.Rot == next.Rot) &&
             (!military || BuildingFacing.ResolvedOutput(current, run.Config) == output);
         var fee = unchanged ? 0 : PlacementRuntime.MoveFee(run, current);
         var quote = new CommandQuote

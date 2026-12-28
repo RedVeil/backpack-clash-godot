@@ -52,6 +52,7 @@ public sealed class FoodNetwork
     {
         if (config.Food is not { } rules) return Empty;
         var table = TerrainTableRuntime.FromConfig(((TerritoryConfig.Procedural)config.Territory!).Details);
+        var support = config.IsClash ? new PrototypeA.SupportMap(config, city) : null;
         var sources = ImmutableArray.CreateBuilder<FoodProducer>();
         var targets = ImmutableArray.CreateBuilder<FoodConsumer>();
         var spatial = new List<SpatialBuilding>();
@@ -62,7 +63,7 @@ public sealed class FoodNetwork
             {
                 index ??= Terrain.GetValue(city.Territory, TerritoryParcelGeometry.BuildOccupancyIndex);
                 var profile = TerrainFootprint.FootprintProfile(index, [.. b.Cells.Select(c => new Coord(c.X, c.Y))]);
-                sources.Add(new(b.Id, producer.Capacity, TerrainFootprint.FoodProductionBonus(table, profile), producer.Range));
+                sources.Add(new(b.Id, producer.Capacity + (support?[b.Id].Food ?? 0), TerrainFootprint.FoodProductionBonus(table, profile), producer.Range));
             }
             else if (rules.Demands.TryGetValue(b.Kind, out var demand))
                 targets.Add(new(b.Id, demand, b.Priority));
@@ -96,8 +97,8 @@ public sealed class FoodNetwork
     public static FoodPreview Preview(RunState run, GameplayCommand command)
     {
         // Restrict execution to immutable build transformations. Never claim a phase transition.
-        if (command is not (PlaceBuildingCommand or MoveBuildingCommand or UpgradeBuildingCommand or SetFoodPriorityCommand))
-            throw new ArgumentException("Expected placement, move/rotation, upgrade or food priority.", nameof(command));
+        if (command is not (PlaceBuildingCommand or MoveBuildingCommand or UpgradeBuildingCommand or SetFoodPriorityCommand or SellBuildingCommand))
+            throw new ArgumentException("Expected placement, move/rotation, upgrade, sale or food priority.", nameof(command));
         var cache = Previews.GetValue(run, _ => new());
         lock (cache)
         {
