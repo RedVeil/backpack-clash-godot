@@ -52,4 +52,8 @@ public enum RunEnd { WinCap, LossCap }
 
 public sealed record RoundSettlement(
     int Round, double Stipend, double NextGold, IReadOnlyList<string> NewlyScarred,
-    IReadOnlyList<string> Recovered, int OwnedTiles);
+    IReadOnlyList<string> Recovered, int OwnedTiles)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? PriorCredits { get; init; }
+}

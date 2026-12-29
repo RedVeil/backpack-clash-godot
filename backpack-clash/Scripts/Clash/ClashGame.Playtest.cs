@@ -8,7 +8,8 @@ namespace BackpackClash.Clash;
 // and capture the viewport after the renderer has finished. Never use the player's autosave.
 public partial class ClashGame
 {
-    private static bool Tour => OS.GetCmdlineUserArgs().Contains("--a3-tour");
+    private static bool SnapshotTour => OS.GetCmdlineUserArgs().Contains("--a4-tour");
+    private static bool Tour => SnapshotTour || OS.GetCmdlineUserArgs().Contains("--a3-tour");
 
     private async Task AfterDraw()
     {
@@ -33,11 +34,11 @@ public partial class ClashGame
     private async Task Capture(string name)
     {
         await AfterDraw();
-        var path = ProjectSettings.GlobalizePath("user://a3-tour");
+        var path = ProjectSettings.GlobalizePath(SnapshotTour ? "user://a4-tour" : "user://a3-tour");
         Directory.CreateDirectory(path);
         using var img = GetViewport().GetTexture().GetImage();
         if (img.SavePng(Path.Combine(path, name + ".png")) != Error.Ok) throw new IOException(name);
-        GD.Print($"A3 tour  {name}   {img.GetWidth()}×{img.GetHeight()}");
+        GD.Print($"Tour  {name}   {img.GetWidth()}×{img.GetHeight()}");
     }
 
     private static void Check(bool condition, string message)
@@ -49,10 +50,11 @@ public partial class ClashGame
     {
         if (!_menu) await Click(1220, 29);
         Check(_menu, "Expected setup");
+        if (!_sandbox) await Click(850,170);
         var race = Armies.Leader(leader).Race;
         await Click(645 + (int)race * 213, 82);
         await Click(645 + (int)leader % 3 * 213, 123);
-        await Click(645 + ((int)rival + 1) * 160, 197);
+        await Click(645 + ((int)rival + 1) * 160, 232);
         await Click(640 + (int)start * 106, 504);
         if (leader == Commander.Marshal && start == Opening.Midgame) await Capture("setup");
         await Click(742, 600);
@@ -105,6 +107,12 @@ public partial class ClashGame
         try
         {
             await AfterDraw();
+            if (SnapshotTour)
+            {
+                await RunTour();
+                GetTree().Quit();
+                return;
+            }
             await Open(Commander.Castellan, Opening.Quick);
             await Open(Commander.Horde, Opening.Empty);
             await Open(Commander.Mountain, Opening.Quick);
@@ -209,5 +217,122 @@ public partial class ClashGame
             await Capture("failed");
             GetTree().Quit(1);
         }
+    }
+
+    private async Task RunTour()
+    {
+        Check(!_library.Entries.Any(e => e.Origin == Simulation.Snapshot.SnapshotOrigin.Player), "Expected clean install");
+        await Capture("setup");
+        await Click(1080,82);
+        await Click(1050,506);
+        // Reuse a seven-battle evaluation seed, including its shopping strategy.
+        _choice = _choice with { Seed = 50222, Rival = Rival.Citadel, Difficulty = Difficulty.Veteran };
+        await Click(713,600);
+        Check(!_menu && Kit.Army!.Commander == Commander.Forge, "Start " + _message);
+        for (int r = 1; r <= 7; r++)
+        {
+            _builder.ResetRun(ArmyPlans.Spend(Run, _match.Rival, _match.Difficulty));
+            RefreshCity();
+            Frame();
+            await Pointer(new(600,680));
+            if (r == 1) await Capture("dwarves");
+            if (r == 7)
+            {
+                Check((Run.Wins,Run.Losses) == (4,2), "Final round");
+                await Capture("decider");
+            }
+            await StartFight();
+            var entry = Run.Commitment!.Opponent.Entry!;
+            Check(!Run.History.Any(h => h.Snapshot!.RunId == entry.RunId), "Repeated source");
+            if (r <= 2)
+            {
+                var combat = Playback!.Combat;
+                while (combat.Time < 15 && !combat.IsComplete) combat.AdvanceTick();
+                if (!Playback.Controller.Paused) await Click(56,684);
+                await Capture($"battle-{r}");
+                if (r == 1)
+                {
+                    await Click(1200,680);
+                    await Capture("resume");
+                    await Click(1050,600);
+                    Check(Playback?.Controller.Paused == true && Run.Commitment!.Opponent.Entry == entry, "Resume " + _message);
+                }
+            }
+            await Click(1050,685);
+            Check(Results && _save.Error == null, "Settlement " + _save.Error);
+            GD.Print($"R{r} {entry.Alias} {entry.Army} {Run.Wins}-{Run.Losses}");
+            if (r == 1)
+            {
+                await Click(540,600);
+                Check(_replay != null, "Replay");
+                await Capture("replay");
+                await Click(1200,680);
+            }
+            if (r == 2) await Capture("credit");
+            if (r == 6)
+            {
+                await Click(842,529);
+                await Capture("history");
+                await Click(600,634);
+            }
+            if (r < 7) await Click(800,600);
+        }
+        Check(Run.Over && Run.Wins == 5 && Run.History.Select(h=>h.Army.Race).Distinct().Count()>1, "Victory");
+        await Capture("victory");
+        await Click(401,599);
+        await Click(1100,168);
+        await Click(912,129);
+        await Click(912,129);
+        await Click(488,128);
+        await Click(488,128);
+        await Click(488,128);
+        await Click(488,128);
+        await Capture("library");
+        await Click(520,645);
+        Check(_trial.Contains("No settlement"), "Sandbox");
+        await Click(1125,32);
+        await Click(660,81);
+        await Click(702,504);
+        // Pick a reproducible coin flip for a recorded opponent, using only the source draw.
+        uint seed = 1;
+        while (new Simulation.Rng.Mulberry32Rng(Simulation.Rng.Mulberry32Rng.BattleSeed(
+            Simulation.Rng.Mulberry32Rng.FormatSeed(seed),1)).Derive("snapshot-match:v4").NextFloat() >= .5) seed++;
+        _choice = _choice with { Seed = seed };
+        await Click(720,607);
+        Check(!_menu && Kit.Army!.Race == Race.Humans, "Humans");
+        await Capture("humans");
+        for (int r=1;r<=3;r++)
+        {
+            await StartFight();
+            if (r==1)
+            {
+                Check(Run.Commitment!.Opponent.Entry!.Origin == Simulation.Snapshot.SnapshotOrigin.Player, "Local city");
+                await Capture("local");
+            }
+            await Click(1050,685);
+            Check(Results && _save.Error == null, "Settlement " + _save.Error);
+            if (r==1)
+            {
+                Check(Run.Losses==1 && Run.Settlement!.Stipend==42 && Run.FreeLandUnlocks==1, "First loss");
+                await Capture("loss");
+                var destroyed = Playback!.Combat.Result!.PlayerDestroyedIds;
+                GD.Print("Destroyed: " + string.Join(", ",destroyed));
+                await Click(800,600);
+                Check(destroyed.All(id=>Run.City.Buildings.Any(b=>b.Id==id && !b.Scarred)), "Restoration");
+                await Capture("restored");
+            }
+            if (r==2) await Click(800,600);
+        }
+        Check(Run.Over && Run.Losses==3,"Elimination");
+        await Capture("eliminated");
+        await Click(400,598);
+        await Click(884,83);
+        await Click(700,604);
+        Check(!_menu && Kit.Army!.Race==Race.Orks, "Orks");
+        await Capture("orks");
+        await StartFight();
+        await Click(1050,685);
+        Check(Results && Run.History.Length==1,"Ork battle");
+        GD.Print("A4 tour complete");
     }
 }

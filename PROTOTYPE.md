@@ -1,8 +1,8 @@
-# Current build — Prototype A3
+# Current build — Prototype A4
 
-**[Launch Asymmetric Races, Commanders and Buildcraft](docs/prototype-a3/README.md)** · [Rosters, upgrades and equipment](docs/prototype-a3/CATALOGUE.md) · [Rendered playtest and balance results](docs/prototype-a3/PLAYTEST.md)
+**[Launch Asynchronous Snapshot Matchmaking and Run Progression](docs/prototype-a4/README.md)** · [Matchmaking and persistence](docs/prototype-a4/MATCHMAKING.md) · [Rendered playtest](docs/prototype-a4/PLAYTEST.md) · [Balance results](docs/prototype-a4/BALANCE.md)
 
-This branch opens A3. Start with Humans, Marshal, seed 42 and Midgame. A3 uses a separate v3 save. The [A2 guide](docs/prototype-a2/README.md) and original brief below remain available for comparison.
+Start a Snapshot run with any commander. Reach five wins before three defeats against offline cities matched by round and record. A4 uses a separate v4 save and ships with a starter library. The [A3 field guide](docs/prototype-a3/README.md), [A2 guide](docs/prototype-a2/README.md) and original brief below remain available for comparison.
 
 # Prototype A — Backpack Clash
 Branch `prototype/a-backpack-clash`

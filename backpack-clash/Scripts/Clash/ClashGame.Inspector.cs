@@ -163,7 +163,7 @@ public partial class ClashGame
         {
             Text("Battle plan", 992, 105, 23, Gold);
             Line("Break the enemy Keep.", Mint);
-            Line("Win 5 before losing 5.");
+            Line("Win 5 before losing 3.");
             Line(" ");
             Line("Choose a card, then click land.");
             Line("Green arrows mark troop exits.");
@@ -178,12 +178,12 @@ public partial class ClashGame
             if (view.Food.Summary.Demand == 0) Line("Add food and a troop producer.", Red);
             Line(" ");
             Line("Support affects all valid targets.", Gold);
-            Line("Hover either commander for traits.");
+            Line("Hover your commander for traits.");
             Line("Specialize at II. Advance for slot 2.");
             Line("Stars mark commander branches.");
             Line(" ");
-            Line("Scars slow production to 85%.");
-            Line("Survive the next fight to recover.");
+            Line("Sites return at full strength.");
+            Line("Sector credits after rounds 2, 4, 6.");
             Line("Ctrl+Z undoes a planning action.", Muted);
         }
         else if (kind is "buy" or "clear")
@@ -288,7 +288,7 @@ public partial class ClashGame
                 if (kind == "toll") Line("Total extra gold capped at 4 per pulse.");
                 if (kind == "lookout") Line("Stacks up to +4 before equipment.");
             }
-            if (info?.Site.Scarred == true) Line($"Scarred   ·   {_config.ScarYield:0%} speed", Red);
+
             if (proposal?.Layout != null)
             {
                 bool header = false;

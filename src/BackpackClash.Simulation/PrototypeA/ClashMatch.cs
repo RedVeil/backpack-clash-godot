@@ -14,7 +14,7 @@ public enum Opening { Quick, Midgame, Empty, Twins, Volley, Orchard }
 public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, Opening Opening, Army? Player = null, Army? Enemy = null)
 {
     public string Key => $"A/{Seed}/{Rival}/{Difficulty}/{Opening}" +
-        (Player == null ? "" : $"/{Player.Commander}/{Enemy!.Commander}");
+        (Player == null ? "" : $"/{Player.Commander}/{Enemy?.Commander.ToString() ?? "Local"}");
 
     public static ClashMatch FromRun(RunState run) => Parse(run.RunKey, run.Seed);
 
@@ -22,11 +22,12 @@ public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, O
     {
         if (key.Split('/') is [_, _, _, _, _, var p, var e] &&
             Enum.TryParse<Commander>(p, out var a) && Enum.IsDefined(a) &&
-            Enum.TryParse<Commander>(e, out var b) && Enum.IsDefined(b))
+            (e == "Local" || Enum.TryParse<Commander>(e, out var b) && Enum.IsDefined(b)))
         {
+            Commander? enemyId = e == "Local" ? null : Enum.Parse<Commander>(e);
             var options = Parse(string.Join('/', key.Split('/').Take(5)), seed) with
             {
-                Player = new(Armies.Leader(a).Race, a), Enemy = new(Armies.Leader(b).Race, b)
+                Player = new(Armies.Leader(a).Race, a), Enemy = enemyId is { } id ? new(Armies.Leader(id).Race, id) : null
             };
             if (options.Key == key) return options;
         }
@@ -42,10 +43,12 @@ public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, O
         throw new InvalidDataException("Invalid Prototype A match options.");
     }
 
+    public bool Competitive => Enemy == null && Opening is Opening.Empty or Opening.Quick;
+
     public RunState Start(GameConfigRoot config, PreparedProceduralTerritory prepared)
     {
-        if (config.IsArmies && (Player == null || Enemy == null))
-            return (this with { Player = Player ?? new(Race.Humans, Commander.Marshal), Enemy = Enemy ?? Army.Resolve(Seed) }).Start(config, prepared);
+        if (config.IsArmies && (Player == null || Enemy == null && !(config.IsSnapshotRun && Competitive)))
+            return (this with { Player = Player ?? new(Race.Humans, Commander.Marshal), Enemy = config.IsSnapshotRun && Competitive ? null : Enemy ?? Army.Resolve(Seed) }).Start(config, prepared);
         Player?.Validate();
         Enemy?.Validate();
         var run = RunBootstrap.CreateProceduralRun(config, prepared, Mulberry32Rng.FormatSeed(Seed), Key)

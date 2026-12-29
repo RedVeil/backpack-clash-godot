@@ -123,7 +123,7 @@ public static class TerrainConstruction
         if (territory.ConstructionRules.TryGetValue(buildingId, out var rule))
             allowed = rule.AllowedTerrain;
         return new ConstructionRequirements(allowed, mineRequirement,
-            territory.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.Version && buildingId is "mine" or "silo" or "vein");
+            territory.Battlefield.CombatRules is PrototypeA.ArmyCatalogue.Version or PrototypeA.ArmyCatalogue.SnapshotVersion && buildingId is "mine" or "silo" or "vein");
     }
 
     private static TerrainBlockReasonKind? BlockReason(

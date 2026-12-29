@@ -25,6 +25,7 @@ public static class RunReconstruction
             EndReason: save.EndReason, Settlement: save.Settlement)
         {
             InstanceId = save.InstanceId,
+            History = [..save.History ?? []],
             Encountered = save.Encountered.ToImmutableHashSet(StringComparer.Ordinal),
         };
         if (save.Battle is { } battle)

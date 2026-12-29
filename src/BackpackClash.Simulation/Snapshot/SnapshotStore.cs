@@ -32,6 +32,9 @@ public sealed class DirectorySnapshotStore(string root) : ISnapshotStore
         return Directory.EnumerateFiles(_directory, "record-*.json").Select(p => Path.GetFileNameWithoutExtension(p));
     }
 
+    internal DateTime Created(string key) => File.GetLastWriteTimeUtc(FilePath(key));
+    internal void Remove(string key) => File.Delete(FilePath(key));
+
     private string FilePath(string key)
     {
         if (key.Length > 80 || key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))

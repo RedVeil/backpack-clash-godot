@@ -72,7 +72,7 @@ public partial class ClashGame
         var leader = Armies.Leader(army.Commander);
         var accent = Livery(army.Race);
         for (int i = 0; i < 16; i++) Box(0, i * 45, 1280, 45, Ink.Lerp(Panel, i / 18f));
-        Text("BACKPACK CLASH     /     PROTOTYPE A3", 46, 49, 16, Gold);
+        Text("BACKPACK CLASH     /     PROTOTYPE A4", 46, 49, 16, Gold);
         Text(army.Race.ToString(), 42, 114, 55, accent);
         Text(army.Race switch
         {
@@ -101,7 +101,7 @@ public partial class ClashGame
         Text(leader.Name, 63, 546, 22, accent);
         Wrap(leader.Perk, 63, 574, 443);
         Text(leader.Cost, 63, 640, 15, Red, 443);
-        Text("Win five battles before five defeats. Plan at your own pace.", 44, 688, 15, Muted);
+        Text("Win five battles before three defeats. A draw costs a life.", 44, 688, 15, Muted);
 
         Box(558, 24, 690, 672, Ink, Edge);
         void Choice(ClashMatch next) { _choice = next; _message = ""; _confirm = false; }
@@ -120,21 +120,48 @@ public partial class ClashGame
             r => Choice(_choice with { Player = new(r, Armies.For(r)[0].Id) }));
         Row(Armies.For(army.Race), 107, l => l.Name, l => l.Id == army.Commander,
             l => Choice(_choice with { Player = new(l.Race, l.Id) }));
-        Text("RIVAL    /    RACE & COMMANDER", 587, 171, 14, Gold);
-        Row<Race?>([null, Race.Humans, Race.Orks, Race.Dwarves], 182, r => r?.ToString() ?? "Random",
-            r => _enemyRace == r, r => { _enemyRace = r; _enemyLeader = null; Choice(_choice); });
-        if (_enemyRace is { } race)
-            Row<Leader?>([null, .. Armies.For(race)], 223, l => l?.Name ?? "Random", l => _enemyLeader == l?.Id,
-                l => { _enemyLeader = l?.Id; Choice(_choice); });
-        else Text("Random commander from the seeded rival race", 587, 246, 15, Muted);
-        Text("RIVAL PLAN    /    DIFFICULTY", 587, 287, 14, Gold);
-        Row(Enum.GetValues<Rival>(), 298, Strategy, r => r == _choice.Rival, r => Choice(_choice with { Rival = r }));
-        Row(Enum.GetValues<Difficulty>(), 339, d => d.ToString(), d => d == _choice.Difficulty,
-            d => Choice(_choice with { Difficulty = d }));
+        Button("Snapshot run", 586, 155, 206, 34, () =>
+        {
+            _sandbox = false;
+            Choice(_choice with { Enemy = null, Opening = Opening.Quick });
+        }, !_sandbox);
+        Button("Scripted sandbox", 799, 155, 206, 34, () =>
+        {
+            _sandbox = true;
+            Choice(_choice with { Enemy = Army.Resolve(_choice.Seed, _enemyRace, _enemyLeader) });
+        }, _sandbox);
+        Button("Inspect library", 1012, 155, 207, 34, () => _inspect = true);
+        if (_sandbox)
+        {
+            Text("RIVAL    /    RACE & COMMANDER", 587, 205, 14, Gold);
+            Row<Race?>([null, Race.Humans, Race.Orks, Race.Dwarves], 216, r => r?.ToString() ?? "Random",
+                r => _enemyRace == r, r => { _enemyRace = r; _enemyLeader = null; Choice(_choice); });
+            if (_enemyRace is { } race)
+                Row<Leader?>([null, .. Armies.For(race)], 257, l => l?.Name ?? "Random", l => _enemyLeader == l?.Id,
+                    l => { _enemyLeader = l?.Id; Choice(_choice); });
+            else Text("Random commander from the seeded rival race", 587, 280, 15, Muted);
+            Text("RIVAL PLAN    /    DIFFICULTY", 587, 321, 14, Gold);
+            Row(Enum.GetValues<Rival>(), 332, Strategy, r => r == _choice.Rival, r => Choice(_choice with { Rival = r }));
+            Row(Enum.GetValues<Difficulty>(), 373, d => d.ToString(), d => d == _choice.Difficulty,
+                d => Choice(_choice with { Difficulty = d }));
+        }
+        else
+        {
+            Box(586, 207, 633, 166, Panel, Edge);
+            Text("OFFLINE   /   SNAPSHOT MATCHMAKING", 608, 237, 14, Gold);
+            Text("Build one city. Face a new rival each round.", 606, 275, 23);
+            Text("Fight a saved city from the same round and a similar record.", 608, 305, 16, Muted);
+            Text("Your rivals appear at battle time. Your cities join future runs.", 608, 331, 16, Muted);
+            Text("5 WINS     /     3 LIVES", 608, 359, 14, Mint);
+        }
         Text("MAP SEED", 587, 403, 14, Gold);
-        Row<uint>([17, 42, 91], 414, s => s.ToString(), s => s == _choice.Seed, s => Choice(_choice with { Seed = s }));
-        Text("OPENING    /    EDITABLE EXAMPLES", 587, 478, 14, Gold);
-        Row(Enum.GetValues<Opening>(), 489, o => o switch
+        foreach (var (seed, i) in new uint[] { 17, 42, 91 }.Select((seed,i) => (seed,i)))
+            Button(seed.ToString(), 586+130*i, 414, 123, 34, () => Choice(_choice with { Seed = seed }), _choice.Seed == seed);
+        bool rolled = _choice.Seed is not (17 or 42 or 91);
+        Button(rolled ? $"Roll again   /   {_choice.Seed}" : "Random seed", 976, 414, 243, 34,
+            () => Choice(_choice with { Seed = GD.Randi() }), rolled);
+        Text(_sandbox ? "SANDBOX    /    EXCLUDED FROM LIBRARY" : "STARTING CITY    /    102 GOLD BUDGET", 587, 478, 14, Gold);
+        Row<Opening>(_sandbox ? Enum.GetValues<Opening>() : [Opening.Quick, Opening.Empty], 489, o => o switch
         {
             Opening.Empty => "Keep only", Opening.Orchard => "Economy", _ => o.ToString()
         }, o => o == _choice.Opening, o => Choice(_choice with { Opening = o }));
@@ -147,12 +174,12 @@ public partial class ClashGame
             Opening.Orchard => "Upgraded trade, extra food and an expensive second troop line.",
             _ => "Quick start with food, a supplied army and one free equipment choice."
         }, 587, 553, 15, Muted, 634);
-        _choice = _choice with { Enemy = Army.Resolve(_choice.Seed, _enemyRace, _enemyLeader) };
-        Button(_confirm ? "Replace save & start" : "Start match    ›", 586, 577, _load.Run == null ? 633 : 303, 52,
+        _choice = _choice with { Enemy = _sandbox ? Army.Resolve(_choice.Seed, _enemyRace, _enemyLeader) : null };
+        Button(_confirm ? "Replace save & start" : _sandbox ? "Start sandbox" : "Start run    ›", 586, 577, _load.Run == null ? 633 : 303, 52,
             () => Start(false), primary: true, size: 19);
         if (_load.Run is { } saved)
-            Button($"Resume   /   {saved.City.Kit!.Army!.Race}    {saved.Wins}W {saved.Losses}L", 899, 577, 320, 52, () => Start(true));
-        Text(_message.Length > 0 ? _message : "Offline   ·   One local A3 save   ·   Choose a race to change your roster.",
+            Button($"Resume run   /   {saved.City.Kit!.Army!.Race}    {saved.Wins}W {saved.Losses}L", 899, 577, 320, 52, () => Start(true));
+        Text(_message.Length > 0 ? _message : _pack == null ? "Starter pack unavailable. See the library or try the sandbox." : "Offline   ·   One A4 autosave   ·   Previous cities survive a new run.",
             587, 665, 15, _message.Length > 0 ? Red : Muted, 633);
     }
 }

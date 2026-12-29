@@ -134,8 +134,7 @@ public partial class ClashGame
             if (def.IsEco) hover += $"   ·   {def.GoldPulse + bonus.Gold} gold / {cycle:0.##}s   ·   {p.Combat.Food(building.Side).Producers[building.Id].Source.Effective:0.#} food";
             if (def.IsTower)
             {
-                bool scar = p.PreparedBattle.Cities[(int)building.Side].Buildings.Single(b => b.Id == building.Id).Scarred;
-                hover += $"   ·   {bonus.TowerDamage(def, scar, _config.ScarYield):0.#} hit (+80% vs siege)   ·   reach {def.Range + bonus.Reach}   ·   {cycle:0.##}s";
+                hover += $"   ·   {bonus.TowerDamage(def, false, 1):0.#} hit (+80% vs siege)   ·   reach {def.Range + bonus.Reach}   ·   {cycle:0.##}s";
             }
             if (building.Output is { } door && p.Combat.Food(building.Side).Consumers.TryGetValue(building.Id, out var supply))
             {
@@ -165,7 +164,10 @@ public partial class ClashGame
             Bar(new(x + 170, 41), keep.Hp / keep.MaxHp, 340, Team(side), 7);
         }
         Center($"{frame.Time:0.0}s   /   {_config.Fight.Duration}s", 431, 30, 418, 22, Gold);
-        Center(_replay != null ? "REPLAY" : ctrl.Paused ? "PAUSED" : $"ROUND  {Run.Commitment!.Round}    /    {Strategy(_match.Rival)}", 431, 53, 418, 13);
+        var commitment = Run.Commitment!;
+        string rival = commitment.Opponent.Entry is { } entry ? $"{entry.Alias}   ·   {entry.Wins}–{entry.Losses}" : "Sandbox";
+        string mode = _replay != null ? "REPLAY" : ctrl.Paused ? "PAUSED" : $"ROUND  {commitment.Round}";
+        Center($"{mode}    /    {commitment.Wins}W {commitment.Losses}L     •     {rival}", 431, 53, 418, 13);
         if (Results) return;
         Box(0, 655, 1280, 65, Ink);
         Button(ctrl.Paused ? "Resume" : "Pause", 17, 669, 115, 36, Pause, ctrl.Paused);
@@ -316,9 +318,14 @@ public partial class ClashGame
         Box(0, 0, 1280, 720, new Color(0.04f, 0.09f, 0.14f, 0.65f));
         Box(309, 64, 662, 592, Ink, Edge);
         bool victory = f.Outcome == "win";
-        Text($"ROUND  {settled.Round}      /      {Run.Wins} W   ·   {Run.Losses} L", 348, 108, 16, Gold);
-        Text(Run.Over ? (Run.EndReason == RunEnd.WinCap ? "Match won" : "Match lost") :
-            victory ? "Victory" : f.Outcome == "draw" ? "Draw counts as a loss" : "Defeat", 345, 160, 37, victory ? Mint : Red);
+        var opponent = Run.History[^1];
+        var foe = opponent.Snapshot;
+        string label = foe == null ? "Sandbox" : $"{foe.Alias}  ·  {foe.Wins}–{foe.Losses}";
+        Text($"ROUND  {settled.Round}     /     {Run.Wins} of 5 wins     ·     {3-Run.Losses} {(Run.Losses == 2 ? "life" : "lives")} left", 348, 106, 16, Gold);
+        var outcome = victory ? "Victory" : f.Outcome == "draw" ? "Draw counts as a loss" : "Defeat";
+        string final = f.Outcome == "draw" ? "Run lost on a draw" : victory ? "Run won" : "Run lost";
+        Text(Run.Over ? $"{final}   {Run.Wins}–{Run.Losses}" : outcome,
+            345, 156, 35, victory ? Mint : Red, 585);
         string reason = f.EndReason switch
         {
             "timeout" => "Timeout. Higher Keep HP wins, then more buildings destroyed.",
@@ -326,9 +333,9 @@ public partial class ClashGame
             _ => f.Outcome == "draw" ? "Both Keeps fell." : victory ? "The enemy Keep fell." : "Your Keep fell."
         };
         Text($"{reason}   {f.Duration:0.0}s", 348, 192, 16, Paper, 585);
-        Text("BATTLE REPORT", 348, 232, 14, Gold);
+        Text($"{label}   /   {opponent.Army.Race}", 348, 232, 15, Gold, 335);
         Text("You", 697, 232, 15, Mint);
-        Text(Armies.Leader(_match.Enemy!.Commander).Name, 813, 232, 15, Red, 140);
+        Text(Armies.Leader(opponent.Army.Commander).Name, 813, 232, 15, Red, 140);
         void Row(int y, string label, double ours, double theirs)
         {
             Text(label, 348, y, 16);
@@ -344,25 +351,36 @@ public partial class ClashGame
         Row(288, "Troops lost", f.UnitDeaths.Count(d => d.Side == BattleSide.Player), f.UnitDeaths.Count(d => d.Side == BattleSide.Enemy));
         Row(314, "Buildings lost", f.PlayerDestroyedIds.Length, f.EnemyDestroyedIds.Length);
         Row(340, "Keep damage taken", Damage(BattleSide.Player), Damage(BattleSide.Enemy));
-        string hint = Run.Over ? $"Match complete. Replay seed {_match.Seed} to try another layout against {Strategy(_match.Rival)}."
-            : f.PlayerSpawned == 0 ? "No troops deployed. Feed a military site and check its exit."
-            : !victory && f.PlayerSpawned * 1.3 < f.EnemySpawned ? "Outnumbered. Check food, recruitment bonuses and blocked exits."
-            : f.EnemyDestroyedIds.Length == 0 ? "No buildings fell on their side. Try siege behind a front line."
-            : f.Outcome == "win" ? "Your troops breached the city. Expect reinforcements next round."
-            : "Try pikes against cavalry or a tower to cover your exits.";
-        Text(hint, 348, 378, 15, Gold, 584);
-        Text(Run.Over ? "FINAL LEDGER" : "NEXT ROUND", 348, 420, 14, Gold);
-        Text($"{f.PlayerEndGold:0} held + {settled.Stipend} income + {f.Loot} loot   =   {settled.NextGold:0} gold     ·     {Run.FreeLandUnlocks} sector credits", 348, 449, 16, Paper, 582);
-        var scars = Run.City.Buildings.Where(b => b.Scarred).Select(b => _config.Buildings[b.Kind].Label).ToArray();
-        Text(scars.Length == 0 ? "No scars." : $"Scarred ({_config.ScarYield:0%} speed)   {string.Join(", ", scars)}", 348, 478, 15, scars.Length == 0 ? Mint : Red, 580);
-        Text($"{settled.Recovered.Count} recovered   ·   Buildings return to full HP. Survive a round to clear scars.", 348, 504, 15, Muted, 581);
+        var held = Run.Commitment!.Prepared.Cities[0].Gold;
+        Text(Run.Over ? "FINAL LEDGER" : "NEXT ROUND", 348, 382, 14, Gold);
+        Text($"{held:0} banked  +  {f.PlayerEndGold-held:0} production  +  {f.Loot} loot  +  {settled.Stipend} stipend   =   {settled.NextGold:0} gold",
+            348, 410, 16, Paper, 584);
+        int gained = Run.FreeLandUnlocks - settled.PriorCredits!.Value;
+        Text($"Sector credits    +{gained} this round   ·   {Run.FreeLandUnlocks} available", 348, 439, 15, Blue);
+        if (!Run.Over)
+        {
+            Text("All sites return at full strength.", 348, 477, 16, Mint);
+            string hint = f.PlayerSpawned == 0 ? "No troops deployed. Feed a military site and check its exit."
+                : !victory && f.PlayerSpawned * 1.3 < f.EnemySpawned ? "Outnumbered. Check food, recruitment bonuses and blocked exits."
+                : f.EnemyDestroyedIds.Length == 0 ? "Try siege behind a front line to reach enemy buildings."
+                : "Plan for a new city next round.";
+            Text(hint, 348, 501, 15, Muted, 585);
+        }
+        else
+        {
+            Text($"{Armies.Leader(Kit.Army!.Commander).Name}   /   {Kit.Army.Race}    ·    Seed {_match.Seed}", 348, 477, 16, Mint);
+            Text(CitySummary(), 348, 501, 15, Muted, 585);
+            HistoryPanel(23, 100, 265, true);
+            CityPanel();
+        }
         Text(_planning > 0 ? $"Planning time   {_planning:0}s" : "Resumed from checkpoint", 348, 540, 14, Muted);
+        Button("History", 777, 513, 151, 34, () => _history = true);
         Button("Menu", 348, 573, 111, 48, Menu);
         Button("Watch replay", 473, 573, 178, 48, () =>
         {
             _replay = BattlePlaybackSession.FromPrepared(Run.Commitment!.Prepared, RunLaunchFingerprint.FromRun(Run));
             Watch();
         });
-        Button(Run.Over ? "Replay seed" : "Next round   ›", 665, 573, 263, 48, Continue, primary: true, size: 18);
+        Button(Run.Over ? "Start another run" : "Next round   ›", 665, 573, 263, 48, Continue, primary: true, size: 18);
     }
 }

@@ -188,7 +188,8 @@ public sealed class GameConfigRoot
     public double ShopMoveFeeFraction => Shop.MoveFeeFraction;
     public int FightNeutralTiles => Fight.NeutralTiles;
     public int FightTowerNeutralReach => Fight.TowerNeutralReach;
-    public bool IsArmies => Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.Version;
+    public bool IsSnapshotRun => Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.SnapshotVersion;
+    public bool IsArmies => IsSnapshotRun || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.Version;
     public bool IsBuildcraft => IsArmies || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ClashRules.Buildcraft;
     public bool IsClash => IsBuildcraft || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ClashRules.Version;
     public bool HasTerritory => Territory is not null;

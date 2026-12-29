@@ -8,6 +8,18 @@ public static class ArmyCatalogue
 {
     public const string Version = "backpack-clash:armies-v3";
 
+    public const string SnapshotVersion = "backpack-clash:snapshots-v4";
+
+    public static GameConfigRoot LoadSnapshotRules(string root)
+    {
+        var body = JsonNode.Parse(Load(root).Body.GetRawText())!;
+        body["territory"]!["battlefield"]!["combatRules"] = SnapshotVersion;
+        body["lossesToEnd"] = 3;
+        body["scarYield"] = 1;
+        foreach (var site in body["buildings"]!.AsObject()) site.Value!["scars"] = false;
+        return ConfigDocument.DeserializeConfig(body.ToJsonString()).Config;
+    }
+
     public static GameConfigRoot Load(string root)
     {
         var body = JsonNode.Parse(ClashRules.LoadBuildcraft(root).Body.GetRawText())!;

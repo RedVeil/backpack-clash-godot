@@ -127,6 +127,12 @@ public static class ArmyPlans
             Rival.Legion => army.Race switch { Race.Orks => "pens", Race.Dwarves => "hall", _ => "stables" },
             _ => plan.Reserve
         };
+        // Vary the opening, district anchors and investment order independently of market RNG.
+        int variant = config.IsSnapshotRun ? (int)(ClashMatch.FromRun(run).Seed % 6) : -1;
+        if (variant == 1) plan = plan with { Second = reserve };
+        if (variant == 2) plan = plan with { Second = plan.Main };
+        if (variant == 3) plan = plan with { Support = army.Race switch
+            { Race.Humans => "tower", Race.Orks => "watch", _ => "guardTower" } };
         bool Try(GameplayCommand command)
         {
             if (GameplayCommands.Execute(run, command) is not CommandResult.Success ok) return false;
@@ -136,7 +142,7 @@ public static class ArmyPlans
         bool Add(string kind, int x, int y)
         {
             var old = run;
-            run = Build(run, kind, x, y);
+            run = Build(run, kind, x + (variant is 1 or 4 ? 1 : 0), y + (variant is 2 or 5 ? 1 : 0));
             return !ReferenceEquals(old, run);
         }
         int Count(string root) => run.City.Buildings.Count(b => SupportMap.Family(config, b.Kind) == root);
@@ -160,6 +166,7 @@ public static class ArmyPlans
         }
         int round = run.Round;
         if (Count(plan.Food) == 0) Add(plan.Food, 2, 4);
+        if (round == 1 && variant is 1 or 4) Add(reserve, 4, 2);
         if (Count(plan.Main) == 0) Add(plan.Main, 4, 2);
         if (round > 1 || difficulty != Difficulty.Relaxed)
         {
@@ -167,13 +174,20 @@ public static class ArmyPlans
             Feed();
             if ((commercial || round >= 2 && army.Race == Race.Dwarves) && Count(plan.Income) == 0) Add(plan.Income, commercial ? 4 : 7, 0);
             if (commercial && round == 2) Upgrade(plan.Income, army.Commander == Commander.Merchant ? "guildHall" : null);
+            if (variant == 3 && Count(plan.Support) == 0) Add(plan.Support, 7, 1);
+            if (variant == 5 && round == 1)
+            {
+                var pick = Bag().Offers.OfType<Offer>().FirstOrDefault(o =>
+                    run.City.Buildings.Any(b => config.Buildings[b.Kind].IsMilitary && Equipment.FitsSite(config,b.Kind,o.Kind)));
+                if (pick != null) Try(new TakeItem(Bag().Offers.IndexOf(pick), pick.Kind));
+            }
             if (army.Commander is Commander.Warlord or Commander.Forge or Commander.Beastmaster || round >= 2)
                 Upgrade(plan.Main, plan.Branch);
             if (army.Commander == Commander.Castellan && Count("wall") < 2) Add("wall", 6, 1);
             if (Count(plan.Second) < (plan.Second == plan.Main ? 2 : 1)) Add(plan.Second, 4, 5);
             Feed();
             if (Count(plan.Support) == 0) Add(plan.Support, commercial ? 6 : 5, 0);
-            if (round >= 2 && !Short())
+            if (round >= (variant == 2 ? 4 : 2) && !Short())
             {
                 var leader = Armies.Leader(army.Commander);
                 foreach (var target in leader.Unlocks)
@@ -183,7 +197,7 @@ public static class ArmyPlans
             }
             if (round >= 3)
             {
-                string next = round % 2 == 0 ? plan.Main : reserve;
+                string next = variant != 1 && round % 2 == 0 ? plan.Main : reserve;
                 if (!Short() && !Add(next, 7, 4)) Add(plan.Second, 2, 7);
                 Feed();
                 if (round >= 4) Upgrade(reserve);

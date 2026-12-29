@@ -152,14 +152,13 @@ public partial class ClashGame
         Box(0, 0, 6, 64, Gold);
         var player = Kit.Army!;
         var leader = Armies.Leader(player.Commander);
-        var rival = _match.Enemy!;
         Text($"{player.Race}  /  {leader.Name}", 18, 27, 17, Livery(player.Race), 206);
-        Text($"Seed {_match.Seed}   ·   {_match.Difficulty}   ·   Info", 21, 49, 13, Muted);
+        Text($"Seed {_match.Seed}   ·   {(_sandbox ? "Sandbox" : "Offline")}", 21, 49, 13, Muted, 204);
         Text($"Round {Run.Round}", 238, 39, 20);
         for (int i = 0; i < 5; i++)
         {
             Poly(i < Run.Wins ? Mint : Edge, Diamond(new(352 + i * 17, 22), 8));
-            Poly(i < Run.Losses ? Red : Edge, Diamond(new(352 + i * 17, 43), 8));
+            if (i < 3) Poly(i < Run.Losses ? Red : Edge, Diamond(new(352 + i * 17, 43), 8));
         }
         Text("W", 434, 27, 13, Mint);
         Text("L", 434, 48, 13, Red);
@@ -167,12 +166,11 @@ public partial class ClashGame
         Text($"{Run.City.Gold:0} gold", 468, 28, 20, Gold);
         var income = (preview?.Layout ?? _layout).Buildings.Values.Where(b => b.GoldPulse > 0).Sum(b => b.GoldPulse / b.WaveSeconds);
         Text($"+{income:0.##}g / sec", 468, 49, 13, Muted);
-        Text($"{Run.FreeLandUnlocks} sector credits", 608, 39, 17, Blue);
+        Text($"{Run.FreeLandUnlocks} sector credit{(Run.FreeLandUnlocks == 1 ? "" : "s")}", 608, 39, 17, Blue);
         Text($"Food   {food.Allocated:0.#} / {food.Demand:0.#}", 780, 29, 18, food.Unsatisfied > 1e-6 ? Red : Mint);
         Text($"{food.Available:0.#} capacity  ·  " + (food.Unsatisfied > .01 ? $"{food.Unsatisfied:0.#} short" :
             preview?.Layout != null ? "after edit" : "local supply"), 780, 49, 13, Muted, 189);
-        Text($"vs {rival.Race}  /  {Armies.Leader(rival.Commander).Name}", 984, 29, 16, Red, 189);
-        Text($"{Strategy(_match.Rival)}   ·   Hover for traits", 984, 49, 13, Muted);
+        Button($"History   /   {Run.Wins}–{Run.Losses}", 982, 14, 188, 36, () => _history = true);
         Button("Menu", 1182, 14, 80, 36, Menu);
 
         Box(0, 64, 227, 589, Ink);
@@ -208,8 +206,7 @@ public partial class ClashGame
         else if (_message.Length > 0) Notice(_message, Red);
         else if (_warnings.Count > 0) Notice($"{_warnings[0].BuildingId}   ·   {_warnings[0].Message}", Gold);
         else if (food.Unsatisfied > 1e-6) Notice("Shortfall   ·   Move food closer or prioritize a producer.", Red);
-        if (_mouse.Y < 64 && (_mouse.X < 228 || _mouse.X is > 974 and < 1175))
-            DrawTraits(_mouse.X < 228 ? leader : Armies.Leader(rival.Commander));
+        if (_mouse.Y < 64 && _mouse.X < 228) DrawTraits(leader);
     }
 
     private void DrawTraits(Leader detail)
@@ -364,8 +361,7 @@ public partial class ClashGame
             if (shownKit.Level(b.Id) > 1) label += shownKit.Level(b.Id) == 3 ? " III" : " II";
             if (readout.Consumer != null)
                 label += double.IsInfinity(readout.WaveSeconds) ? "  idle" : $"  {readout.Bonus.Wave}× {Wave(readout)}";
-            if (b.Scarred) label = "! " + label;
-            var col = b.Scarred || readout.Consumer?.Unsatisfied > 1e-6 ? Red : b.Id == focus ? Gold : Paper;
+            var col = readout.Consumer?.Unsatisfied > 1e-6 ? Red : b.Id == focus ? Gold : Paper;
             var at = pos + new Vector2(0, _size * 0.71f);
             while (labels.Any(l => Math.Abs(l.At.X - at.X) < 165 && Math.Abs(l.At.Y - at.Y) < 20))
                 at.Y += 21;

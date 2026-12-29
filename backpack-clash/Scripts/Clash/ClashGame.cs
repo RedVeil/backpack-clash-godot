@@ -19,7 +19,19 @@ public partial class ClashGame : Node2D
     private RunLoad _load = null!;
     private ClashMatch _choice = new(42, Rival.Vanguard, Difficulty.Standard, Opening.Quick, new(Race.Humans, Commander.Marshal));
     private ClashMatch _match = null!;
-    private ClashOpponent _opponent = null!;
+    private IOpponentProvider _opponent = null!;
+    private StarterPack? _pack;
+    private SnapshotLibrary _library = null!;
+    private ISnapshotStore _store = null!;
+    private bool _sandbox, _history, _inspect;
+    private const string DataRoot = "user://prototype-a/v4";
+    public override void _ExitTree() => _pack?.Dispose();
+
+    private void RefreshLibrary()
+    {
+        _library = new SnapshotLibrary(_store, message => GD.PushWarning(message), _pack);
+        _inspected = null;
+    }
     private readonly Node2D _ground = new() { ShowBehindParent = true };
     private (BattlePlaybackSession? Playback, Vector2 Origin, float Size) _cachedGround;
     private CityBuilderInteraction _builder = null!;
@@ -40,16 +52,21 @@ public partial class ClashGame : Node2D
     public override void _Ready()
     {
         var root = Path.GetFullPath(ProjectSettings.GlobalizePath("res://../"));
-        _config = ArmyCatalogue.Load(root);
+        _config = ArmyCatalogue.LoadSnapshotRules(root);
+        try { _pack = new StarterPack(Path.Combine(root, "docs", "prototype-a4", StarterPack.Filename)); }
+        catch (Exception ex) { GD.PushWarning($"Cannot open offline starters. {ex.Message}"); }
+        _store = Tour ? new MemorySnapshotStore() : new DirectorySnapshotStore(ProjectSettings.GlobalizePath(DataRoot + "/players"));
+        RefreshLibrary();
         _prepared = ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)_config.Territory!).Details,
             _config.Buildings);
-        _save = new(Tour ? new MemoryRunSaveStore() : new DirectoryRunSaveStore(ProjectSettings.GlobalizePath("user://prototype-a/v3")), _config, _prepared);
+        _save = new(Tour ? new MemoryRunSaveStore() : new DirectoryRunSaveStore(ProjectSettings.GlobalizePath(DataRoot)), _config, _prepared);
         _load = _save.Load();
         if (_load.Run is { } run)
         {
             _choice = ClashMatch.FromRun(run);
-            _enemyRace = _choice.Enemy!.Race;
-            _enemyLeader = _choice.Enemy.Commander;
+            _sandbox = !_choice.Competitive;
+            _enemyRace = _choice.Enemy?.Race;
+            _enemyLeader = _choice.Enemy?.Commander;
         }
         _message = _load.Message ?? "";
         AddChild(_ground);
@@ -64,7 +81,7 @@ public partial class ClashGame : Node2D
         if (!resume && _load.RequiresConfirmation && !_confirm)
         {
             _confirm = true;
-            _message = "Start again to replace the current Prototype A3 save.";
+            _message = "Start again to replace the current Prototype A4 save.";
             return;
         }
         var run = resume ? _load.Run! : _choice.Start(_config, _prepared);
@@ -74,9 +91,11 @@ public partial class ClashGame : Node2D
             return;
         }
         _match = ClashMatch.FromRun(run);
-        _opponent = new(_match);
+        _sandbox = !_match.Competitive;
+        _opponent = _sandbox ? _match.Opponent() : new LocalOpponentProvider(_library);
+        _history = false;
         _builder = new(run);
-        _rounds = new(_builder, new SnapshotLibrary(new MemorySnapshotStore()), _save);
+        _rounds = new(_builder, _library, _save);
         _rounds.Recover();
         _menu = _confirm = _warning = false;
         _replay = null;
@@ -89,6 +108,9 @@ public partial class ClashGame : Node2D
     {
         if (!_rounds.Flush()) { _message = _save.Error!; return; }
         _choice = _match;
+        _enemyRace = _choice.Enemy?.Race;
+        _enemyLeader = _choice.Enemy?.Commander;
+        _history = false;
         _load = _save.Load();
         _menu = true;
         _message = _load.Message ?? "";
@@ -153,7 +175,7 @@ public partial class ClashGame : Node2D
         var quote = _rounds.Fight(_opponent);
         if (!quote.Legal) { _message = quote.Message!; return; }
         Cancel();
-        Watch();
+        if (Playback != null) Watch();
     }
 
     private void Watch()
@@ -170,6 +192,7 @@ public partial class ClashGame : Node2D
     {
         if (Run.Over)
         {
+            if (!_rounds.Flush()) return;
             _choice = _match;
             _load = new(Run);
             Start(false);
@@ -178,11 +201,18 @@ public partial class ClashGame : Node2D
         else _message = _save.Error ?? "Could not advance.";
     }
 
+    private bool Pending => !_menu && Run.Phase == GameplayPhase.Committed;
+    private void RetryRecording()
+    {
+        _rounds.Recover();
+        if (Playback != null) Watch();
+    }
+
     private bool Results => !_menu && Run.Phase == GameplayPhase.Settled && _replay == null;
 
     public override void _Process(double delta)
     {
-        if (_menu || Results) return;
+        if (_menu || Results || Pending) return;
         if (Playback is not { } p)
         {
             _planning += delta;
@@ -235,7 +265,7 @@ public partial class ClashGame : Node2D
         QueueRedraw();
         if (e is InputEventMouseMotion m)
         {
-            if (_drag && !_menu && !Results) { _pan += m.Relative; ClampPan(); }
+            if (_drag && !_menu && !Results && !_history) { _pan += m.Relative; ClampPan(); }
             return;
         }
         if (e is InputEventMouseButton click)
@@ -261,10 +291,10 @@ public partial class ClashGame : Node2D
                         b.Click();
                         return;
                     }
-                if (!_menu && Playback == null && Board.HasPoint(_mouse)) BoardClick();
+                if (!_menu && !Pending && !_history && Playback == null && Board.HasPoint(_mouse)) BoardClick();
                 return;
             }
-            if (_menu || Results) return;
+            if (_menu || Results || Pending || _history) return;
             if (click.ButtonIndex == MouseButton.Right && Playback == null) Cancel();
             if (click.ButtonIndex is MouseButton.WheelDown or MouseButton.WheelUp)
             {
@@ -276,6 +306,12 @@ public partial class ClashGame : Node2D
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         _buttons.Clear();
+        if (Pending) { if (key.Keycode == Key.Enter) RetryRecording(); return; }
+        if (_history || _inspect)
+        {
+            if (key.Keycode == Key.Escape) _history = _inspect = false;
+            return;
+        }
         if (_menu) { if (key.Keycode == Key.Enter) Start(false); return; }
         if (key.Keycode == Key.Escape)
         {
@@ -319,13 +355,21 @@ public partial class ClashGame : Node2D
             _cachedGround = (Playback, Origin, _size);
             _ground.QueueRedraw();
         }
-        if (_menu) DrawMenu();
+        if (_inspect) DrawLibrary();
+        else if (_menu) DrawMenu();
+        else if (Pending)
+        {
+            Center("Battle saved. Could not record your city.", 150, 286, 980, 25, Gold);
+            Center(_library.LastError ?? "Check local storage and retry.", 150, 328, 980, 16, Red);
+            Button("Retry",510,382,260,50,RetryRecording,primary:true);
+        }
         else if (Playback != null)
         {
             DrawBattle();
             if (Results) DrawResults();
         }
         else DrawPlanning();
+        if (_history) DrawHistory();
         if (!_menu && _save.Error != null) Notice(_save.Error, Red);
     }
 }

@@ -3,6 +3,8 @@ using BackpackClash.Simulation.Config;
 
 namespace BackpackClash.Simulation.Sim;
 
+public sealed record Encounter(int Round, PrototypeA.Army Army, Snapshot.SnapshotOccurrence? Snapshot, string Outcome);
+
 public enum GameplayPhase
 {
     Build,
@@ -30,6 +32,7 @@ public sealed record RunState(
     RunEnd? EndReason = null,
     RoundSettlement? Settlement = null)
 {
+    public ImmutableArray<Encounter> History { get; init; } = [];
     public required string InstanceId { get; init; }
     public ImmutableHashSet<string> Encountered { get; init; } = ImmutableHashSet<string>.Empty;
     public ProceduralTerritoryConfig Procedural => Prepared.Procedural;

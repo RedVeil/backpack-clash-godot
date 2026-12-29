@@ -55,7 +55,7 @@ public static class SectorLand
     }
 
     public static int Reward(RunState run, bool loss) => Math.Min(
-        run.FreeLandUnlocks + (loss || run.Round % 2 == 0 ? 1 : 0),
+        run.FreeLandUnlocks + (loss && !run.Config.IsSnapshotRun || run.Round % 2 == 0 ? 1 : 0),
         (run.City.Territory.Map!.Ownership.Length - run.City.Territory.StartingTileCount -
             run.City.Territory.Map.Acquired) / 9);
 
