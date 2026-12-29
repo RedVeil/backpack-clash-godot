@@ -1,0 +1,24 @@
+Godot 4.6 .NET Debug, Xvfb 1920x1080, Mesa llvmpipe Compatibility, LP_NUM_THREADS=2
+Budget Grand siege 91 vs Normal Pincers. Final build, resumed at tick 500, wall-clock samples.
+B4 96 pair x8 tick=522 fps=0.9
+B4 96 pair x8 tick=543 fps=0.8
+B4 96 pair x8 tick=564 fps=0.6
+B4 96 pair x8 tick=585 fps=0.7
+B4 96 pair x8 tick=606 fps=0.5
+B4 96 pair x8 tick=628 fps=0.7
+B4 96 pair x8 tick=650 fps=1.0
+B4 96 pair x8 tick=671 fps=0.7
+B4 96 pair x8 tick=692 fps=0.3
+B4 96 pair x8 tick=703 fps=0.3
+B4 96 pair x8 tick=724 fps=0.3
+B4 96 pair x8 tick=757 fps=0.8
+B4 96 pair x8 tick=789 fps=0.9
+B4 96 pair x8 tick=841 fps=1.3
+B4 96 pair x8 tick=873 fps=0.9
+B4 96 pair x8 tick=905 fps=0.6
+B4 96 pair x8 tick=958 fps=2.3
+B4 96 pair x8 tick=1002 fps=1.3
+B4 96 pair x8 tick=1066 fps=2.9
+B4 96 pair x8 tick=1108 fps=1.4
+B4 96 pair x8 tick=1140 fps=1.4
+B4 96 pair x8 tick=1182 fps=1.1

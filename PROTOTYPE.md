@@ -1,9 +1,19 @@
 # Prototype B — Castle Siege
 Branch `prototype/b-castle-siege`
 
-> **Current build · B3** · [Launch, controls and gameplay rules](docs/castle-siege/README.md) · [Playtests, screenshots and measurements](docs/castle-siege/B3-PLAYTEST.md)
+> **Current build · B4** · [Launch, controls and gameplay rules](docs/castle-siege/README.md) · [Playtests, screenshots and measurements](docs/castle-siege/B4-PLAYTEST.md)
 >
-> The original brief below is retained for comparison. B3 supersedes its geography, expansion, deployment and balance rules.
+> The original brief below is retained for comparison. B4 supersedes its geography, expansion, deployment and balance rules.
+
+## B4 playtest
+
+Does keeping an army make the next construction decision more interesting after a siege? Compare Round Budget (B4a) and Persistent Economy (B4b) in **New match**. Use Quick opening on Standard 72, seed 17, against Normal Raiders. Send 80% north, then compare the price of restoring the army and how soon you can afford to secure iron. Repeat with 60% away. Changing mode starts a fresh campaign.
+
+Both economies share the same terrain seed, permanent discovery, controlled construction, limited enemy intelligence and combat. One falling Keep ends the pair at the end of that tick. A timeout or two exhausted invasions compare the surviving Keep fractions. Either loss costs 24 Crown before raids and pressure. An exact tie charges both kingdoms. The active save and recording index are isolated under `user://prototype-b/frontiers-v4/`.
+
+The [B3 rules](docs/castle-siege/B3.md), [results](docs/castle-siege/B3-PLAYTEST.md) and [trial data](docs/castle-siege/trials/b3/) remain available for comparison.
+
+## Original prototype brief
 
 **Question to answer** — Is it fun to run a dispersed economy and decide which pockets of the kingdom to defend while planning a simultaneous invasion?
 

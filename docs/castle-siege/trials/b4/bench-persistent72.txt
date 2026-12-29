@@ -1,0 +1,6 @@
+72 generation 19.774 ms, territory + vision 8.804 ms, ledger 0.571 ms
+planning load 156.54 ms, save 41.66 ms
+results replay 474.97 ms, 159844 chars
+other ticks 1608 mean 0.0519 ms p95 0.0468 ms
+local search ticks 1300 mean 0.0824 ms p95 0.1370 ms
+field rebuild ticks 443 mean 2.9616 ms p95 8.2899 ms
