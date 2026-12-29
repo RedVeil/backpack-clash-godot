@@ -140,13 +140,13 @@ public static partial class GameplayCommands
     {
         var closed = BuildClosed(run);
         if (closed is not null) return closed;
-        if (!ShopCatalog.IsShopKind(run.Config, command.Kind))
+        if (!ShopCatalog.IsShopKind(run.Config, command.Kind) || run.Config.IsArmies && !run.Shop.Kinds.Contains(command.Kind))
             return Rejection("not-shop-kind", "Only shop buildings can be bought.", new CommandQuote());
         if (ShopCatalog.IsUnfinished(run.Config, command.Kind))
             return Rejection("unfinished", "Support effects are unavailable.", new CommandQuote());
         var facing = BuildingPlacement.FacingAt(
             run.Config.Buildings[command.Kind].Footprint, command.Rot, 0);
-        var cost = BuildingCatalog.RequireBuilding(run.Config, command.Kind).Cost;
+        var cost = PrototypeA.Armies.Price(run.Config, run.City, command.Kind);
         var cells = PlacementRuntime.CellsFor(run.Config, command.Kind, command.X, command.Y, command.Rot);
         var output = MilitaryOutput(run, command.Kind, command.X, command.Y, command.Rot, facing);
         var quote = new CommandQuote
@@ -288,7 +288,7 @@ public static partial class GameplayCommands
             return Rejection("unknown-building", $"No building has id {command.BuildingId}.", new CommandQuote());
         if (ShopCatalog.IsUnfinished(run.Config, current.Kind) || ShopCatalog.IsUnfinished(run.Config, command.Into))
             return Rejection("unfinished", "Support effects are unavailable.", new CommandQuote());
-        var option = BuildingUpgrade.UpgradeOptions(run.Config, current.Kind)
+        var option = PrototypeA.Armies.Options(run.Config, run.City, current.Kind)
             .FirstOrDefault(row => row.Into == command.Into);
         var output = MilitaryOutputCells(run, current.Kind, current.Cells, current.Rot, current.Facing);
         if (option is null)

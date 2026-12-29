@@ -66,6 +66,7 @@ public sealed class BattleSession
 
     public string Seed { get; }
     public int Tick { get; private set; }
+    public int PeakLivingUnits { get; private set; }
     internal int MaxTicks => _maxTicks;
     public double TickDuration => _world.Dt;
     public double Time => Tick * TickDuration;
@@ -109,7 +110,8 @@ public sealed class BattleSession
         {
             var placed = battle.Cities[side].Buildings[i];
             var projected = battle.Buildings[side][i];
-            buildings.Add(new(projected.Id, (BattleSide)side, _config.Buildings[placed.Kind],
+            var spec = Armies.EffectiveBuilding(_config, battle.Cities[side], placed);
+            buildings.Add(new(projected.Id, (BattleSide)side, spec,
                 projected.Cells, projected.Output, placed.Scarred));
         }
         _world = new(battle.Battlefield, TerrainTableRuntime.FromConfig(battle.Prepared.Procedural),
@@ -146,6 +148,7 @@ public sealed class BattleSession
         Pulse();
         RecordDeaths();
         _world.RemoveDead();
+        PeakLivingUnits = Math.Max(PeakLivingUnits, _world.Units.Count);
         _world.Step(Tick);
         _world.ApplyStrikes();
         RecordDeaths();
@@ -318,7 +321,8 @@ public sealed class BattleSession
             foreach (var b in living)
             {
                 b.Bonus = support[b.Id];
-                b.SpawnCount = (int)(b.Spec.SpawnCount ?? 1) * b.Bonus.Wave;
+                // A3 folds the family batch into Wave for both the planning preview and combat.
+                b.SpawnCount = _config.IsArmies ? b.Bonus.Wave : (int)(b.Spec.SpawnCount ?? 1) * b.Bonus.Wave;
                 b.GoldPulse = b.Spec.GoldPulse + b.Bonus.Gold;
                 b.ProductionSpeed = PrototypeA.ClashRules.ProductionRate(_config, b.Bonus,
                     b.Spec.IsMilitary ? Food(side).Consumers[b.Id].ProductionSpeed : 1, b.Scarred);

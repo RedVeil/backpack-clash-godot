@@ -20,6 +20,7 @@ public sealed record SnapshotRules(int Schema, string Config, string Simulation,
         var territory = ((TerritoryConfig.Procedural)c.Territory!).Details;
         var version = territory.Battlefield.CombatRules switch
         {
+            PrototypeA.ArmyCatalogue.Version => ":prototype-a3-replay-v1",
             PrototypeA.ClashRules.Buildcraft => ":prototype-a2-replay-v1",
             PrototypeA.ClashRules.Version => ":prototype-a-replay-v1",
             BattlefieldRulesValidation.SandMovementCombatRulesV5 => ":godot-deployment-v1",

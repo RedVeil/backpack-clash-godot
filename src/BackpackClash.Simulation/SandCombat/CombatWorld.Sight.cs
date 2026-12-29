@@ -56,7 +56,7 @@ internal sealed partial class CombatWorld
                 return new(i, role, tile.Terrain);
             var b = _buildingAt[i];
             if (b == null || b == tower || (!melee && b == target)) return null;
-            if (tower?.Side == b.Side && b.Spec.Id == "wall") return null;
+            if (tower?.Side == b.Side && PrototypeA.Armies.Wall(b.Spec.Id)) return null;
             return new(i, role, null);
         }
     }

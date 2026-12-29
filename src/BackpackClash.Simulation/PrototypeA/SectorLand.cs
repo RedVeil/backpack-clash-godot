@@ -19,7 +19,7 @@ public static class SectorLand
 
     // Keep the crossing short. A 9×9 court and six seeded outlying sectors retain
     // the generator's terrain outside the court, including water, stone and forests.
-    public static TerritoryState Opening(FullMap raw)
+    public static TerritoryState Opening(FullMap raw, bool armies = false)
     {
         var random = new Mulberry32Rng(raw.Seed).Derive("sector-court");
         var ownership = new string('0', raw.Ownership.Length).ToCharArray();
@@ -44,6 +44,13 @@ public static class SectorLand
         for (int x = Home; x < Home + 2; x++)
         for (int y = Home + 7; y < Home + 9; y++)
             terrain[y * (raw.Width + raw.NeutralWidth) + x] = '4';
+        if (armies)
+        {
+            // Same sheltered edge for every race. Keep the two military exit lanes clear.
+            int stride = raw.Width + raw.NeutralWidth;
+            terrain[16 * stride + 12] = terrain[17 * stride + 12] = TerrainKinds.MapCodeFor("forest");
+            terrain[12 * stride + 19] = terrain[13 * stride + 19] = TerrainKinds.MapCodeFor("mineral");
+        }
         return new(135, [], raw with { Ownership = new(ownership), Terrain = new(terrain) });
     }
 

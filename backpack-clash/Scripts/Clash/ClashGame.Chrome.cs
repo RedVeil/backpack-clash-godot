@@ -53,67 +53,106 @@ public partial class ClashGame
         Rival.Siege => "Siege", _ => "Swarm"
     };
 
+    private Race? _enemyRace;
+    private Commander? _enemyLeader;
+    private static Color Livery(Race race) => race switch
+    {
+        Race.Orks => new("d79561"), Race.Dwarves => new("9ec4ec"), _ => Mint
+    };
+    private static string Homeland(Race race) => race switch
+    {
+        Race.Orks => "Hunter Camps feed fast, fragile hordes. Leave forests and open land intact. Send boar cavalry around a melee screen.",
+        Race.Dwarves => "Mines turn rock into gold. Cluster Foundries, Mushroom Farms and slow, durable troops around them. Bombard distant Keeps.",
+        _ => "Build Houses near fertile Farms, Markets and military sites. Support your infantry with archers, cavalry and siege."
+    };
+
     private void DrawMenu()
     {
-        // A little island on the atlas, separate from the hidden opposition.
-        for (int i = 0; i < 16; i++)
-            Box(0, i * 45, 1280, 45, Ink.Lerp(Panel, i / 18f));
+        var army = _choice.Player!;
+        var leader = Armies.Leader(army.Commander);
+        var accent = Livery(army.Race);
+        for (int i = 0; i < 16; i++) Box(0, i * 45, 1280, 45, Ink.Lerp(Panel, i / 18f));
+        Text("BACKPACK CLASH     /     PROTOTYPE A3", 46, 49, 16, Gold);
+        Text(army.Race.ToString(), 42, 114, 55, accent);
+        Text(army.Race switch
+        {
+            Race.Orks => "Wilderness  /  Boar Riders  /  Ironclads",
+            Race.Dwarves => "Industry  /  Hammerers  /  Field Guns",
+            _ => "Settlements  /  Pikemen  /  Mounted Archers"
+        }, 47, 147, 18, Paper);
         _center = new(4, 4);
         _pan = Vector2.Zero;
-        _size = 44;
+        _size = 32;
         for (int d = 0; d < 17; d++)
         for (int x = 0; x <= 8; x++)
         {
             int y = d - x;
             if (y is < 0 or > 8 || d < 2 || d > 14 || x - y > 6 || y - x > 6) continue;
-            Tile(new(x, y), x + y < 4 || x < 2 || y < 2 ? "forest" : x > 6 ? "fertile" : "grass", true, false);
+            Tile(new(x, y), x + y < 4 || x < 2 || y < 2 ? army.Race == Race.Dwarves ? "rock" : "forest"
+                : x > 6 ? army.Race == Race.Dwarves ? "mineral" : "fertile" : "grass", true, false);
         }
-        Icon("keep", At(3, 3), 1.65f, Mint);
-        Icon("farm", At(3, 6), 1.12f, Mint);
-        Icon("barracks", At(6, 3), 1.3f, Mint);
-        Icon("temple", At(6, 6), 1.2f, Mint);
-        Text("PROTOTYPE   A2      /      BUILDCRAFT", 72, 81, 16, Mint);
-        Text("Backpack Clash", 68, 148, 57, Paper);
-        Text("Fit a city. Equip your army. Break the enemy Keep.", 72, 190, 20, Gold);
-        Text("Win five battles before five defeats.", 72, 590, 21);
-        Text("Plan at your own pace. Your city persists between rounds.", 72, 625, 16, Muted);
-        Text("Rivals build in secret. Both armies march on one field.", 72, 651, 16, Muted);
-        Box(703, 45, 523, 625, Ink, Edge);
-        Text("Match setup", 735, 93, 26);
-        Text("MAP SEED", 735, 131, 14, Gold);
+        Icon("keep", At(3, 3), 1.18f, accent);
+        Icon(Armies.Cards(army)[0], At(3, 6), .94f, accent);
+        Icon(army.Race switch { Race.Orks => "pens", Race.Dwarves => "forge", _ => "house" }, At(6, 3), 1.05f, accent);
+        Icon(army.Race switch { Race.Orks => "drum", Race.Dwarves => "mine", _ => "temple" }, At(6, 6), .9f, accent);
+        Wrap(Homeland(army.Race), 48, 449, 471);
+        Box(42, 514, 486, 145, Ink, Edge);
+        Box(42, 514, 4, 145, accent);
+        Text(leader.Name, 63, 546, 22, accent);
+        Wrap(leader.Perk, 63, 574, 443);
+        Text(leader.Cost, 63, 640, 15, Red, 443);
+        Text("Win five battles before five defeats. Plan at your own pace.", 44, 688, 15, Muted);
+
+        Box(558, 24, 690, 672, Ink, Edge);
         void Choice(ClashMatch next) { _choice = next; _message = ""; _confirm = false; }
-        uint[] seeds = [17, 42, 91];
-        for (int i = 0; i < seeds.Length; i++)
+        void Row<T>(IEnumerable<T> choices, int y, Func<T,string> title, Func<T,bool> selected, Action<T> act)
         {
-            var seed = seeds[i];
-            Button(seed.ToString(), 735 + 155 * i, 143, 148, 38, () => Choice(_choice with { Seed = seed }), _choice.Seed == seed);
+            var list = choices.ToArray();
+            float w = 640f / list.Length;
+            for (int i = 0; i < list.Length; i++)
+            {
+                var value = list[i];
+                Button(title(value), 586 + i*w, y, w-7, 34, () => act(value), selected(value));
+            }
         }
-        Text("OPPONENT", 735, 217, 14, Gold);
-        foreach (var rival in Enum.GetValues<Rival>())
-            Button(Strategy(rival), 735 + 93 * (int)rival, 229, 86, 38,
-                () => Choice(_choice with { Rival = rival }), _choice.Rival == rival, size: 14);
-        Text("DIFFICULTY", 735, 295, 14, Gold);
-        foreach (var level in Enum.GetValues<Difficulty>())
-            Button(level.ToString(), 735 + 155 * (int)level, 305, 148, 38,
-                () => Choice(_choice with { Difficulty = level }), level == _choice.Difficulty);
-        Text("OPENING    /    EDITABLE DEMOS ON SECOND ROW", 735, 368, 14, Gold);
-        foreach (var opening in Enum.GetValues<Opening>())
-            Button(opening == Opening.Empty ? "Keep only" : opening.ToString(), 735 + 155 * ((int)opening % 3), 378 + 38 * ((int)opening / 3), 148, 33,
-                () => Choice(_choice with { Opening = opening }), opening == _choice.Opening);
+        Text("YOUR RACE    /    COMMANDER", 587, 55, 14, Gold);
+        Row(Enum.GetValues<Race>(), 66, r => r.ToString(), r => r == army.Race,
+            r => Choice(_choice with { Player = new(r, Armies.For(r)[0].Id) }));
+        Row(Armies.For(army.Race), 107, l => l.Name, l => l.Id == army.Commander,
+            l => Choice(_choice with { Player = new(l.Race, l.Id) }));
+        Text("RIVAL    /    RACE & COMMANDER", 587, 171, 14, Gold);
+        Row<Race?>([null, Race.Humans, Race.Orks, Race.Dwarves], 182, r => r?.ToString() ?? "Random",
+            r => _enemyRace == r, r => { _enemyRace = r; _enemyLeader = null; Choice(_choice); });
+        if (_enemyRace is { } race)
+            Row<Leader?>([null, .. Armies.For(race)], 223, l => l?.Name ?? "Random", l => _enemyLeader == l?.Id,
+                l => { _enemyLeader = l?.Id; Choice(_choice); });
+        else Text("Random commander from the seeded rival race", 587, 246, 15, Muted);
+        Text("RIVAL PLAN    /    DIFFICULTY", 587, 287, 14, Gold);
+        Row(Enum.GetValues<Rival>(), 298, Strategy, r => r == _choice.Rival, r => Choice(_choice with { Rival = r }));
+        Row(Enum.GetValues<Difficulty>(), 339, d => d.ToString(), d => d == _choice.Difficulty,
+            d => Choice(_choice with { Difficulty = d }));
+        Text("MAP SEED", 587, 403, 14, Gold);
+        Row<uint>([17, 42, 91], 414, s => s.ToString(), s => s == _choice.Seed, s => Choice(_choice with { Seed = s }));
+        Text("OPENING    /    EDITABLE EXAMPLES", 587, 478, 14, Gold);
+        Row(Enum.GetValues<Opening>(), 489, o => o switch
+        {
+            Opening.Empty => "Keep only", Opening.Orchard => "Economy", _ => o.ToString()
+        }, o => o == _choice.Opening, o => Choice(_choice with { Opening = o }));
         Text(_choice.Opening switch
         {
-            Opening.Midgame => "Two Smiths, a Mill and a larger rival. All editable.",
-            Opening.Empty => "Build from scratch with 102 gold and one free sector.",
-            Opening.Twins => "Twin Barracks. Compare poison waves with armored elites.",
-            Opening.Volley => "Long-range blasts, piercing bolts and a shield line.",
-            Opening.Orchard => "Tax a fertile Farm to fund rams and charging cavalry.",
-            _ => "A supplied Barracks and 60 gold. Pick a free item first."
-        }, 735, 477, 15, Muted, 458);
-        Button(_confirm ? "Replace save & start" : "Start match", 735, 497, 458, 50, () => Start(false), primary: true, size: 19);
+            Opening.Midgame => "Combined arms, local support and a developed rival.",
+            Opening.Empty => "Start from a single Keep, 102 gold and one sector credit.",
+            Opening.Twins => "Two infantry lines. Compare mass recruitment with elite training.",
+            Opening.Volley => "Explosive ranged fire backed by an elite infantry screen.",
+            Opening.Orchard => "Upgraded trade, extra food and an expensive second troop line.",
+            _ => "Quick start with food, a supplied army and one free equipment choice."
+        }, 587, 553, 15, Muted, 634);
+        _choice = _choice with { Enemy = Army.Resolve(_choice.Seed, _enemyRace, _enemyLeader) };
+        Button(_confirm ? "Replace save & start" : "Start match    ›", 586, 577, _load.Run == null ? 633 : 303, 52,
+            () => Start(false), primary: true, size: 19);
         if (_load.Run is { } saved)
-            Button($"Resume   /   {ClashMatch.FromRun(saved).Rival}   ·   {saved.Wins}W  {saved.Losses}L   ·   {saved.Phase}",
-                735, 559, 458, 42, () => Start(true));
-        Text(_message.Length > 0 ? _message : "A2 saves separately. The bottom row opens editable demos.", 735, 636, 15,
-            _message.Length > 0 ? Red : Muted, 458);
+            Button($"Resume   /   {saved.City.Kit!.Army!.Race}    {saved.Wins}W {saved.Losses}L", 899, 577, 320, 52, () => Start(true));
+        Text(_message.Length > 0 ? _message : "Offline   ·   One local A3 save   ·   Choose a race to change your roster.",
+            587, 665, 15, _message.Length > 0 ? Red : Muted, 633);
     }
 }

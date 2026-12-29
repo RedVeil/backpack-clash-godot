@@ -1,3 +1,9 @@
+# Current build — Prototype A3
+
+**[Launch Asymmetric Races, Commanders and Buildcraft](docs/prototype-a3/README.md)** · [Rosters, upgrades and equipment](docs/prototype-a3/CATALOGUE.md) · [Rendered playtest and balance results](docs/prototype-a3/PLAYTEST.md)
+
+This branch opens A3. Start with Humans, Marshal, seed 42 and Midgame. A3 uses a separate v3 save. The [A2 guide](docs/prototype-a2/README.md) and original brief below remain available for comparison.
+
 # Prototype A — Backpack Clash
 Branch `prototype/a-backpack-clash`
 

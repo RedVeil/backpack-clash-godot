@@ -50,12 +50,16 @@ internal static class RunSaveValidation
             || new Mulberry32Rng(save.Seed).Seed != save.Seed || save.City.Map.Seed != save.Seed)
             throw new InvalidDataException("Invalid run identity or phase.");
 
-        if (config.IsClash) PrototypeA.ClashMatch.Parse(save.RunKey, save.Seed);
+        var match = config.IsClash ? PrototypeA.ClashMatch.Parse(save.RunKey, save.Seed) : null;
+        if (config.IsArmies && (match?.Player == null || match.Player != save.City.Kit?.Army ||
+            save.Battle is { } fight && (fight.Player.Kit?.Army != match.Player ||
+                fight.Enemy.Kit?.Army != (fight.Opponent.Source == OpponentSource.Mirror ? match.Player : match.Enemy))))
+            throw new InvalidDataException("Mismatched A3 armies.");
         var end = save.Wins == config.WinsToEnd ? RunEnd.WinCap :
             save.Losses == config.LossesToEnd ? RunEnd.LossCap : (RunEnd?)null;
         if (save.Wins < 0 || save.Wins > config.WinsToEnd || save.Losses < 0 || save.Losses > config.LossesToEnd
             || save.Round != save.Wins + save.Losses + 1 || save.Over != end.HasValue || save.EndReason != end
-            || save.Over && !settled || !save.Shop.Kinds.SequenceEqual(ShopCatalog.CatalogueShop(config).Kinds)
+            || save.Over && !settled || !save.Shop.Kinds.SequenceEqual(config.IsArmies ? PrototypeA.Armies.Cards(match!.Player!) : ShopCatalog.CatalogueShop(config).Kinds)
             || save.FreeLandUnlocks < 0 || save.FreeLandUnlocks > save.City.Map.Ownership.Length
             || save.Encountered.Length > save.Round - (build || settled ? 1 : 0)
             || !save.Encountered.All(SnapshotLibrary.ValidId)

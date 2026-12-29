@@ -21,7 +21,9 @@ public static class PlacementMutations
         PreparedProceduralTerritory prepared,
         GameConfigRoot config)
     {
-        var cost = BuildingCatalog.RequireBuilding(config, kind).Cost;
+        if (config.IsArmies && (city.Kit?.Army is not { } army || !PrototypeA.Armies.Cards(army).Contains(kind)))
+            return new PlacementMutationResult.Fail("roster");
+        var cost = PrototypeA.Armies.Price(config, city, kind);
         if (city.Gold < cost) return new PlacementMutationResult.Fail("gold");
         var blocked = PlacementRuntime.FootprintIssue(
             city.Buildings, city.Territory, kind, originX, originY, rot, prepared, config);

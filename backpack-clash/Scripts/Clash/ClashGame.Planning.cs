@@ -21,10 +21,6 @@ public partial class ClashGame
         CityReadout? Layout, int Land, int Credits, string? Caution);
     private Proposal? _preview;
     private string? _shopHover;
-    private static readonly string[] Cards =
-        ["farm", "market", "barracks", "archery", "stables", "workshop", "smithy", "academy", "temple",
-         "infirmary", "signal", "lookout", "quarry", "toll", "tower", "magicTower", "wall"];
-
     private void RefreshCity()
     {
         _layout = new(Run);
@@ -99,7 +95,15 @@ public partial class ClashGame
         if (next != null && cmd is PlaceBuildingCommand or MoveBuildingCommand)
             caution ??= DeploymentPreview.Inspect(next).FirstOrDefault(w => w.Risk is DeploymentRisk.Blocked or DeploymentRisk.Sealed)?.Message;
         _scroll = 0;
-        return _preview = new(cmd, quote, next, next == null ? null : new CityReadout(next), land, credits, caution);
+        var display = next;
+        // Allow comparison even if the purchase is unaffordable. Only the original
+        // validated state may be committed by Apply.
+        if (next == null && quote.Code is "insufficient-gold" or "gear" && cmd is UpgradeBuildingCommand or AdvanceSite)
+        {
+            var funded = Run with { City = Run.City with { Gold = 500 } };
+            display = (GameplayCommands.Execute(funded, cmd) as CommandResult.Success)?.Run;
+        }
+        return _preview = new(cmd, quote, next, display == null ? null : new CityReadout(display), land, credits, caution);
     }
 
     private void BoardClick()
@@ -146,8 +150,11 @@ public partial class ClashGame
         DrawBoard(preview);
         Box(0, 0, 1280, 64, Ink);
         Box(0, 0, 6, 64, Gold);
-        Text("CLASH   /   A2", 21, 28, 20, Gold);
-        Text($"Seed {_match.Seed}   ·   {_match.Difficulty}", 21, 49, 13, Muted);
+        var player = Kit.Army!;
+        var leader = Armies.Leader(player.Commander);
+        var rival = _match.Enemy!;
+        Text($"{player.Race}  /  {leader.Name}", 18, 27, 17, Livery(player.Race), 206);
+        Text($"Seed {_match.Seed}   ·   {_match.Difficulty}   ·   Info", 21, 49, 13, Muted);
         Text($"Round {Run.Round}", 238, 39, 20);
         for (int i = 0; i < 5; i++)
         {
@@ -157,17 +164,20 @@ public partial class ClashGame
         Text("W", 434, 27, 13, Mint);
         Text("L", 434, 48, 13, Red);
         var food = preview?.Layout?.Food.Summary ?? _layout.Food.Summary;
-        Text($"{Run.City.Gold:0} gold", 468, 40, 22, Gold);
+        Text($"{Run.City.Gold:0} gold", 468, 28, 20, Gold);
+        var income = (preview?.Layout ?? _layout).Buildings.Values.Where(b => b.GoldPulse > 0).Sum(b => b.GoldPulse / b.WaveSeconds);
+        Text($"+{income:0.##}g / sec", 468, 49, 13, Muted);
         Text($"{Run.FreeLandUnlocks} sector credits", 608, 39, 17, Blue);
         Text($"Food   {food.Allocated:0.#} / {food.Demand:0.#}", 780, 29, 18, food.Unsatisfied > 1e-6 ? Red : Mint);
-        Text($"{food.Unused:0.#} unused  ·  {(preview?.Layout == null ? "local supply" : "after edit")}", 780, 49, 13, Muted);
-        Text($"vs  {_match.Rival}", 984, 29, 17);
-        Text(Strategy(_match.Rival), 984, 49, 13, Muted);
+        Text($"{food.Available:0.#} capacity  ·  " + (food.Unsatisfied > .01 ? $"{food.Unsatisfied:0.#} short" :
+            preview?.Layout != null ? "after edit" : "local supply"), 780, 49, 13, Muted, 189);
+        Text($"vs {rival.Race}  /  {Armies.Leader(rival.Commander).Name}", 984, 29, 16, Red, 189);
+        Text($"{Strategy(_match.Rival)}   ·   Hover for traits", 984, 49, 13, Muted);
         Button("Menu", 1182, 14, 80, 36, Menu);
 
         Box(0, 64, 227, 589, Ink);
         Button("Build", 12, 72, 90, 34, () => TabMode(false), !_gear);
-        Button(Kit.Gifts.Length > 0 ? "Gear  +1" : "Gear", 108, 72, 106, 34, () => TabMode(true), _gear);
+        Button($"Gear  {Kit.Items.Length}" + (Kit.Gifts.Length > 0 ? "  +1" : ""), 108, 72, 106, 34, () => TabMode(true), _gear);
         if (_gear) DrawGear(preview);
         else { DrawShop(); DrawInspector(preview); }
         Box(0, 653, 1280, 67, Ink);
@@ -197,20 +207,32 @@ public partial class ClashGame
         }
         else if (_message.Length > 0) Notice(_message, Red);
         else if (_warnings.Count > 0) Notice($"{_warnings[0].BuildingId}   ·   {_warnings[0].Message}", Gold);
-        else if (food.Unsatisfied > 1e-6) Notice("Shortfall   ·   Move a farm closer or prioritize a producer.", Red);
+        else if (food.Unsatisfied > 1e-6) Notice("Shortfall   ·   Move food closer or prioritize a producer.", Red);
+        if (_mouse.Y < 64 && (_mouse.X < 228 || _mouse.X is > 974 and < 1175))
+            DrawTraits(_mouse.X < 228 ? leader : Armies.Leader(rival.Commander));
+    }
+
+    private void DrawTraits(Leader detail)
+    {
+        Box(247, 76, 700, 148, Ink, Livery(detail.Race));
+        Text($"{detail.Race}   /   {detail.Name}", 265, 105, 18, Livery(detail.Race));
+        Wrap(detail.Perk, 265, 133, 662);
+        Text(detail.Cost, 265, 181, 15, Red, 660);
+        Text("Exclusive    " + string.Join("   ·   ", detail.Unlocks.Select(k => _config.Buildings[k].Label)), 265, 207, 15, Gold);
     }
 
     private void DrawShop()
     {
         int row = 0;
-        foreach (var kind in Cards)
+        foreach (var kind in Run.Shop.Kinds)
         {
             var spec = _config.Buildings[kind];
-            int y = 115 + row++ * 27;
-            if (Button("", 14, y, 199, 25, () => { Cancel(); _tool = kind; }, kind == _tool)) _shopHover = kind;
+            int y = 113 + row++ * 25;
+            if (Button("", 14, y, 199, 24, () => { Cancel(); _tool = kind; }, kind == _tool)) _shopHover = kind;
             Icon(kind, new(36, y + 17), 0.30f, Mint);
             Text(spec.Label, 60, y + 18, 14, Accent(kind), 119);
-            Text($"{spec.Cost}", 180, y + 18, 14, spec.Cost <= Run.City.Gold ? Gold : Red);
+            var price = Armies.Price(_config, Run.City, kind);
+            Text($"{price}", 180, y + 18, 14, price <= Run.City.Gold ? Gold : Red);
         }
         Button($"Sector  {Price.Price}g", 14, 579, 116, 36, () => { Cancel(); _tool = "buy"; }, _tool == "buy");
         Button("Clear", 136, 579, 77, 36, () => { Cancel(); _tool = "clear"; }, _tool == "clear");
@@ -284,6 +306,16 @@ public partial class ClashGame
         // Draw tile overlays below miniatures and labels. Keep affected occupied cells visible.
         if (site != null)
             foreach (var c in SupportMap.Area(_config, site, Map.Width, Map.Height, proposal?.State?.City.Kit ?? Kit)) Mark(At(c), Gold, 1);
+        if (site != null && SupportMap.Family(_config, site.Kind) is "mine" or "hunter")
+        {
+            var terrain = proposal?.State?.City.Territory.Map ?? Map;
+            foreach (var c in SupportMap.TerrainArea(_config, site, terrain))
+                if (FullMapRuntime.MapTileAt(terrain, c) is { State: MapTileStateKind.Owned } tile &&
+                    (SupportMap.Family(_config, site.Kind) == "hunter" ? tile.Terrain is "forest" or "grass" or "fertile" &&
+                        PlacementRuntime.BuildingAt(proposal?.State?.City.Buildings ?? Run.City.Buildings, c.X, c.Y) == null
+                        : tile.Terrain is "mineral" or "rock"))
+                    Mark(At(c), Mint, 2);
+        }
         if (proposal?.Quote.Footprint is { } cells)
         {
             var color = !proposal.Quote.Legal ? Red : proposal.Caution != null || proposal.Land > 0 ? Gold : Mint;
@@ -315,11 +347,11 @@ public partial class ClashGame
             var readout = view.Buildings[pair.Key];
             var b = readout.Site;
             var pos = pair.Value;
-            Icon(b.Kind, pos, _size / (b.Kind == "keep" ? 27f : b.Kind == "wall" ? 34f : 39f), Mint);
+            Icon(b.Kind, pos, _size / (b.Kind == "keep" ? 27f : Armies.Wall(b.Kind) ? 34f : 39f), Mint);
             var shownKit = proposal?.State?.City.Kit ?? Kit;
             if (Equipment.Eligible(b.Kind))
             {
-                int n = shownKit.Level(b.Id);
+                int n = shownKit.Slots(_config, b);
                 for (int slot = 0; slot < n; slot++)
                 {
                     var dot = pos + new Vector2((slot - (n - 1) / 2f) * 9, -_size * 1.55f);
@@ -327,14 +359,15 @@ public partial class ClashGame
                     DrawCircle(dot, 3.2f, shownKit.At(b.Id, slot) == null ? Edge : Gold);
                 }
             }
-            if (!_labels || _size < 19 || b.Kind == "wall") continue;
+            if (!_labels || _size < 19 || Armies.Wall(b.Kind)) continue;
             var label = _config.Buildings[b.Kind].Label;
+            if (shownKit.Level(b.Id) > 1) label += shownKit.Level(b.Id) == 3 ? " III" : " II";
             if (readout.Consumer != null)
                 label += double.IsInfinity(readout.WaveSeconds) ? "  idle" : $"  {readout.Bonus.Wave}× {Wave(readout)}";
             if (b.Scarred) label = "! " + label;
             var col = b.Scarred || readout.Consumer?.Unsatisfied > 1e-6 ? Red : b.Id == focus ? Gold : Paper;
             var at = pos + new Vector2(0, _size * 0.71f);
-            while (labels.Any(l => Math.Abs(l.At.X - at.X) < 121 && Math.Abs(l.At.Y - at.Y) < 20))
+            while (labels.Any(l => Math.Abs(l.At.X - at.X) < 165 && Math.Abs(l.At.Y - at.Y) < 20))
                 at.Y += 21;
             labels.Add((label, at, col));
         }

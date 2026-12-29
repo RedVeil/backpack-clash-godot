@@ -29,7 +29,7 @@ public abstract record ConstructionCheck
 
 public sealed record ConstructionRequirements(
     IReadOnlyList<string>? AllowedTerrain = null,
-    MineralRequirement? Minerals = null);
+    MineralRequirement? Minerals = null, bool EmbedRock = false);
 
 public static class TerrainConstruction
 {
@@ -73,6 +73,7 @@ public static class TerrainConstruction
             var tile = index.TileAt(c.X, c.Y);
             if (tile is null)
                 return new ConstructionCheck.Fail(ConstructionIssueCode.NotOwned, $"tile {c.X},{c.Y} is not owned", c);
+            if (requirements.EmbedRock && tile.Value.Terrain == "rock") continue;
             var reason = BlockReason(table, tile.Value.Terrain, allowed, extraAllowed);
             if (reason is not null)
             {
@@ -121,7 +122,8 @@ public static class TerrainConstruction
         IReadOnlyList<string>? allowed = null;
         if (territory.ConstructionRules.TryGetValue(buildingId, out var rule))
             allowed = rule.AllowedTerrain;
-        return new ConstructionRequirements(allowed, mineRequirement);
+        return new ConstructionRequirements(allowed, mineRequirement,
+            territory.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.Version && buildingId is "mine" or "silo" or "vein");
     }
 
     private static TerrainBlockReasonKind? BlockReason(

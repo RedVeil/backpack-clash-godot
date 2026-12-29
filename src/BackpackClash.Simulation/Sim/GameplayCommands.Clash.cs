@@ -16,7 +16,15 @@ public static partial class GameplayCommands
         double invested = spec.UpgradeOf is { } parent
             ? run.Config.Buildings[parent].Cost + run.Config.Upgrades[parent].Single(u => u.Into == b.Kind).Cost
             : spec.Cost;
-        if (run.City.Kit is { } kit)
+        if (run.City.Kit is { Army: { } army } loadout)
+        {
+            string family = spec.UpgradeOf ?? b.Kind;
+            invested = PrototypeA.Armies.Price(run.Config, run.City, family);
+            if (spec.UpgradeOf != null)
+                invested += PrototypeA.Armies.Options(run.Config, run.City, family).Single(o => o.Into == b.Kind).Cost;
+            if (loadout.Level(b.Id) == 3) invested += PrototypeA.Armies.AdvanceCost(spec, army.Commander);
+        }
+        else if (run.City.Kit is { } kit)
             for (int level = 1; level < kit.Level(b.Id); level++) invested += PrototypeA.Equipment.LevelPrice(level);
         return Legal(new CommandQuote
         {

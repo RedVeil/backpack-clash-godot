@@ -47,12 +47,12 @@ public partial class ClashGame
         if (Held is not { } item) return null;
         if (Stow.HasPoint(_mouse) && item.Site != null) return new(item.Id, null);
         if (Selected is { } selected && Equipment.Eligible(selected.Kind))
-            for (int i = 0; i < Kit.Level(selected.Id); i++)
+            for (int i = 0; i < Kit.Slots(_config, selected); i++)
                 if (SlotBox(i).HasPoint(_mouse)) return new(item.Id, selected.Id, i);
         if (!Board.HasPoint(_mouse)) return null;
         var (x, y) = Cursor();
         if (PlacementRuntime.BuildingAt(Run.City.Buildings, x, y) is not { } b) return null;
-        int slot = Enumerable.Range(0, Kit.Level(b.Id)).FirstOrDefault(i => Kit.At(b.Id, i) == null);
+        int slot = Enumerable.Range(0, Kit.Slots(_config, b)).FirstOrDefault(i => Kit.At(b.Id, i) == null);
         return new(item.Id, b.Id, slot);
     }
 
@@ -119,20 +119,19 @@ public partial class ClashGame
             int level = Kit.Level(site);
             Text($"{_config.Buildings[target.Kind].Label}  #{site.Split('-')[^1]}", 992, 98, 21, Accent(target.Kind), 215);
             Text($"Lv {level}", 1213, 98, 16, Gold);
-            int limit = Equipment.SlotLimit(_config, target.Kind);
-            if (level < limit)
-                Button($"Open slot {level + 1}   ·   {Equipment.LevelPrice(level)}g", 992, 112, 270, 34, () => Apply(new LevelSite(site)));
-            else Text(limit < 3 ? $"Only {limit} distinct item type{(limit == 1 ? "" : "s")} for this site" : "ALL SLOTS OPEN",
-                993, 137, 14, Muted, 270);
+            var slots = Kit.Slots(_config, target);
+            int limit = _config.Buildings[target.Kind].UpgradeOf != null || _config.Upgrades.ContainsKey(target.Kind)
+                ? Equipment.SlotLimit(_config, target.Kind) : slots;
+            Text($"{slots} open   /   {limit} available" + (slots < limit ? "    ·    Advance in Build" : ""), 992, 135, 14, Muted, 270);
             for (int slot = 0; slot < limit; slot++)
             {
                 var rect = SlotBox(slot);
                 var item = Kit.At(site, slot);
                 var y = rect.Position.Y;
-                if (slot >= level)
+                if (slot >= slots)
                 {
                     Box(992, y, 270, 32, Ink, Edge);
-                    Center($"Level {slot + 1}", 992, y + 21, 270, 14, Muted);
+                    Center("Unlocks at level III", 992, y + 21, 270, 14, Muted);
                     continue;
                 }
                 bool aim = proposal?.Command is AssignItem a && a.Site == site && a.Slot == slot;
@@ -175,14 +174,16 @@ public partial class ClashGame
             {
                 Fits.Duelist => "Can target troops",
                 Fits.Support => "Support buildings",
-                Fits.Cavalry => "Stables family",
+                Fits.Cavalry => "Mounted troops",
+                Fits.Farm => "Farm or Hunter family",
+                Fits.Smith => "Smith or Foundry",
                 Fits.Ranged => "Ranged, except siege",
                 Fits.Melee => "Melee, except siege",
                 _ => spec.Fits.ToString()
             };
             string status = target != null && Kit.Has(target.Id, spec.Kind) ? "equipped here"
                 : $"{Run.City.Buildings.Count(b => Compatible(b, spec.Kind))} eligible";
-            Text($"{category}   ·   {status}", 993, 394, 14, Mint);
+            Text($"{category}   ·   {status}", 993, 394, 14, Mint, 270);
             Wrap(spec.Text, 993, 420, 270);
         }
         else
@@ -228,7 +229,7 @@ public partial class ClashGame
             }
             else
             {
-                Text(Role(target.Kind), 993, y, 14, Paper, 270);
+                Text(Role(target.Kind, Kit.Level(target.Id) == 3), 993, y, 14, Paper, 270);
                 y += 21;
                 var links = (proposal?.Layout ?? _layout).Support.Links.Where(l => l.Source == target.Id).ToArray();
                 Text($"Targets    {_layout.Support.Links.Where(l => l.Source == target.Id).Select(l => l.Target).Distinct().Count()}   ›   {links.Select(l => l.Target).Distinct().Count()}", 993, y, 14, Mint);
@@ -236,7 +237,7 @@ public partial class ClashGame
                 foreach (var link in links.Take(3)) { Text($"#{link.Target.Split('-')[^1]}    {BonusText(link)}", 993, y, 14, Paper); y += 21; }
             }
         }
-        else Wrap("Level sites for up to three slots. Gold dots mark equipped items. Switch to Build for support sources and food routes.", 993, 521, 270);
+        else Wrap("Level III opens a second slot. Gold dots mark equipped items. Switch to Build for support sources and food routes.", 993, 521, 270);
         if (Held is { } held && Board.HasPoint(_mouse))
             Tag(Equipment.Spec(held.Kind).Name, _mouse + new Vector2(0, -32), Mint);
     }

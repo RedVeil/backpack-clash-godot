@@ -17,7 +17,7 @@ public partial class ClashGame : Node2D
     private PreparedProceduralTerritory _prepared = null!;
     private RunAutosave _save = null!;
     private RunLoad _load = null!;
-    private ClashMatch _choice = new(42, Rival.Vanguard, Difficulty.Standard, Opening.Quick);
+    private ClashMatch _choice = new(42, Rival.Vanguard, Difficulty.Standard, Opening.Quick, new(Race.Humans, Commander.Marshal));
     private ClashMatch _match = null!;
     private ClashOpponent _opponent = null!;
     private readonly Node2D _ground = new() { ShowBehindParent = true };
@@ -40,17 +40,23 @@ public partial class ClashGame : Node2D
     public override void _Ready()
     {
         var root = Path.GetFullPath(ProjectSettings.GlobalizePath("res://../"));
-        _config = ClashRules.LoadBuildcraft(root);
+        _config = ArmyCatalogue.Load(root);
         _prepared = ProceduralTerritoryRules.Prepare(((TerritoryConfig.Procedural)_config.Territory!).Details,
             _config.Buildings);
-        _save = new(new DirectoryRunSaveStore(ProjectSettings.GlobalizePath("user://prototype-a/v2")), _config, _prepared);
+        _save = new(Tour ? new MemoryRunSaveStore() : new DirectoryRunSaveStore(ProjectSettings.GlobalizePath("user://prototype-a/v3")), _config, _prepared);
         _load = _save.Load();
-        if (_load.Run is { } run) _choice = ClashMatch.FromRun(run);
+        if (_load.Run is { } run)
+        {
+            _choice = ClashMatch.FromRun(run);
+            _enemyRace = _choice.Enemy!.Race;
+            _enemyLeader = _choice.Enemy.Commander;
+        }
         _message = _load.Message ?? "";
         AddChild(_ground);
         _ground.Draw += DrawGround;
         _mouse = GetLocalMousePosition();
         Engine.MaxFps = 60;
+        if (Tour) Playtest();
     }
 
     private void Start(bool resume)
@@ -58,7 +64,7 @@ public partial class ClashGame : Node2D
         if (!resume && _load.RequiresConfirmation && !_confirm)
         {
             _confirm = true;
-            _message = "Start again to replace the current Prototype A2 save.";
+            _message = "Start again to replace the current Prototype A3 save.";
             return;
         }
         var run = resume ? _load.Run! : _choice.Start(_config, _prepared);
@@ -96,7 +102,7 @@ public partial class ClashGame : Node2D
         _undo.Clear();
         Cancel();
         RefreshCity();
-        _gear = true;
+        _gear = false;
         _page = 0;
         _selected = Run.City.Buildings.FirstOrDefault(b => _config.Buildings[b.Kind].IsMilitary)?.Id;
         Frame();

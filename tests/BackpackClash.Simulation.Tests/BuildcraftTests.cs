@@ -187,7 +187,8 @@ public class BuildcraftTests
     [Fact]
     public void EveryCatalogueEntryCanBeAcquiredEquippedAndPersistedOnAnEligibleSite()
     {
-        Assert.Equal(Enum.GetValues<Gear>(), Equipment.Catalogue.Select(item => item.Kind));
+        Assert.Equal(Enum.GetValues<Gear>(), Equipment.All.Select(item => item.Kind));
+        Assert.Equal(Enum.GetValues<Gear>().Take(35), Equipment.Catalogue.Select(item => item.Kind));
         Assert.Equal(35, Equipment.Catalogue.Length);
         var run = Start(Opening.Empty);
         foreach (var spec in Equipment.Catalogue)

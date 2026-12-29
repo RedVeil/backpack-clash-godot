@@ -11,14 +11,25 @@ public enum Rival { Vanguard, Citadel, Legion, Guild, Siege }
 public enum Difficulty { Relaxed, Standard, Veteran }
 public enum Opening { Quick, Midgame, Empty, Twins, Volley, Orchard }
 
-public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, Opening Opening)
+public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, Opening Opening, Army? Player = null, Army? Enemy = null)
 {
-    public string Key => $"A/{Seed}/{Rival}/{Difficulty}/{Opening}";
+    public string Key => $"A/{Seed}/{Rival}/{Difficulty}/{Opening}" +
+        (Player == null ? "" : $"/{Player.Commander}/{Enemy!.Commander}");
 
     public static ClashMatch FromRun(RunState run) => Parse(run.RunKey, run.Seed);
 
     internal static ClashMatch Parse(string key, string seed)
     {
+        if (key.Split('/') is [_, _, _, _, _, var p, var e] &&
+            Enum.TryParse<Commander>(p, out var a) && Enum.IsDefined(a) &&
+            Enum.TryParse<Commander>(e, out var b) && Enum.IsDefined(b))
+        {
+            var options = Parse(string.Join('/', key.Split('/').Take(5)), seed) with
+            {
+                Player = new(Armies.Leader(a).Race, a), Enemy = new(Armies.Leader(b).Race, b)
+            };
+            if (options.Key == key) return options;
+        }
         if (key.Split('/') is ["A", var number, var enemy, var level, var start]
             && uint.TryParse(number, out uint value) && Mulberry32Rng.FormatSeed(value) == seed
             && Enum.TryParse<Rival>(enemy, out var rival) && Enum.IsDefined(rival)
@@ -33,8 +44,13 @@ public sealed record ClashMatch(uint Seed, Rival Rival, Difficulty Difficulty, O
 
     public RunState Start(GameConfigRoot config, PreparedProceduralTerritory prepared)
     {
+        if (config.IsArmies && (Player == null || Enemy == null))
+            return (this with { Player = Player ?? new(Race.Humans, Commander.Marshal), Enemy = Enemy ?? Army.Resolve(Seed) }).Start(config, prepared);
+        Player?.Validate();
+        Enemy?.Validate();
         var run = RunBootstrap.CreateProceduralRun(config, prepared, Mulberry32Rng.FormatSeed(Seed), Key)
             with { FreeLandUnlocks = 3 };
+        if (config.IsArmies) return ArmyPlans.Start(this, run with { FreeLandUnlocks = 1 });
         if (config.IsBuildcraft) return BuildcraftPlans.Start(this, run with { FreeLandUnlocks = 1 });
         if (Opening == Opening.Empty) return run;
         var k = run.City.Buildings[0];
@@ -172,7 +188,8 @@ public static class CityPlan
         {
             var tile = FullMapRuntime.MapTileAt(map, new(c.X, c.Y));
             if (tile == null || tile.Value.State == MapTileStateKind.Neutral ||
-                tile.Value.Terrain is "rock" or "water" ||
+                tile.Value.Terrain == "water" || tile.Value.Terrain == "rock" &&
+                !(run.Config.IsArmies && SupportMap.Family(run.Config, b.Kind) == "mine") ||
                 PlacementRuntime.BuildingAt(run.City.Buildings, c.X, c.Y) is { } obstacle && obstacle.Id != b.Id)
                 return null;
             if (tile.Value.State == MapTileStateKind.Locked)
@@ -181,7 +198,7 @@ public static class CityPlan
                 if (!pending.Contains(cell)) pending.Add(cell);
             }
         }
-        if (edit is PlaceBuildingCommand && run.City.Gold < spec.Cost +
+        if (edit is PlaceBuildingCommand && run.City.Gold < Armies.Price(run.Config, run.City, b.Kind) +
             Math.Max(0, pending.Count - run.FreeLandUnlocks) * run.Procedural.FullMap.Pricing.BasePrice)
             return null;
         while (pending.Count != 0)
@@ -210,7 +227,7 @@ public static class CityPlan
 
     public static RunState Extend(RunState run, string kind, int offsetX, int offsetY)
     {
-        if (run.City.Gold < run.Config.Buildings[kind].Cost) return run;
+        if (run.City.Gold < Armies.Price(run.Config, run.City, kind)) return run;
         var k = run.City.Buildings[0];
         var map = run.City.Territory.Map!;
         double unmet = kind == "farm" ? FoodNetwork.ForCity(run.Config, run.City).Allocation.Summary.Unsatisfied : 0;

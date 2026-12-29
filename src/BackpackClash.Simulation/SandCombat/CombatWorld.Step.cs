@@ -169,8 +169,9 @@ internal sealed partial class CombatWorld
         }
         if (_clash)
         {
-            if (u.Spec.Id == "pikeman" && target.Spec.Id is "heavyCav" or "lightCav" or "horseArcher") damage *= 2;
-            if (u.Spec.Id is "lightCav" or "heavyCav" && target.Spec.Role is Config.UnitRoleKind.Ranged or Config.UnitRoleKind.Siege) damage *= 1.7;
+            if (u.Spec.Role == Config.UnitRoleKind.AntiCav && Armies.Cavalry(target.Spec.Id)) damage *= 2;
+            if (Armies.Breaker(u.Spec.Id) && (Armies.Heavy(target.Spec.Id) || target.Kit.Armor >= 25)) damage *= 1.65;
+            if (Armies.Cavalry(u.Spec.Id) && u.Spec.AttackKind == Config.UnitAttackKind.Melee && target.Spec.Role is Config.UnitRoleKind.Ranged or Config.UnitRoleKind.Siege) damage *= 1.7;
         }
         if (u.Kit.Has(Gear.Poison))
         {

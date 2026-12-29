@@ -11,7 +11,8 @@ public enum Gear
     Plating, Axe, Poison, Explosive, Blade, Shield, Banner, Piercing, Hammer, Scope, Boots,
     Conscription, Elite, Drums, Rapid, Reserves, Alarm, LastStand,
     Armory, Forest, District, Isolation, Reach, Training, Rear,
-    Fertilizer, Irrigation, Furnace, Bazaar, Rations, Granary, Tax, Turret, Powder, Lance
+    Fertilizer, Irrigation, Furnace, Bazaar, Rations, Granary, Tax, Turret, Powder, Lance,
+    Office, Kitchen, Architects, Overtime, Spurs, Optics, Paths, Frontier
 }
 
 public enum Fits { Military, Duelist, Melee, Ranged, Support, Farm, Smith, Economy, Tower, Siege, Cavalry }
@@ -63,16 +64,29 @@ public static class Equipment
         new(Gear.Lance, "Shock Lance", Fits.Cavalry, 13, "First direct unit hit deals triple damage.")
     ];
 
-    public static ItemSpec Spec(Gear kind) => Catalogue[(int)kind];
-    public static bool Eligible(string kind) => kind is not ("keep" or "wall");
+    public static readonly ImmutableArray<ItemSpec> All =
+    [
+        .. Catalogue,
+        new(Gear.Office, "Recruitment Office", Fits.Military, 12, "+10% rate per adjacent economic site, up to 30%."),
+        new(Gear.Kitchen, "Field Kitchen", Fits.Economy, 14, "Adjacent troop sites use 1 less food. Max 2 from kitchens."),
+        new(Gear.Architects, "Master Plans", Fits.Military, 13, "+10 armor per building level. At III also gain +15% hit."),
+        new(Gear.Overtime, "Overtime", Fits.Farm, 11, "+65% gold rate. Lose 3 base food."),
+        new(Gear.Spurs, "Rider Spurs", Fits.Cavalry, 12, "+25% speed. +12% hit per adjacent food site, up to two."),
+        new(Gear.Optics, "Survey Lens", Fits.Tower, 12, "+4 tower range. Fire at 85% rate."),
+        new(Gear.Paths, "Marching Orders", Fits.Support, 10, "Adjacent troops move 20% faster. Maximum +40% from orders."),
+        new(Gear.Frontier, "Frontier Pay", Fits.Military, 11, "+4% hit per acquired sector up to +24%.")
+    ];
+
+    public static ItemSpec Spec(Gear kind) => All[(int)kind];
+    public static bool Eligible(string kind) => kind != "keep" && !Armies.Wall(kind);
     public static int LevelPrice(int level) => level == 1 ? 12 : 20;
     // Avoid selling an empty level that can never be used under the one-of-each rule.
     public static int SlotLimit(GameConfigRoot config, string kind) =>
-        Catalogue.Where(item => FitsSite(config, kind, item.Kind)).Take(3).Count();
+        (config.IsArmies ? All : Catalogue).Where(item => FitsSite(config, kind, item.Kind)).Take(config.IsArmies ? 2 : 3).Count();
 
     public static bool FitsSite(GameConfigRoot config, string kind, Gear gear)
     {
-        if (!Eligible(kind)) return false;
+        if (!Eligible(kind) || !config.IsArmies && (int)gear >= Catalogue.Length) return false;
         var b = config.Buildings[kind];
         var unit = b.Spawns == null ? null : config.Units[b.Spawns];
         var family = b.UpgradeOf ?? b.Id;
@@ -82,12 +96,12 @@ public static class Equipment
             Fits.Duelist => unit?.TargetsUnits == true,
             Fits.Melee => unit is { AttackKind: UnitAttackKind.Melee, Role: not UnitRoleKind.Siege },
             Fits.Ranged => unit is { AttackKind: UnitAttackKind.Ranged, Role: not UnitRoleKind.Siege },
-            Fits.Cavalry => family == "stables",
-            Fits.Siege => family == "workshop",
+            Fits.Cavalry => unit != null && Armies.Cavalry(unit.Id),
+            Fits.Siege => unit?.Role == UnitRoleKind.Siege,
             Fits.Tower => b.IsTower,
             Fits.Economy => b.IsEco,
-            Fits.Farm => family == "farm",
-            Fits.Smith => family == "smithy",
+            Fits.Farm => family is "farm" or "hunter" or "mushroom",
+            Fits.Smith => family is "smithy" or "forge",
             Fits.Support => b.Category == BuildingCategory.Support,
             _ => false
         };
@@ -99,6 +113,11 @@ public static class Equipment
 public sealed record Loadout(ImmutableArray<Item> Items, ImmutableArray<SiteLevel> Levels,
     ImmutableArray<Offer?> Offers, ImmutableArray<Gear> Gifts, int Round, int Rolls)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Army? Army { get; init; }
+    public int Slots(GameConfigRoot config, PlacedBuilding site) => Army == null ? Level(site.Id) :
+        Math.Min(Level(site.Id) == 3 ? 2 : 1, Equipment.SlotLimit(config, site.Kind));
+
     public static readonly Loadout Empty = new([], [], [], [], 0, 0);
     public int Level(string id) => Levels.FirstOrDefault(l => l.Id == id)?.Level ?? 1;
     public Item? At(string site, int slot) => Items.FirstOrDefault(i => i.Site == site && i.Slot == slot);
@@ -108,7 +127,7 @@ public sealed record Loadout(ImmutableArray<Item> Items, ImmutableArray<SiteLeve
     {
         Items = [.. Items.Select(i => i.Site == site && (upgrade == null || !Equipment.FitsSite(config, upgrade, i.Kind))
             ? i with { Site = null, Slot = 0 } : i)],
-        Levels = upgrade == null ? Levels.RemoveAll(l => l.Id == site) : Levels
+        Levels = upgrade == null ? Levels.RemoveAll(l => l.Id == site) : Army == null ? Levels : Levels.Add(new(site, 2))
     };
 
     public Loadout Deal(GameConfigRoot config, CityState city, int round, bool reroll = false)
@@ -122,7 +141,9 @@ public sealed record Loadout(ImmutableArray<Item> Items, ImmutableArray<SiteLeve
         if (reroll) excluded.UnionWith(Gifts);
         bool Useful(Gear g) => city.Buildings.Any(b => Equipment.FitsSite(config, b.Kind, g) && !Has(b.Id, g));
         // Seeded permutation. Prefer immediately usable choices but leave room to plan a pivot.
-        var pool = Equipment.Catalogue.Select(c => c.Kind).Where(g => !excluded.Contains(g))
+        var roster = Army == null ? null : config.BuildingKindOrder.Where(k => Armies.Allows(Army, config, k)).ToArray();
+        var pool = (Army == null ? Equipment.Catalogue : Equipment.All).Select(c => c.Kind)
+            .Where(g => !excluded.Contains(g) && (roster == null || roster.Any(k => Equipment.FitsSite(config, k, g))))
             .OrderBy(_ => rng.NextUint32()).ToList();
         Gear Take(bool prefer)
         {
@@ -146,8 +167,18 @@ public sealed record Loadout(ImmutableArray<Item> Items, ImmutableArray<SiteLeve
             Levels.Select(l => l.Id).Distinct().Count() != Levels.Length ||
             Levels.Any(l => !ids.TryGetValue(l.Id, out var b) || !Equipment.Eligible(b.Kind) || l.Level is < 2 or > 3))
             throw new SnapshotValidationException("Invalid equipment levels or shop.");
+        if (config.IsArmies != (Army != null))
+            throw new SnapshotValidationException("Missing or unexpected army.");
+        if (Army != null)
+        {
+            Army.Validate();
+            foreach (var b in city.Buildings)
+                if (!Armies.Allows(Army, config, b.Kind) || (config.Buildings[b.Kind].UpgradeOf == null) != (Level(b.Id) == 1) ||
+                    b.Kind != "keep" && !b.Id.StartsWith(SupportMap.Family(config, b.Kind) + "-", StringComparison.Ordinal))
+                    throw new SnapshotValidationException("Invalid branch or level.");
+        }
         var kinds = Offers.OfType<Offer>().Select(o => o.Kind).Concat(Gifts).ToArray();
-        if (kinds.Any(g => !Enum.IsDefined(g)) || kinds.Distinct().Count() != kinds.Length)
+        if (kinds.Any(g => !Enum.IsDefined(g) || !config.IsArmies && (int)g >= Equipment.Catalogue.Length) || kinds.Distinct().Count() != kinds.Length)
             throw new SnapshotValidationException("Invalid item offers.");
         var occupied = new HashSet<(string, int)>();
         var equipped = new HashSet<(string, Gear)>();
@@ -157,7 +188,7 @@ public sealed record Loadout(ImmutableArray<Item> Items, ImmutableArray<SiteLeve
             if (item.Id != ++serial || !Enum.IsDefined(item.Kind) || item.Slot < 0 ||
                 (item.Site == null ? item.Slot != 0 :
                 !ids.TryGetValue(item.Site, out var b) || !Equipment.FitsSite(config, b.Kind, item.Kind) ||
-                item.Slot >= Level(item.Site) || !occupied.Add((item.Site, item.Slot)) || !equipped.Add((item.Site, item.Kind))))
+                item.Slot >= Slots(config, b) || !occupied.Add((item.Site, item.Slot)) || !equipped.Add((item.Site, item.Kind))))
                 throw new SnapshotValidationException("Invalid item identity, slot or compatibility.");
         }
     }

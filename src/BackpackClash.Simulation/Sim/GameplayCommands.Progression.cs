@@ -132,7 +132,7 @@ public static partial class GameplayCommands
     private static RunState BeginBuildPhase(RunState run) => run with
     {
         City = LockBuildings(run.City),
-        Shop = ShopCatalog.CatalogueShop(run.Config),
+        Shop = run.Config.IsArmies ? run.Shop : ShopCatalog.CatalogueShop(run.Config),
         Phase = GameplayPhase.Build,
         Commitment = null,
         Settlement = null,

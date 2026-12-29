@@ -6,25 +6,26 @@ using BackpackClash.Simulation.Territory;
 namespace BackpackClash.Simulation.PrototypeA;
 
 public sealed record Bonus(string Source, string Target, int Armor = 0, int Haste = 0, int Food = 0, int Power = 0,
-    int Gold = 0, int Reach = 0, int Regen = 0, int Signals = 0, Gear? Item = null);
+    int Gold = 0, int Reach = 0, int Regen = 0, int Signals = 0, Gear? Item = null, int Relief = 0, int Speed = 0);
 
 public sealed record Support(int Armor, int Haste, int Food, int Power, int Gold = 0, int Reach = 0,
-    int Regen = 0, int Signals = 0, ulong Items = 0)
+    int Regen = 0, int Signals = 0, ulong Items = 0, int Relief = 0, int Speed = 0,
+    double Recruitment = 1, double Vitality = 1, double Impact = 1, double Movement = 1, int Batch = 1)
 {
     public const int ArmorCap = 70, HasteCap = 80, PowerCap = 40;
     public static readonly Support None = new(0, 0, 0, 0);
     public bool Has(Gear kind) => (Items & (1UL << (int)kind)) != 0;
     public double Reduction => Armor / (100d + Armor);
-    public double Rate => (1 + Haste / 100d) / Factor(Gear.Elite, 1.35) / Factor(Gear.Drums, 2.5) * Factor(Gear.Turret, 2);
-    public double Attack => (1 + Power / 100d) * Factor(Gear.Elite, 1.4) * Factor(Gear.Conscription, .65) * Factor(Gear.Banner, .9);
+    public double Rate => Recruitment * Factor(Gear.Optics, .85) * (1 + Haste / 100d) / Factor(Gear.Elite, 1.35) / Factor(Gear.Drums, 2.5) * Factor(Gear.Turret, 2);
+    public double Attack => Impact * (1 + Power / 100d) * Factor(Gear.Elite, 1.4) * Factor(Gear.Conscription, .65) * Factor(Gear.Banner, .9);
     public double StructureHit => Factor(Gear.Hammer, 1.8) * Factor(Gear.Powder, 1.75);
     public double UnitHit => Factor(Gear.Hammer, .9);
     public double BuildingDamage(UnitDefinition adjusted) =>
         adjusted.Damage * StructureHit * (adjusted.Role == UnitRoleKind.Siege ? 2 : 1);
     public double TowerDamage(BuildingDefinition tower, bool scarred, double yield) =>
         (scarred ? Math.Floor((tower.Damage ?? 0) * yield) : tower.Damage ?? 0) * TowerHit;
-    public double TowerHit => Factor(Gear.Turret, .7);
-    public int Wave => (Has(Gear.Conscription) ? 2 : 1) * (Has(Gear.Drums) ? 3 : 1);
+    public double TowerHit => Impact * Factor(Gear.Turret, .7);
+    public int Wave => Batch * (Has(Gear.Conscription) ? 2 : 1) * (Has(Gear.Drums) ? 3 : 1);
     public int Delivery => Has(Gear.Granary) ? 3 : 0;
     private double Factor(Gear kind, double amount) => Has(kind) ? amount : 1;
 
@@ -34,8 +35,8 @@ public sealed record Support(int Armor, int Haste, int Food, int Power, int Gold
         return unit with
         {
             Damage = unit.Damage * Attack,
-            Hp = unit.Hp * Factor(Gear.Conscription, .65) * Factor(Gear.Elite, 1.6) * Factor(Gear.Boots, .9) * Factor(Gear.Powder, .75),
-            Speed = unit.Speed * Factor(Gear.Plating, .8) * Factor(Gear.Boots, 1.45),
+            Hp = unit.Hp * Vitality * Factor(Gear.Conscription, .65) * Factor(Gear.Elite, 1.6) * Factor(Gear.Boots, .9) * Factor(Gear.Powder, .75),
+            Speed = unit.Speed * Movement * Factor(Gear.Spurs, 1.25) * (1 + Speed / 100d) * Factor(Gear.Plating, .8) * Factor(Gear.Boots, 1.45),
             Interval = unit.Interval * Factor(Gear.Scope, 1.2),
             AttackRange = unit.AttackRange + reach,
             AcquisitionRange = unit.AcquisitionRange + reach
@@ -44,7 +45,7 @@ public sealed record Support(int Armor, int Haste, int Food, int Power, int Gold
 }
 
 /// <summary>Always resolve in city coordinates, before projecting the right side into the field.</summary>
-public sealed class SupportMap
+public sealed partial class SupportMap
 {
     private readonly Dictionary<string, Support> _totals = [];
     private readonly List<Bonus> _links = [];
@@ -56,6 +57,7 @@ public sealed class SupportMap
     public static IReadOnlyList<GridCoord> Area(GameConfigRoot config, PlacedBuilding source, int width, int height, Loadout? kit = null)
     {
         int extra = kit?.Has(source.Id, Gear.Reach) == true ? 2 : 0;
+        if (kit?.Army != null && kit.Level(source.Id) == 3 && config.Buildings[source.Kind].Category == BuildingCategory.Support) extra++;
         if (source.Kind == "academy")
         {
             var (dx, dy) = FootprintGeometry.FacingDelta(source.Rot);
@@ -70,6 +72,8 @@ public sealed class SupportMap
         }
         int range = Family(config, source.Kind) switch
         {
+            "house" or "drum" or "pit" or "guild" or "mine" => 2,
+            "forge" or "shaman" => 3,
             "smithy" => 1,
             "temple" => source.Kind == "warShrine" ? 5 : 3,
             "lookout" or "infirmary" or "quarry" => 3,
@@ -88,7 +92,9 @@ public sealed class SupportMap
             Math.Min(Support.HasteCap, old.Haste + bonus.Haste), old.Food + bonus.Food,
             Math.Min(Support.PowerCap, old.Power + bonus.Power), Math.Min(4, old.Gold + bonus.Gold),
             Math.Min(4, old.Reach + bonus.Reach), Math.Min(6, old.Regen + bonus.Regen),
-            Math.Min(2, old.Signals + bonus.Signals), old.Items);
+            Math.Min(2, old.Signals + bonus.Signals), old.Items,
+            Math.Min(2, old.Relief + bonus.Relief), Math.Min(40, old.Speed + bonus.Speed),
+            old.Recruitment, old.Vitality, old.Impact, old.Movement, old.Batch);
     }
 
     public SupportMap(GameConfigRoot config, CityState city)
@@ -96,9 +102,11 @@ public sealed class SupportMap
         if (!config.IsClash) return;
         var map = city.Territory.Map!;
         var kit = city.Kit;
+        if (kit?.Army != null) Districts(config, city, kit, kit.Army);
         foreach (var source in city.Buildings)
         {
             if (config.Buildings[source.Kind].Category != BuildingCategory.Support) continue;
+            if (Family(config, source.Kind) is "house" or "forge" or "drum" or "pit" or "guild" or "shaman") continue;
             var area = Area(config, source, map.Width, map.Height, kit).ToHashSet();
             int stone = source.Kind == "quarry" ? Math.Min(4, area.Count(c =>
                 FullMapRuntime.MapTileAt(map, c)?.Terrain is "rock" or "mineral")) : 0;
@@ -129,6 +137,10 @@ public sealed class SupportMap
                     "quarry" => new(source.Id, b.Id, Armor: 6 * stone),
                     _ => new(source.Id, b.Id, Food: 4)
                 };
+                if (kit?.Army != null && kit.Level(source.Id) == 3)
+                    bonus = bonus with { Armor = bonus.Armor > 0 ? bonus.Armor + 10 : 0,
+                        Food = bonus.Food > 0 ? bonus.Food + 2 : 0, Haste = bonus.Haste > 0 ? bonus.Haste + 10 : 0,
+                        Power = bonus.Power > 0 ? bonus.Power + 10 : 0 };
                 Add(bonus);
                 if (kit?.Has(source.Id, Gear.Furnace) == true)
                     Add(new(source.Id, b.Id, Power: 15, Item: Gear.Furnace));
@@ -157,6 +169,12 @@ public sealed class SupportMap
                 var link = new Bonus(b.Id, b.Id, Item: item.Kind);
                 var value = item.Kind switch
                 {
+                    Gear.Office => link with { Haste = Math.Min(30, 10 * adjacent.Count(a => config.Buildings[a.Kind].IsEco)) },
+                    Gear.Architects => link with { Armor = 10 * kit.Level(b.Id), Power = kit.Level(b.Id) == 3 ? 15 : 0 },
+                    Gear.Overtime => link with { Haste = 65, Food = -3 },
+                    Gear.Spurs => link with { Power = Math.Min(24, 12 * adjacent.Count(a => config.Food!.Producers.GetValueOrDefault(a.Kind)?.Capacity > 0)) },
+                    Gear.Optics => link with { Reach = 4 },
+                    Gear.Frontier => link with { Power = Math.Min(24, map.Acquired / 9 * 4) },
                     Gear.Plating => link with { Armor = 32 },
                     Gear.Forest => link with { Power = Math.Min(30, 6 * Terrain(1, "forest")) },
                     Gear.District => link with { Haste = Math.Min(36, 12 * military.Length) },
@@ -171,6 +189,10 @@ public sealed class SupportMap
                     _ => null
                 };
                 if (value != null) Add(value);
+                if (item.Kind is Gear.Kitchen or Gear.Paths)
+                    foreach (var m in military)
+                        Add(item.Kind == Gear.Kitchen ? new(b.Id, m.Id, Relief: 1, Item: item.Kind)
+                            : new(b.Id, m.Id, Speed: 20, Item: item.Kind));
                 if (item.Kind == Gear.Armory)
                     transfers.AddRange(military.Select(m => (b.Id, m.Id)));
             }

@@ -3,6 +3,7 @@ using BackpackClash.Simulation.PrototypeA;
 namespace BackpackClash.Simulation.Sim;
 
 public abstract record GearCommand : GameplayCommand;
+public sealed record AdvanceSite(string Site) : GearCommand;
 public sealed record LevelSite(string Site) : GearCommand;
 public sealed record AssignItem(int ItemId, string? Site, int Slot = 0) : GearCommand;
 public sealed record TakeItem(int Index, Gear Expected, bool Free = false) : GearCommand;
@@ -24,7 +25,16 @@ public static partial class GameplayCommands
         Offer? OfferAt(int index) => index >= 0 && index < kit.Offers.Length ? kit.Offers[index] : null;
         switch (command)
         {
+            case AdvanceSite advance:
+                target = advance.Site;
+                if (kit.Army == null || kit.Level(target) != 2 || FindBuilding(run, target) is not { } siteII ||
+                    run.Config.Buildings[siteII.Kind].UpgradeOf == null)
+                    return Error("Choose a branch before advancing once to III.");
+                cost = Armies.AdvanceCost(run.Config.Buildings[siteII.Kind], kit.Army.Commander);
+                kit = kit with { Levels = kit.Levels.RemoveAll(x => x.Id == target).Add(new(target, 3)) };
+                break;
             case LevelSite l:
+                if (run.Config.IsArmies) return Error("Specialize and advance to III for a second slot.");
                 target = l.Site;
                 if (FindBuilding(run, l.Site) is not { } b || !Equipment.Eligible(b.Kind))
                     return Error("This site cannot hold equipment.");
@@ -44,7 +54,7 @@ public static partial class GameplayCommands
                 {
                     if (FindBuilding(run, a.Site) is not { } site || !Equipment.FitsSite(run.Config, site.Kind, item.Kind))
                         return Error($"Requires {Equipment.Spec(item.Kind).Fits}.");
-                    if (a.Slot < 0 || a.Slot >= kit.Level(a.Site)) return Error("Level up to unlock this slot.");
+                    if (a.Slot < 0 || a.Slot >= kit.Slots(run.Config, site)) return Error("Level up to unlock this slot.");
                     if (kit.On(a.Site).Any(i => i.Kind == item.Kind && i.Id != item.Id))
                         return Error("One copy of each item per site.");
                     if (kit.At(a.Site, a.Slot) is { } prior && prior.Id != item.Id)

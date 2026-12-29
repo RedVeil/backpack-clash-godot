@@ -63,10 +63,12 @@ public sealed class FoodNetwork
             {
                 index ??= Terrain.GetValue(city.Territory, TerritoryParcelGeometry.BuildOccupancyIndex);
                 var profile = TerrainFootprint.FootprintProfile(index, [.. b.Cells.Select(c => new Coord(c.X, c.Y))]);
-                sources.Add(new(b.Id, producer.Capacity + (support?[b.Id].Food ?? 0), TerrainFootprint.FoodProductionBonus(table, profile), producer.Range + (support?[b.Id].Delivery ?? 0)));
+                sources.Add(new(b.Id, Math.Max(0, producer.Capacity + (support?[b.Id].Food ?? 0)),
+                    config.IsArmies && PrototypeA.SupportMap.Family(config, b.Kind) != "farm" ? 0 : TerrainFootprint.FoodProductionBonus(table, profile), producer.Range + (support?[b.Id].Delivery ?? 0)));
             }
             else if (rules.Demands.TryGetValue(b.Kind, out var demand))
-                targets.Add(new(b.Id, support?[b.Id].Has(PrototypeA.Gear.Rations) == true ? Math.Max(1, demand - 2) : demand, b.Priority));
+                targets.Add(new(b.Id, support == null ? demand : Math.Max(1, demand - support[b.Id].Relief -
+                    (support[b.Id].Has(PrototypeA.Gear.Rations) ? 2 : 0)), b.Priority));
             else continue;
             spatial.Add(SpatialBuilding.From(b, config));
         }

@@ -8,7 +8,7 @@ namespace BackpackClash.Clash;
 public partial class ClashGame
 {
     private readonly IsometricGrid _grid = new();
-    private Vector2 Origin => _pan + (_menu ? new Vector2(365, 404) :
+    private Vector2 Origin => _pan + (_menu ? new Vector2(284, 308) :
         Playback == null ? new Vector2(600, 352) : new Vector2(640, 361));
 
     private Vector2 At(double x, double y) => Origin + new Vector2(
@@ -90,10 +90,12 @@ public partial class ClashGame
 
     private Color Accent(string kind) => SupportMap.Family(_config, kind) switch
     {
-        "farm" or "market" => new("cee680"), "smithy" => new("ffac73"),
+        "hunter" or "scrap" or "mushroom" or "mine" or "farm" or "market" => new("cee680"), "smithy" => new("ffac73"),
         "infirmary" => new("ffaba3"), "signal" => new("bfb4ff"), "lookout" => Blue,
         "quarry" => new("bdbcc8"), "toll" or "temple" => Gold, "academy" => new("d1b3ff"), "keep" => Paper,
-        "tower" or "magicTower" or "wall" => Blue, _ => Mint
+        "tower" or "magicTower" or "wall" or "watch" or "fence" or "stoneWall" or "guardTower" or "cannonTower" => Blue,
+        "forge" or "guild" or "house" => Gold, "drum" or "pit" or "shaman" => new("ffac73"),
+        "hall" or "rifle" or "engine" => new("b8c2fa"), "hut" or "pens" or "throwers" or "yard" => new("ffc18b"), _ => Mint
     };
 
     // Architectural miniatures share a local coordinate system across the board, shop and battle.
@@ -137,6 +139,60 @@ public partial class ClashGame
                 Line(-5, 10, -5,19, Ink, 6);
                 Flag(0,-66);
                 break;
+            case "house":
+                Turret(-9,0,15,12,amber);
+                Turret(9,6,14,10,roof);
+                Line(13,2,13,9,wood,5);
+                break;
+            case "mine":
+                Block(0,4,26,16,Muted,Paper);
+                Block(-8,7,13,12,wood,Gold);
+                Line(-13,10,-13,1,Ink,10);
+                Line(-14,8,-4,17,wood,2);
+                Line(-9,5,1,14,wood,2);
+                Poly(Gold, Diamond(V(9,-15),9*scale));
+                break;
+            case "mushroom":
+                Block(0,2,26,6,wood,Edge);
+                for (int i = -1; i <= 1; i++)
+                {
+                    float y = i == 0 ? -33 : -15;
+                    Line(i*15,1,i*15,y,stone,7);
+                    DrawCircle(V(i*15,y),11*scale,i == 0 ? Red : amber);
+                    DrawCircle(V(i*15-3,y-3),3*scale,Paper);
+                }
+                break;
+            case "hall": case "rifle": case "guardTower": case "engine": case "cannonTower": case "guild":
+                bool tower = family is "guardTower" or "cannonTower";
+                int h = tower ? 41 : 23;
+                Block(0,4,26,h,Muted,Ink);
+                Block(0,3-h,27,6,stone,roof);
+                Block(-7,-h,11,11,Muted,Gold);
+                Line(-11,7,-11,-6,Ink,8);
+                if (family is "engine" or "cannonTower" or "rifle")
+                {
+                    Line(5,-h-7,29,-h-18,Ink,9);
+                    Line(5,-h-9,28,-h-20,Muted,4);
+                    Line(20,-h-18,23,-h-12,Gold,3);
+                }
+                else Flag(11,-h);
+                break;
+            case "drum": case "pit": case "shaman": case "throwers": case "pens":
+            case "hunter": case "hut": case "yard": case "scrap": case "watch":
+                var hide = family == "hunter" ? new Color("60856b") : new Color("ba613e");
+                Block(0,4,26,family == "watch" ? 34 : 11,wood,hide);
+                int top = family == "watch" ? -30 : -7;
+                Poly(hide, V(-28,top), V(-5,top-32), V(2,top+14));
+                Poly(hide.Darkened(.35f), V(2,top+14), V(-5,top-32), V(28,top));
+                Poly(Ink, V(-9,top+10), V(-5,top-7), V(1,top+15));
+                Line(-15,top-31,8,top-15,stone,3);
+                Line(6,top-33,-15,top-12,stone,3);
+                if (family == "pens" || family == "hunter") Line(18,3,28,-16,Paper,5);
+                if (family == "drum" || family == "pit") Block(16,6,13,17,wood,Gold);
+                if (family == "shaman" || family == "watch") Flag(0,top-29);
+                if (family == "scrap" || family == "yard") DrawCircle(V(16,-5),10*scale,Gold);
+                if (family == "throwers") Line(15,9,23,-34,Paper,3);
+                break;
             case "infirmary":
                 Block(0, 3, 26, 22, stone, Paper);
                 Line(-10,-19,10,-19,Red,5);
@@ -165,7 +221,11 @@ public partial class ClashGame
                 Block(11, 0, 12, 16, Edge, Muted);
                 Block(-5, 8, 11, 13, Muted, stone);
                 break;
-            case "wall":
+            case "fence":
+                for (int i=-2; i<=2; i++) Line(i*7,4,i*7,-14,wood,5);
+                Line(-16,-2,16,-7,stone,3);
+                break;
+            case "stoneWall": case "wall":
                 Block(0,2,18,18,stone,stone.Lightened(0.2f));
                 Block(-10,0,5,21,stone,Paper);
                 Block(10,0,5,21,stone,Paper);
@@ -198,6 +258,9 @@ public partial class ClashGame
                 Line(-12,10,8,-20,Paper,4);
                 Line(12,10,-8,-20,Paper,4);
                 break;
+            case "forge":
+                Block(-10,1,12,38,Muted,amber);
+                goto case "smithy";
             case "smithy":
                 Block(0,3,23,20,wood,stone);
                 Block(8,-7,9,36,stone,Ink);

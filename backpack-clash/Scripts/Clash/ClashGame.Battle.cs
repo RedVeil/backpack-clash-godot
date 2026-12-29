@@ -68,6 +68,8 @@ public partial class ClashGame
             var pos = At(b.Cells.Average(c => c.X), b.Cells.Average(c => c.Y));
             var team = Team(b.Side);
             Icon(b.Kind, pos, _size / (b.Kind == "keep" ? 24 : 36), team);
+            if (b.Side == BattleSide.Enemy) Poly(Red, pos + new Vector2(-4, 0), pos + new Vector2(4, 0), pos + new Vector2(0, 7));
+            else Poly(Mint, Diamond(pos, 5));
             if (b.Hp < b.MaxHp) Bar(pos + new Vector2(0, -1.6f * _size), b.Hp / b.MaxHp, 36, team);
             if (b.Output != null) Bar(pos + new Vector2(0, 0.65f * _size), b.Cycle, 28, Gold, 3);
         }
@@ -76,7 +78,9 @@ public partial class ClashGame
         {
             if (site == null) return "";
             var kit = p.PreparedBattle.Cities[(int)side].Kit!;
-            return $"#{site.Split('-')[^1]}  ·  Lv {kit.Level(site)}    " +
+            var city = p.PreparedBattle.Cities[(int)side];
+            var def = _config.Buildings[city.Buildings.Single(s => s.Id == site).Kind];
+            return $"{kit.Army!.Race}  /  {Armies.Leader(kit.Army.Commander).Name}    ·    {def.Label} #{site.Split('-')[^1]}  ·  Lv {kit.Level(site)}    " +
                 string.Join("   /   ", kit.On(site).Select(i => Equipment.Spec(i.Kind).Name));
         }
         foreach (var u in frame.Units.Where(u => u.Alive).OrderBy(u => u.Cell.Y + u.Cell.X))
@@ -91,8 +95,10 @@ public partial class ClashGame
             {
                 loadout = Items(u.Side, stats.Origin) + (stats.Poison > 0 ? $"    Poison ×{stats.Poison}" : "") +
                     (stats.LastStand ? "    Last Stand active" : "") + (stats.Revived ? "    Revived" : "");
-                double hit = _config.Units[u.Kind].Role == UnitRoleKind.Siege || u.Intent == "assault" ? stats.StructureHit : stats.Hit;
-                hover = $"{_config.Units[u.Kind].Label}  ·  {u.Hp:0}/{u.MaxHp:0.#} HP  ·  {hit:0.#} hit  ·  " +
+                var kit = stats.Gear;
+                loadout += $"    ·    {kit.Armor} armor    +{kit.Power}% hit    +{kit.Haste}% rate";
+                double hit = u.TargetKey?.StartsWith("b:") == true || !_config.Units[u.Kind].TargetsUnits ? stats.StructureHit : stats.Hit;
+                hover = $"{_config.Units[u.Kind].Label}  ·  {u.Hp:0.#}/{u.MaxHp:0.#} HP  ·  {hit:0.#} hit  ·  " +
                     $"{stats.Interval:0.##}s  ·  reach {stats.Range}  ·  {stats.Speed:0.#} tiles/s  ·  blocks {stats.Reduction:0%}  ·  {u.Intent} {u.Target}";
             }
         }
@@ -144,7 +150,7 @@ public partial class ClashGame
         {
             Box(214, 572, 852, 56, Ink, Edge);
             Center(hover, 225, 595, 830, 15);
-            Center(loadout ?? "Headquarters", 225, 616, 830, 14, Gold);
+            Center(loadout ?? (Armies.Wall(building?.Kind ?? "") ? "Fortification" : "Headquarters"), 225, 616, 830, 14, Gold);
         }
         Box(0, 0, 1280, 65, Ink);
         foreach (var side in Enum.GetValues<BattleSide>())
@@ -152,12 +158,14 @@ public partial class ClashGame
             var keep = frame.Buildings.Single(b => b.Side == side && b.Kind == "keep");
             int x = side == BattleSide.Player ? 24 : 908;
             var count = frame.Units.Count(u => u.Side == side && u.Alive);
-            Text(side == BattleSide.Player ? "YOUR KEEP" : _match.Rival.ToString().ToUpperInvariant(), x, 28, 17, Team(side));
+            var army = p.PreparedBattle.Cities[(int)side].Kit!.Army!;
+            Text((side == BattleSide.Player ? "You  /  " : "Foe  /  ") + army.Race, x, 27, 16, Team(side));
+            Text(Armies.Leader(army.Commander).Name + "   ·   Info", x, 61, 12, Muted, 156);
             Text($"{keep.Hp:0} HP     ·     {count} in field", x + 141, 28);
             Bar(new(x + 170, 41), keep.Hp / keep.MaxHp, 340, Team(side), 7);
         }
         Center($"{frame.Time:0.0}s   /   {_config.Fight.Duration}s", 431, 30, 418, 22, Gold);
-        Center(_replay != null ? "REPLAY" : ctrl.Paused ? "PAUSED" : $"ROUND  {Run.Commitment!.Round}    /    {_match.Rival}", 431, 53, 418, 13);
+        Center(_replay != null ? "REPLAY" : ctrl.Paused ? "PAUSED" : $"ROUND  {Run.Commitment!.Round}    /    {Strategy(_match.Rival)}", 431, 53, 418, 13);
         if (Results) return;
         Box(0, 655, 1280, 65, Ink);
         Button(ctrl.Paused ? "Resume" : "Pause", 17, 669, 115, 36, Pause, ctrl.Paused);
@@ -182,6 +190,8 @@ public partial class ClashGame
             Roster(frame, BattleSide.Player, 22, 428);
             Roster(frame, BattleSide.Enemy, 974, 88);
         }
+        if (_mouse.Y < 65 && (_mouse.X < 182 || _mouse.X >= 908))
+            DrawTraits(Armies.Leader(p.PreparedBattle.Cities[_mouse.X < 182 ? 0 : 1].Kit!.Army!.Commander));
         Text("Timeout    Keep HP, then buildings destroyed. A tie costs a loss.", 20, 641, 13, Muted);
     }
 
@@ -215,17 +225,21 @@ public partial class ClashGame
         var color = Team(u.Side);
         var shade = color.Darkened(0.43f);
         var role = _config.Units[u.Kind].Role;
-        bool mounted = u.Kind is "heavyCav" or "lightCav" or "horseArcher";
+        bool mounted = Armies.Cavalry(u.Kind);
+        var race = Playback!.PreparedBattle.Cities[(int)u.Side].Kit!.Army!.Race;
         Vector2 V(float x, float y) => pos + new Vector2(facing * x, y) * s;
         void Line(float x, float y, float x2, float y2, Color c, float width) =>
             DrawLine(V(x, y), V(x2, y2), c, width * s, true);
         void Disc(float x, float y, float radius, Color c) => DrawCircle(V(x, y), radius * s, c);
         Poly(new Color(0, 0, 0, 0.45f), Diamond(pos, (mounted ? 11 : 8) * s));
+        if (u.Side == BattleSide.Enemy) Poly(color, V(-4,4), V(4,4), V(0,8));
+        else Poly(color, Diamond(V(0,5), 4*s));
         if (role == UnitRoleKind.Siege)
         {
             Poly(Ink, V(-9, -9), V(7, -9), V(9, -3), V(-8, -1));
             Line(-7, -6, 8, -6, color, 5);
             Line(-6, -6, 7, -13, Gold, 2.5f);
+            if (race == Race.Dwarves) Line(1,-10,11,-14,Muted,5);
             if (u.Kind == "catapult") Disc(7, -13, 3, Paper);
             if (u.Kind == "ballista") Line(3, -15, 9, -8, Gold, 2);
             foreach (int i in new[] { -5, 5 })
@@ -243,6 +257,11 @@ public partial class ClashGame
                 Line(5, -4, 7, -12, Gold, 4.5f);
                 Line(6, -11, 12, -9, Gold, 4);
                 Disc(8, -12, 0.8f, Ink);
+                if (race == Race.Orks)
+                {
+                    Disc(7,-7,5,new("9f6349"));
+                    Line(9,-5,13,-10,Paper,2.4f);
+                }
                 Line(-6, -3, -7, 2, Ink, 2);
                 Line(5, -3, 6, 2, Ink, 2);
             }
@@ -253,7 +272,19 @@ public partial class ClashGame
             Disc(-1, y - 5, 4, Ink);
             Disc(-1, y - 5, 3.1f, role == UnitRoleKind.Ranged ? shade : Paper);
             Line(0, y - 5, 3, y - 5, role == UnitRoleKind.Ranged ? Paper : Ink, 1.4f);
-            if (role == UnitRoleKind.Ranged || u.Kind == "skirmisher")
+            if (race == Race.Orks)
+            {
+                Disc(-1,y-5,3.2f,new("99ba54"));
+                Poly(Paper,V(1,y-2),V(4,y-8),V(4,y-3));
+            }
+            if (race == Race.Dwarves)
+            {
+                Line(-4,y-7,2,y-7,Gold,3);
+                Poly(new Color("de8045"),V(-3,y-4),V(3,y-5),V(2,y+2));
+            }
+            if (role == UnitRoleKind.Ranged && race == Race.Dwarves)
+                Line(2,y,13,y-3,Paper,2.6f);
+            else if (role == UnitRoleKind.Ranged || u.Kind == "skirmisher")
             {
                 DrawArc(V(1, y), 7 * s, facing > 0 ? -1.2f : Mathf.Pi - 1.2f,
                     facing > 0 ? 1.2f : Mathf.Pi + 1.2f, 8, Gold, 1.8f * s, true);
@@ -297,7 +328,7 @@ public partial class ClashGame
         Text($"{reason}   {f.Duration:0.0}s", 348, 192, 16, Paper, 585);
         Text("BATTLE REPORT", 348, 232, 14, Gold);
         Text("You", 697, 232, 15, Mint);
-        Text(_match.Rival.ToString(), 813, 232, 15, Red);
+        Text(Armies.Leader(_match.Enemy!.Commander).Name, 813, 232, 15, Red, 140);
         void Row(int y, string label, double ours, double theirs)
         {
             Text(label, 348, y, 16);
@@ -313,9 +344,9 @@ public partial class ClashGame
         Row(288, "Troops lost", f.UnitDeaths.Count(d => d.Side == BattleSide.Player), f.UnitDeaths.Count(d => d.Side == BattleSide.Enemy));
         Row(314, "Buildings lost", f.PlayerDestroyedIds.Length, f.EnemyDestroyedIds.Length);
         Row(340, "Keep damage taken", Damage(BattleSide.Player), Damage(BattleSide.Enemy));
-        string hint = Run.Over ? $"Match complete. Replay seed {_match.Seed} to try another layout against {_match.Rival}."
+        string hint = Run.Over ? $"Match complete. Replay seed {_match.Seed} to try another layout against {Strategy(_match.Rival)}."
             : f.PlayerSpawned == 0 ? "No troops deployed. Feed a military site and check its exit."
-            : f.PlayerSpawned * 1.3 < f.EnemySpawned ? "Outnumbered. Check food and aim a drill yard at your producers."
+            : !victory && f.PlayerSpawned * 1.3 < f.EnemySpawned ? "Outnumbered. Check food, recruitment bonuses and blocked exits."
             : f.EnemyDestroyedIds.Length == 0 ? "No buildings fell on their side. Try siege behind a front line."
             : f.Outcome == "win" ? "Your troops breached the city. Expect reinforcements next round."
             : "Try pikes against cavalry or a tower to cover your exits.";

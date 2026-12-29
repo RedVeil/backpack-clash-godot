@@ -66,7 +66,7 @@ public static class BuildcraftPlans
         int stages = round + (match.Opening is Opening.Quick or Opening.Empty ? 0 : 2);
         if (prior?.Round > stages || !ReferenceEquals(prior?.Config, config) || !ReferenceEquals(prior.Prepared, prepared))
             prior = null;
-        var run = prior ?? (match with { Opening = Opening.Empty }).Start(config, prepared);
+        var run = prior ?? (match with { Opening = Opening.Empty, Player = match.Enemy ?? (config.IsArmies ? Army.Resolve(match.Seed) : null), Enemy = match.Player }).Start(config, prepared);
         for (int stage = (prior?.Round ?? 0) + 1; stage <= stages; stage++)
         {
             if (stage > 1)
@@ -107,6 +107,7 @@ public static class BuildcraftPlans
     // Also used by the headless league to steer a normal, settling player run.
     public static RunState Spend(RunState run, Rival rival, Difficulty difficulty)
     {
+        if (run.Config.IsArmies) return ArmyPlans.Spend(run, rival, difficulty);
         var plan = Formation(rival);
         var config = run.Config;
         int round = run.Round;

@@ -8,8 +8,8 @@ internal static class CombatRulesFeatures
         combatRules == BattlefieldRulesValidation.SandMovementCombatRulesV3 || SpawnProtectionAndDeferredProduction(combatRules);
 
     internal static bool SpawnProtectionAndDeferredProduction(string? combatRules) =>
-        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV4 or BattlefieldRulesValidation.SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version or PrototypeA.ClashRules.Buildcraft;
+        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV4 or BattlefieldRulesValidation.SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version or PrototypeA.ClashRules.Buildcraft or PrototypeA.ArmyCatalogue.Version;
 
     internal static bool ReliableDeployment(string? combatRules) =>
-        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version or PrototypeA.ClashRules.Buildcraft;
+        combatRules is BattlefieldRulesValidation.SandMovementCombatRulesV5 or PrototypeA.ClashRules.Version or PrototypeA.ClashRules.Buildcraft or PrototypeA.ArmyCatalogue.Version;
 }
