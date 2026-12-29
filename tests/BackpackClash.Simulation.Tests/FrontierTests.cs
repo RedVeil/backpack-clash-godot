@@ -252,7 +252,7 @@ public sealed class FrontierTests
     }
 
     [Fact]
-    public void PersistentBothFrontsFreezeAndSettleOnceIncludingReservesAndRival()
+    public void PersistentBothFrontsFreezeAndSettleOnceIncludingReservesBeforeRematching()
     {
         var archive = new SiegeArchive(new MemorySnapshotStore());
         var g = new Campaign(Setup(),archive);
@@ -287,14 +287,16 @@ public sealed class FrontierTests
         g.Step();
         Assert.Equal(tick,g.Tick);
         var balance = l.Settle(g.Home,g.Away)!;
-        var rival = new Ledger(g.Cpu).Settle(g.Away,g.Home)!;
+        var prior = g.Cpu.Board.Seed;
         Assert.Equal(l.Army-Troops.Sum(p => l.Casualties(p,g.Home,g.Away)),Troops.Sum(balance.Held));
         Assert.True(balance.Held(last.Unit)>0);
         Assert.True(g.Next() && restored.Next());
         Assert.False(g.Next());
         Assert.Equal(g.Capture(),restored.Capture());
         Assert.Equal(balance.Opening.ToArray(),g.Player.Stock!.Opening.ToArray());
-        Assert.Equal(rival.Opening.ToArray(),g.Cpu.Stock!.Opening.ToArray());
+        Assert.NotEqual(prior, g.Cpu.Board.Seed);
+        Assert.True(new Ledger(g.Cpu).Legal);
+        Assert.InRange(g.Cpu.Life, 1, Crown - 1);
         Assert.DoesNotContain(g.Player.City,b => b.Scar);
         var survivors = g.Player.Replenish(false);
         var ready = Scenarios.Deploy(survivors,50,Edge.West);
@@ -306,8 +308,9 @@ public sealed class FrontierTests
     [Fact]
     public void OnlyMatchingEconomyCanSupplyAGuestAndSourcesStayImmutable()
     {
-        var archive = new SiegeArchive(new MemorySnapshotStore());
-        var source = new Campaign(Setup(42),archive);
+        var store = new MemorySnapshotStore();
+        var archive = new SiegeArchive(store);
+        var source = new Campaign(Setup(42), new SiegeArchive(store, Guid.NewGuid()));
         Assert.True(source.Commit());
         var initial = source.Capture();
         var guest = new Campaign(Setup() with { Library = true },archive);

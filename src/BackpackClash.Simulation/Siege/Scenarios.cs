@@ -7,7 +7,7 @@ namespace BackpackClash.Simulation.Siege;
 public enum Scenario { Founding, Opening, Iron, Farmland, Fortress, River, Extended, GrandSiege, Intelligence }
 
 public sealed record Settings(int Seed = 17, Rival Opponent = Rival.Raiders, Difficulty Level = Difficulty.Normal,
-    Scenario Scenario = Scenario.Founding, bool SwapMaps = false, int Size = DefaultSide, bool Library = false, int Reinforcement = SnapshotPercent, Economy Economy = Economy.Budget)
+    Scenario Scenario = Scenario.Founding, bool SwapMaps = false, int Size = DefaultSide, bool Library = true, int Reinforcement = SnapshotPercent, Economy Economy = Economy.Budget)
 {
     public int Seasons => Scenario switch
     {

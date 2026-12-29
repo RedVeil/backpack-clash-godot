@@ -141,7 +141,7 @@ if (args.Contains("--presets"))
     return;
 }
 
-Console.WriteLine("size,seed,style,rival,round,arm,intel,edges,units,survived,garrison,keep,raids,extraction,loss,finish,ticks,contact,stalled,relocated,fallback,residents,tax,hubs,fields,searches,pair_ms,outcome,peak_army,untouched,keep_x,keep_y,economy,verdict,reason,clock,keepHit,control,collectors,mines,army,killed,retained,recruits,missing,replaceGold,income,buildGold,trainGold,stock,composition,wideIdle,plan_ms,homeHP,awayHP" + (mode == Economy.Persistent ? ",refillGold" : ""));
+Console.WriteLine("size,seed,style,rival,round,arm,intel,edges,units,survived,garrison,keep,raids,extraction,loss,finish,ticks,contact,stalled,relocated,fallback,residents,tax,hubs,fields,searches,pair_ms,outcome,peak_army,untouched,keep_x,keep_y,economy,verdict,reason,clock,keepHit,control,collectors,mines,army,killed,retained,recruits,missing,replaceGold,income,buildGold,trainGold,stock,composition,wideIdle,plan_ms,homeHP,awayHP,opponentSeed" + (mode == Economy.Persistent ? ",refillGold" : ""));
 bool compare = args.Contains("--compare");
 var seeds = args.Contains("--short") ? new[] { 17 } : Seeds;
 foreach (int seed in seeds)
@@ -153,7 +153,7 @@ foreach (int seed in seeds)
         {
             var settings = new Settings(seed, rival, Scenario: args.Contains("--late") ? Scenario.GrandSiege : Scenario.Founding, Size: side, Economy: mode);
             var g = new Campaign(settings);
-            var priorLosses = new Dictionary<(bool Home, Product Type), int>();
+            var priorLosses = new Dictionary<Product, int>();
             while (true)
             {
                 var planning = Stopwatch.StartNew();
@@ -187,21 +187,21 @@ foreach (int seed in seeds)
                     var field = home ? g.Home : g.Away;
                     var invaders = field.Units.Where(u => u.Invader).ToList();
                     var l = new Ledger(field.Land);
-                    // Charge the first recruits of each type against last
-                    // round's casualties. Further recruits represent growth.
+                    // Only the active player continues through the campaign.
+                    // A new opponent's own previous battle isn't in this CSV.
                     int refill = 0;
-                    if (mode == Economy.Persistent)
+                    if (home && mode == Economy.Persistent)
                     {
                         foreach (var unit in Troops)
                         {
-                            int replaced = Math.Min(l.Recruits(unit), priorLosses.GetValueOrDefault((home, unit)));
+                            int replaced = Math.Min(l.Recruits(unit), priorLosses.GetValueOrDefault(unit));
                             refill += Treasury.Pay(unit, replaced);
-                            priorLosses[(home, unit)] = l.Casualties(unit, field, home ? g.Away : g.Home);
+                            priorLosses[unit] = l.Casualties(unit, field, home ? g.Away : g.Home);
                         }
                     }
                     int edges = invaders.Select(u => Deployment.Side(u.Order.At, field.Land.Board)).Distinct().Count();
                     var resourceLoss = field.Land.City.Count(b => b.Kind.Spec().Yield > 0 && field.Health(b) == 0);
-                    Console.WriteLine(string.Join(",", side, seed, style, rival, g.Round, home ? "snapshot" : "active",
+                    Console.WriteLine(string.Join(",", side, seed, style, g.OpponentName, g.Round, home ? "snapshot" : "active",
                         compare ? intel : g.Player.Intel, edges, invaders.Count, field.Raiders, field.Units.Count - invaders.Count,
                         field.KeepDamage, field.Raids, resourceLoss, field.Loss, field.Result, field.Tick, field.FirstContact,
                         field.Stalled, home ? g.Incoming!.Moved : 0, home ? g.Incoming!.ChangedEdge : 0, l.Population, l.Tax,
@@ -218,8 +218,8 @@ foreach (int seed in seeds)
                         mode == Economy.Persistent ? Troops.Sum(p => Treasury.Pay(p,l.Recruits(p))) : 0,
                         string.Join("/",Treasury.Resources.Select(l.Net)), string.Join("/",Troops.Select(l.Made)),
                         invaders.Count(u => u.Stats.Width > 1 && !u.Engaged && u.Health > 0),
-                        planning.Elapsed.TotalMilliseconds.ToString("F2"),g.Home.Keep,g.Away.Keep) +
-                        (mode == Economy.Persistent ? $",{refill}" : ""));
+                        planning.Elapsed.TotalMilliseconds.ToString("F2"),g.Home.Keep,g.Away.Keep,g.Player.Enemy.Seed) +
+                        (mode != Economy.Persistent ? "" : home ? $",{refill}" : ","));
                 }
                 if (compare || args.Contains("--late") || !g.Next()) break;
             }

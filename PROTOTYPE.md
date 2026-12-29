@@ -7,7 +7,9 @@ Branch `prototype/b-castle-siege`
 
 ## B4 playtest
 
-Does keeping an army make the next construction decision more interesting after a siege? Compare Round Budget (B4a) and Persistent Economy (B4b) in **New match**. Use Quick opening on Standard 72, seed 17, against Normal Raiders. Send 80% north, then compare the price of restoring the army and how soon you can afford to secure iron. Repeat with 60% away. Changing mode starts a fresh campaign.
+Does keeping an army make the next construction decision more interesting after a siege? Compare Round Budget (B4a) and Persistent Economy (B4b) in **New match**. Use Quick opening on Standard 72, seed 17, with **AI only** and Normal Raiders as the opening opponent. Send 80% north, then compare the price of restoring the army and how soon you can afford to secure iron. Repeat with 60% away. Changing mode starts a fresh campaign.
+
+**Players first** is the default for normal play. Each round looks for an unfamiliar player who reached that exact round in the same economy and construction season. [Share recorded sieges](docs/castle-siege/README.md#sharing-snapshots) to populate the local library. When no eligible player is available, a new AI kingdom fights its way to your round. Your kingdom continues and the opposing Crown tracks your progress against all rivals combined.
 
 Both economies share the same terrain seed, permanent discovery, controlled construction, limited enemy intelligence and combat. One falling Keep ends the pair at the end of that tick. A timeout or two exhausted invasions compare the surviving Keep fractions. Either loss costs 24 Crown before raids and pressure. An exact tie charges both kingdoms. The active save and recording index are isolated under `user://prototype-b/frontiers-v4/`.
 

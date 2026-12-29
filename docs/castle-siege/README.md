@@ -1,10 +1,10 @@
 # Castle Siege B4 · Frontiers
 
-Choose a capital, secure its supplies and divide one army between a garrison and an invasion. Each kingdom has its own geography. The rival commits before you see its territory. Planning is untimed. Both sieges run together at ten ticks per second.
+Choose a capital, secure its supplies and divide one army between a garrison and an invasion. Each kingdom has its own geography. A different opponent is locked in before planning each round. Planning is untimed. Both sieges run together at ten ticks per second.
 
 [Playtest and measurements](B4-PLAYTEST.md) · [Raw trials](trials/b4/) · [B3 rules](B3.md) · [B3 playtest](B3-PLAYTEST.md) · [B2](B2.md) · [B1](B1.md)
 
-![New match with Persistent Economy selected](screens/b4-setup.png)
+![New match with Players first and Persistent Economy selected](screens/b4-match-setup.png)
 
 ## Launch
 
@@ -20,7 +20,7 @@ Alternatively import `backpack-clash/project.godot`, build C# and press F5. The 
 
 ## Five-minute comparison
 
-1. **New match** → **Quick opening** → **17** → **72 × 72** → **Raiders** → **Normal** → **Generated rivals**. Begin with **B4a Round Budget**, the default. A fresh game with an empty map starts in founding. You can open New match from there.
+1. **New match** → **Quick opening** → **17** → **72 × 72** → **Raiders** → **Normal** → **AI only**. Begin with **B4a Round Budget**, the default. A fresh game with an empty map starts in founding. You can open New match from there.
 2. Select **Keep** to zoom. Inspect a farm and follow Food into the ledger. Try **Expand** near a visible deposit outside the cyan boundary. Green previews known gains. An Outpost or tower that reveals land commits the purchase. Use **Explore** with a connected guild to scout further.
 3. **Tab** to Invasion. Select North and **80%**. The split replaces both layouts. The remaining troops defend your Keep. Use **Commit both** and confirm. Try 4× or 8× and choose an incident to follow a breach. Inspect both Keep bars when the first one falls.
 4. **Next round** shows your fresh budget and orders, including any raid shortages. Review **Trim** before accepting cuts.
@@ -105,9 +105,27 @@ Both fields complete the current deterministic tick before checking either Keep.
 
 Each Crown starts at 150. Deduct **24 for a round loss**, plus **2 per raided economic, training or civic site up to 8**, plus **pressure up to 15**. Pressure is the round number when attacked plus 8 for sending no invasion. The maximum incidental loss is 23, below the losing penalty. There is no separate Keep or timeout charge. A tie charges both. At zero Crown or after round nine the higher raw score wins, including overkill. Exact equality draws.
 
+## A new opponent every round
+
+**Players first** is the default. The game checks your local recording library each time you enter a planning round. A match needs the **exact same round**, construction season, economy, snapshot version and balance. A round-three snapshot comes from a player who reached round three and committed a legal plan. A preset's head start counts toward its season. For example, round three of Grand siege is season seven.
+
+- Your installation has a stable player ID. The game excludes your own recordings, every player you have already faced this campaign and your own map seed. It prefers a fresh map if several eligible people are available. Different people may have used the same popular seed. Their identities are independent of their map and recording keys.
+- Both the enemy's garrison and incoming attack come from the same immutable snapshot. The opponent is locked for the whole round. Changing the library, reloading, replaying or editing your defense cannot reroll that match. Your deployed attack is remapped onto the next kingdom's legal entry lanes. Review **Invasion** before committing.
+- Your town, pins, army orders and economy follow the usual rules. The two campaign Crown totals track your score against the combined opposition. **Rivals’ Crown** is shared across the run. Damage dealt to a snapshot never edits its owner's game or the next rival's buildings, roster or resources.
+- If there is no eligible recording, two fresh AI kingdoms play through the preceding sieges offline. Only a kingdom that played every earlier round and still has Crown can match you. Its own casualties, production and raid effects determine what it brings. Late matches can take several seconds. If an entire group is eliminated, select **Next round** again to try fresh opponents. Your results stay saved. **AI only** uses the same rotation every round. The chosen style sets the opening AI slot. Later styles and maps vary deterministically.
+- The header and results show **Player** and a short ID for a recorded opponent, or **AI** and a play style for a generated opponent. A new campaign clears the opponent history.
+
+### Sharing snapshots
+
+Matchmaking is local. There is no online queue or account service. In **New match → Replays → Open folder**, find the `record-<key>.json` and `city-<key>.json` files for a replay. The list shows the first eight key characters. Copy both files into the other player's recordings folder. The pair includes both original plans and can be replayed. Each player keeps their own separate `profile` folder. New arrivals can be picked starting with the next unlocked round.
+
+[Recording library with two test players](screens/b4-match-library.png) · [Round one result](screens/b4-match-first.png) · [Round two with the other player](screens/b4-match-next.png) · [Round three after exhausting the player pool](screens/b4-match-third.png)
+
+Older anonymous B4 recordings still replay. They cannot enter matchmaking because their author is unknown. Previous B4 saves keep their current opponent. History tracking starts with that lock.
+
 ## Saves, recordings and development
 
-Generated rivals spend the same grants and materials. Presets simulate one to five legal building seasons before play. With **Library first**, a local recording must match economy, rules, balance, round and construction season and come from another seed. Its home map may have another size. Normalized landings reserve legal originals then relocate large footprints first, favoring the same edge. An immutable guest never inherits the last rival's stockpile. Continuing generated kingdoms keep their own surviving soldiers and balances.
+Generated rivals spend the same grants and materials. Presets simulate one to five legal building seasons before play. Recorded maps may differ in size. Normalized landings reserve legal originals then relocate large footprints first, favoring the same edge.
 
 B4 uses `user://prototype-b/frontiers-v4/`, snapshot `castle-b4-1` and balance `frontier-1`. Earlier saves and recordings remain in their original folders. A checksummed active save captures the selected mode, locked opponent and immutable planning inputs. Completed edits, every 100 combat ticks and normal window close save the game. Reload restores planning or reconstructs both fields to the saved tick. Space resumes a paused battle. Undo history and cameras are session-only. **New match → Replays** opens recorded pairs without replacing the live save.
 

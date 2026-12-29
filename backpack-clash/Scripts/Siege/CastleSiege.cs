@@ -10,7 +10,7 @@ namespace BackpackClash.Siege;
 public partial class CastleSiege : Node2D
 {
     private enum Page { Deploy, Build, Orders, Focus, Resource, Labor, Army }
-    private enum Overlay { None, New, Help, Confirm, Report, Recovery, Archive, Trim, Disband, Survey }
+    private enum Overlay { None, New, Help, Confirm, Report, Recovery, Archive, Trim, Disband, Survey, Matching }
     private enum Layer { Borders, Expansion, Deposits, Workers, Damage, Coverage, Defenders, Clear }
     private Layer _layer;
     private Edge _edge;
@@ -27,6 +27,8 @@ public partial class CastleSiege : Node2D
     private int _shop;
     private SiegeArchive _archive = null!;
     private Campaign? _resume;
+    private Task<Campaign>? _matching;
+    private int _matchBatch;
     private Recording[] _recordings = [];
     private int _offsetArchive;
     private Campaign _game = null!;
@@ -126,7 +128,7 @@ public partial class CastleSiege : Node2D
         }
         CreateTerrainLayers();
         var root = ProjectSettings.GlobalizePath("user://prototype-b/frontiers-v4");
-        _archive = new(new DirectorySnapshotStore(root + "/recordings"));
+        _archive = SiegeArchive.Open(root);
         _store = new(root);
         _game = new(_settings, _archive);
         try
@@ -263,6 +265,7 @@ public partial class CastleSiege : Node2D
 
     private void ResetView()
     {
+        _matchBatch = 0;
         _cameras = [new(), new(), new(), new()];
         _layer = Layer.Borders; _shop = 0; _intel = _showPosts = true;
         _max = null;
@@ -295,11 +298,39 @@ public partial class CastleSiege : Node2D
     private void Next()
     {
         if (_resume != null) { ExitReplay(); return; }
-        if (!_game.Next()) { NewMatch(); return; }
+        if (_game.Outcome != Outcome.Undecided) { NewMatch(); return; }
+        if (_matching != null) return;
+        _overlay = Overlay.Matching;
+        _matching = Task.Run(() => _game.PrepareNext(_matchBatch));
+        QueueRedraw();
+    }
+
+    private void FinishMatching(Task<Campaign> task)
+    {
+        _matching = null;
+        if (!task.IsCompletedSuccessfully)
+        {
+            _overlay = Overlay.Report;
+            if (task.Exception?.GetBaseException() is NoOpponentException)
+            {
+                _matchBatch++;
+                _error = "No AI survived. Select Next round to try a fresh group.";
+            }
+            else
+            {
+                GD.PushError(task.Exception?.GetBaseException().Message ?? "Match interrupted.");
+                _error = "Match failed. Try Next round again.";
+            }
+            QueueRedraw();
+            return;
+        }
+        _game = task.Result;
         ResetView();
         Save();
-        if (Persistent) { ArmyPage(Product.Militia); Note("Survivors returned • review recruitment and posts"); return; }
-        Note(_game.Redirected > 0 ? $"{_game.Redirected} posts moved to open lanes • check Invasion" : _ledger.Legal ? "New grant • orders retained" : "Raid damage • select a red order to repair it");
+        if (Persistent) ArmyPage(Product.Militia);
+        string info = _game.Redirected > 0 ? $"{_game.Redirected} attack posts moved" :
+            Persistent ? "Review replacements" : _ledger.Legal ? "Orders retained" : "Repair red orders";
+        Note($"{_game.OpponentName}   •   {info}");
     }
 
     private void Labor() { MapTo(false); PageTo(Page.Labor); _layer = Layer.Workers; }
@@ -333,6 +364,11 @@ public partial class CastleSiege : Node2D
     private int _frames;
     public override void _Process(double delta)
     {
+        if (_matching != null)
+        {
+            if (_matching.IsCompleted) FinishMatching(_matching);
+            return;
+        }
         if (_profile && Fighting && !_paused)
         {
             if (!_renderClock.IsRunning) _renderClock.Start();
@@ -388,6 +424,7 @@ public partial class CastleSiege : Node2D
 
     public override void _Input(InputEvent input)
     {
+        if (_matching != null) return;
         if (input is InputEventKey { Pressed: true, Echo: false } key)
         {
             if (key.Keycode == Key.Escape)

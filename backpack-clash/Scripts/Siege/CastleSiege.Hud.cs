@@ -83,11 +83,11 @@ public partial class CastleSiege
         Poly(Gold, new(18, 14), new(46, 14), new(46, 40), new(32, 51), new(18, 40));
         Poly(Ink, new(22, 20), new(29, 25), new(32, 19), new(35, 25), new(42, 20), new(39, 35), new(25, 35));
         Text("CASTLE SIEGE", 57, 7, 21, Pale);
-        Text($"B4{(Persistent ? "b" : "a")}  /   {_game.Settings.Seed}{(_game.Settings.SwapMaps ? " ⇄" : "")}   •   {(_game.Guest ? "Recorded" : _game.Settings.Opponent)}", 58, 35, 12, Gold);
+        Text($"B4{(Persistent ? "b" : "a")}  /   {_game.Settings.Seed}{(_game.Settings.SwapMaps ? " ⇄" : "")}   •   {_game.OpponentName}", 58, 35, 12, Gold);
         Text($"Round {_game.Round} / {Rounds}", 262, 8, 17, Pale);
         Text(Planning ? Persistent ? "PERSISTENT" : "ROUND BUDGET" : Fighting ? "LIVE SIEGES" : "SETTLED", 263, 33, 13, Green);
         Btn($"Home    {_game.HomeLife}", 397, 12, 148, 40, () => MapTo(false), Blue, !_away, "Your kingdom • paint defenders inside control", 16);
-        Btn($"Invasion    {_game.AwayLife}", 551, 12, 164, 40, () => MapTo(true), Red, _away, "Enemy kingdom • paint attackers on any open edge", 16);
+        Btn($"Invasion    {_game.AwayLife}", 551, 12, 164, 40, () => MapTo(true), Red, _away, $"{_game.OpponentName} • shared rival Crown • paint on any open edge", 16);
         Text($"Scout {_game.Player.Intel}/5    •    {City.Board.Side}×{City.Board.Side}    •    TAB", 738, 12, 13, Muted);
         Text(_game.Settings.Level + "  •  " + (_game.Settings.Scenario == Scenario.GrandSiege ? "Grand siege" : _game.Settings.Scenario.ToString()), 738, 32, 13, Pale);
         Btn("Guide", 971, 14, 78, 36, () => _overlay = Overlay.Help);

@@ -4,9 +4,23 @@
 
 **Play Persistent first for the economic decisions, then try Budget for the military comparison.** In Persistent, actual replacements absorbed 34% of the next round's income on average. A severe loss raised that to 46%. The choice between rebuilding an army and extending the town mattered even when the roster recovered. Budget was easier to read and allowed more ambitious construction. Keep Budget as the default during testing.
 
+## Matchmaking update
+
+**All 568 tests passed** in the Release suite. The Debug game and Release trial runner built cleanly. The Release solution still has 13 existing warnings in the test project. The new tests cover per-installation profiles, repeated players across seeds, save and replay history, both economies, legal late survivors and rejected incompatible recordings.
+
+The full campaign balance tables below use the original B4 baseline at `0d5e613`. They used one continuing generated rival. The current build chooses a fresh player or independently progressed AI each round. The original single-round comparisons still use the same opening when **AI only** is selected. Multi-round outcomes and spending should be measured again with the new rotation before drawing further balance conclusions.
+
+For the Godot check I used [two test profiles](screens/b4-match-library.png) with legal Persistent recordings. [Round one](screens/b4-match-first.png) matched `beef91` on seed 91. [Round two](screens/b4-match-next.png) matched `a17a42` on seed 42. The active kingdom kept five survivors and proposed fifteen replacements. Crown totals stayed at 147 and 121. I then tested the next transition with both players' round-three recordings available. The game skipped both previous opponents and matched [AI Settlers in round three](screens/b4-match-third.png). The six latest survivors and 115–113 Crown score carried over. A save from the previous B4 build and its anonymous replay both reached the same tick-1200 result.
+
+I also tested the round-nine fallback in isolation with eight earlier AI styles excluded. With Normal Raiders as the opening setting, the Compact Persistent and Standard Budget checks on seed 17 and Large Persistent check on seed 42 all returned legal survivors. They took 1.4, 16.7 and 7.2 seconds respectively in Release on this worker. These are individual checks of the offline simulation. They exclude loading the library and drawing the game. A group can contain up to eight pairs of candidates. A group with no survivors returns to results for another try.
+
+The updated trial runner finished eight Compact campaigns on seed 17. Four active styles played [25 Budget rounds](trials/b4/rotation-budget.csv) and [25 Persistent rounds](trials/b4/rotation-persistent.csv). No campaign repeated an opponent seed or AI personality. Run the trial tool with `--48 --paired --short` and either `--budget` or `--persistent` to repeat the check.
+
+The trial runner logs the current opponent and its home seed on every row. Only the active player's rows (the *snapshot* invasion) have consecutive replacement spending. A different opponent's recruitment cannot be attributed to losses inflicted on the preceding opponent.
+
 ## Repeatable comparisons
 
-Use Normal, generated rivals and the original map assignment. **New match** starts over, so finish the round or note its result before changing modes. Repeat with only the economy toggle changed. Map and combat rules stay fixed. Presets grow their towns through legal purchases in their own economy, so their layouts and army sizes can differ.
+Use Normal, AI only and the original map assignment. **New match** starts over, so finish the round or note its result before changing modes. Repeat with only the economy toggle changed. Map and combat rules stay fixed. Presets grow their towns through legal purchases in their own economy, so their layouts and army sizes can differ.
 
 | Seed | Map and rival | Experiment |
 |---|---|---|
@@ -145,7 +159,7 @@ A Keep fell in 142 of 213 Budget rounds and 142 of 214 Persistent rounds. Sixtee
 
 Wardens won 7/9 Persistent campaigns as the active style. Engineers won 8/9 in Budget. Settlers won 0/9 and 1/9 respectively. Expansion-heavy plans appear too easy to punish. Different opposing personalities are paired with each style, so these counts do not rank styles independently.
 
-## Verification
+## Original B4 verification
 
 The .NET 8.0.419 Release solution build succeeded with 13 existing test-project warnings about nullable references and the Godot source generator. **562 tests passed, zero failed, zero skipped.** The Godot Debug build and standalone Release trial tool built cleanly. After the suite ran, a display-only change split the terrain and building drawing. The solution and Debug game were rebuilt, then the actual game resumed from a combat checkpoint.
 

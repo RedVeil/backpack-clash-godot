@@ -8,6 +8,18 @@ public enum EndReason { None, KeepDestroyed, AttackersEliminated, Timeout }
 
 public sealed record RoundResult(Verdict Verdict, EndReason Reason)
 {
+    internal static RoundResult Resolve(Front home, Front away, int tick)
+    {
+        var result = Decide(home.Keep, home.Land.City[0].MaxHealth, away.Keep, away.Land.City[0].MaxHealth,
+            home.Result == Finish.Repelled && away.Result == Finish.Repelled, tick >= TickRate * Seconds);
+        if (result.Verdict != Verdict.Pending)
+        {
+            home.Close(result.Verdict != Verdict.Victory);
+            away.Close(result.Verdict != Verdict.Defeat);
+        }
+        return result;
+    }
+
     internal static RoundResult Decide(int home, int homeMax, int away, int awayMax, bool exhausted, bool timeout)
     {
         var reason = home == 0 || away == 0 ? EndReason.KeepDestroyed : exhausted ? EndReason.AttackersEliminated :
@@ -56,11 +68,18 @@ public sealed class Campaign
     }
 
     private sealed record Save(string Version, Settings Settings, int Round, Kingdom Player, SiegeSnapshot Locked,
-        bool Guest, int RivalLife, Phase Phase, int Tick, Order[]? Orders, Muster? Army);
+        bool Guest, int RivalLife, Phase Phase, int Tick, Order[]? Orders, Muster? Army, PastOpponent[]? Past = null);
     private sealed record Envelope(string Data, string Check);
     private readonly SiegeArchive? _archive;
     private SiegeSnapshot _locked = null!;
+    // Opposing Crown is cumulative campaign scoring, never a guest's health.
     private int _rivalLife = Crown;
+    private PastOpponent[] _past = [];
+    public Guid OpponentId => _locked.PlayerId;
+    private Rival AiStyle => _locked.Style ?? Settings.Opponent;
+    public string OpponentName => Guest
+        ? OpponentId == Guid.Empty ? "Recorded" : $"Player {OpponentId.ToString("N")[..6]}"
+        : $"AI {AiStyle}";
     public Settings Settings { get; }
     public Kingdom Player { get; private set; } = null!;
     internal Kingdom Cpu => _locked.Land;
@@ -102,28 +121,21 @@ public sealed class Campaign
         _archive = archive; Settings = settings;
         if (restore) return;
         Player = Scenarios.Start(settings);
-        Lock(null);
+        Lock();
     }
     public Campaign(Settings settings, SiegeArchive? archive = null) : this(settings, archive, false) { }
 
-    private void Lock(Kingdom? previous)
+    private void Lock(int? batch = null)
     {
         int season = Settings.Season(Round);
         SiegeSnapshot? match = null;
         if (Settings.Library && _archive != null)
         {
-            try { match = _archive.Match(Round, season, Player.Board.Seed, Settings.Economy); Warning = _archive.Warning; }
+            try { match = _archive.Match(Round, season, Player, _past); Warning = _archive.Warning; }
             catch (Exception e) { Warning = e.Message; }
         }
         Guest = match != null;
-        if (match == null)
-        {
-            var land = previous ?? Scenarios.Start(Settings, true);
-            for (int i = previous == null ? 2 : Round; i <= Round; i++)
-                land = Scenarios.Plan(previous == null ? Scenarios.Renew(land) : land, Settings, i);
-            match = SiegeSnapshot.Freeze(land, Round, season);
-        }
-        _locked = match;
+        _locked = match ?? Matchmaking.Generate(Settings, Round, Player, _past, batch);
         _report = null;
         Redirected = 0;
         if (!SiegeSnapshot.Matches(Player.Enemy, Cpu.Board))
@@ -160,7 +172,7 @@ public sealed class Campaign
         Incoming = Deployment.Apply(_locked.Invasion, Player.Board);
         if (record && _archive != null)
         {
-            try { _archive.Record(Settings, player, _locked, Guest, _rivalLife); }
+            try { _archive.Record(Settings, player, _locked, Guest, _rivalLife, _past); }
             catch (Exception e) { Warning = e.Message; return false; }
         }
         _history.Clear();
@@ -180,33 +192,49 @@ public sealed class Campaign
 
     private void Settle()
     {
-        Result = RoundResult.Decide(Home.Keep, Home.Land.City[0].MaxHealth, Away.Keep, Away.Land.City[0].MaxHealth,
-            Home.Result == Finish.Repelled && Away.Result == Finish.Repelled, Tick >= TickRate * Seconds);
+        Result = RoundResult.Resolve(Home, Away, Tick);
         if (Result.Verdict == Verdict.Pending) return;
-        Home.Close(Result.Verdict != Verdict.Victory);
-        Away.Close(Result.Verdict != Verdict.Defeat);
         Phase = Phase.Results;
         if (Round < Rounds && HomeLife > 0 && AwayLife > 0) return;
         Outcome = Compare(Player.Life - Home.Loss, _rivalLife - Away.Loss);
     }
     internal static Outcome Compare(int home, int away) => home == away ? Outcome.Draw : home > away ? Outcome.Victory : Outcome.Defeat;
 
+    // The UI can prepare the next plan off-thread while keeping the completed
+    // round available for saving until its replacement is ready.
+    public Campaign PrepareNext(int? batch = null)
+    {
+        if (Phase != Phase.Results || Outcome != Outcome.Undecided)
+            throw new InvalidOperationException("No further round.");
+        var next = new Campaign(Settings, _archive, true);
+        next.AdvanceFrom(this, batch);
+        return next;
+    }
+
     public bool Next()
     {
         if (Phase != Phase.Results || Outcome != Outcome.Undecided) return false;
-        _rivalLife = AwayLife;
-        Player = Scenarios.Renew(Player, Home, HomeLife, Away);
-        Round++;
-        Lock(Guest ? null : Scenarios.Renew(Cpu, Away, _rivalLife, Home));
+        AdvanceFrom(this);
+        return true;
+    }
+
+    private void AdvanceFrom(Campaign completed, int? batch = null)
+    {
+        _past = [.. completed._past, new(completed.OpponentId, completed.Cpu.Board.Seed, completed.Guest ? null : completed.AiStyle)];
+        _rivalLife = completed.AwayLife;
+        Player = Scenarios.Renew(completed.Player, completed.Home, completed.HomeLife, completed.Away);
+        _orders = completed._orders;
+        _muster = completed._muster;
+        Round = completed.Round + 1;
+        Lock(batch);
         Result = new(Verdict.Pending, EndReason.None);
         Home = Away = null!;
         Incoming = null; Tick = 0; Phase = Phase.Planning;
-        return true;
     }
 
     public string Capture()
     {
-        string data = JsonSerializer.Serialize(new Save(SiegeSnapshot.Format, Settings, Round, Player, _locked, Guest, _rivalLife, Phase, Tick, _orders, _muster), SiegeSnapshot.Json);
+        string data = JsonSerializer.Serialize(new Save(SiegeSnapshot.Format, Settings, Round, Player, _locked, Guest, _rivalLife, Phase, Tick, _orders, _muster, _past), SiegeSnapshot.Json);
         return JsonSerializer.Serialize(new Envelope(data, Snapshot.Sha256Hex.Hash(data)));
     }
     public static Campaign Load(string json, SiegeArchive? archive = null)
@@ -219,14 +247,17 @@ public sealed class Campaign
             !SiegeSnapshot.Matches(s.Player.Enemy, s.Locked.Land.Board) || s.Player.Board.Seed != Scenarios.Seed(s.Settings, false)
             || s.Player.Board.Profile != s.Settings.Scenario || s.Player.Board.Side != s.Settings.Size)
             throw new InvalidDataException("Unknown Castle Siege save.");
-        var game = new Campaign(s.Settings, archive, true)
+        // Before opponent history was added, the default was AI only.
+        // Keep the existing lock and start player matching on the next round.
+        var settings = s.Past == null ? s.Settings with { Library = true } : s.Settings;
+        var game = new Campaign(settings, archive, true)
         {
             Round = s.Round,
             Player = SiegeSnapshot.Check(s.Player, s.Locked.Season, s.Phase == Phase.Planning),
             _locked = s.Locked.Validate(),
             Guest = s.Guest,
             _rivalLife = s.RivalLife,
-            _orders = s.Orders, _muster = s.Army
+            _orders = s.Orders, _muster = s.Army, _past = s.Past ?? []
         };
         if (s.Phase != Phase.Planning)
         {
@@ -237,9 +268,9 @@ public sealed class Campaign
         return game;
     }
 
-    internal static Campaign Watch(Settings settings, SiegeSnapshot player, SiegeSnapshot opponent, bool guest, int rivalLife)
+    internal static Campaign Watch(Settings settings, SiegeSnapshot player, SiegeSnapshot opponent, bool guest, int rivalLife, PastOpponent[]? past = null)
     {
-        var game = new Campaign(settings, null, true) { Round = player.Round, Player = player.Land, _locked = opponent, Guest = guest, _rivalLife = rivalLife };
+        var game = new Campaign(settings, null, true) { Round = player.Round, Player = player.Land, _locked = opponent, Guest = guest, _rivalLife = rivalLife, _past = past ?? [] };
         if (!game.Begin(false)) throw new InvalidDataException("Invalid replay.");
         return game;
     }

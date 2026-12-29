@@ -10,7 +10,7 @@ namespace BackpackClash.Simulation.Siege;
 /// <summary>The attacker and defender come from one checked ledger. Orientation
 /// is implicit in Edge.Inward. There are no per-unit equipment modifiers.</summary>
 public sealed record SiegeSnapshot(string Version, string Balance, int Frequency, int Round, int Season,
-    Kingdom Land, string Control, ImmutableArray<Landing> Invasion)
+    Kingdom Land, string Control, ImmutableArray<Landing> Invasion, Guid PlayerId = default, Rival? Style = null)
 {
     public const string Format = "castle-b4-1", Tuning = "frontier-1";
     internal static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
@@ -81,17 +81,44 @@ public sealed record SiegeSnapshot(string Version, string Balance, int Frequency
     }
 }
 
-public record Recording(string Key, int Seed, int Round, int Season, Economy Economy, string? Version, string? Balance);
-public sealed class SiegeArchive(ISnapshotStore store)
+public record Recording(string Key, int Seed, int Round, int Season, Economy Economy, string? Version, string? Balance,
+    Guid PlayerId = default);
+internal readonly record struct PastOpponent(Guid PlayerId, int Seed, Rival? Style = null);
+public sealed class SiegeArchive(ISnapshotStore store, Guid playerId)
 {
-    private sealed record Pair(Settings Settings, SiegeSnapshot Player, SiegeSnapshot Opponent, bool Guest, int RivalLife);
-    public string? Warning { get; private set; }
-    public void Record(Settings settings, SiegeSnapshot player, SiegeSnapshot opponent, bool guest, int rivalLife)
+    public Guid PlayerId { get; } = playerId != Guid.Empty ? playerId : throw new ArgumentException("Missing player ID.");
+
+    // Keep the profile outside the exchangeable recordings. One installation
+    // uses the same ID across fresh campaigns, seeds and restarts.
+    public static SiegeArchive Open(string root) => new(new DirectorySnapshotStore(Path.Combine(root, "recordings")),
+        LocalId(new DirectorySnapshotStore(Path.Combine(root, "profile"))));
+
+    public SiegeArchive(ISnapshotStore store) : this(store, LocalId(store)) { }
+
+    private static Guid LocalId(ISnapshotStore profile)
     {
-        var data = JsonSerializer.Serialize(new Pair(settings, player, opponent, guest, rivalLife), SiegeSnapshot.Json);
+        string id;
+        try { id = profile.Read("player"); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or KeyNotFoundException)
+        {
+            id = Guid.NewGuid().ToString("N");
+            profile.PutOnce("player", id);
+        }
+        return Guid.ParseExact(id, "N");
+    }
+
+    private sealed record Pair(Settings Settings, SiegeSnapshot Player, SiegeSnapshot Opponent, bool Guest, int RivalLife, PastOpponent[]? Past = null);
+    public string? Warning { get; private set; }
+    public void Record(Settings settings, SiegeSnapshot player, SiegeSnapshot opponent, bool guest, int rivalLife) =>
+        Record(settings, player, opponent, guest, rivalLife, []);
+
+    internal void Record(Settings settings, SiegeSnapshot player, SiegeSnapshot opponent, bool guest, int rivalLife, PastOpponent[] past)
+    {
+        player = player with { PlayerId = PlayerId };
+        var data = JsonSerializer.Serialize(new Pair(settings, player, opponent, guest, rivalLife, past), SiegeSnapshot.Json);
         string key = Sha256Hex.Hash(data);
         store.PutOnce("city-" + key, data);
-        store.PutOnce("record-" + key, JsonSerializer.Serialize(new Recording(key, player.Land.Board.Seed, player.Round, player.Season, player.Land.Mode, player.Version, player.Balance)));
+        store.PutOnce("record-" + key, JsonSerializer.Serialize(new Recording(key, player.Land.Board.Seed, player.Round, player.Season, player.Land.Mode, player.Version, player.Balance, player.PlayerId)));
     }
     public IEnumerable<Recording> List()
     {
@@ -113,7 +140,7 @@ public sealed class SiegeArchive(ISnapshotStore store)
         string json = store.Read("city-" + r.Key);
         if (Sha256Hex.Hash(json) != r.Key) throw new InvalidDataException("Recording checksum failed.");
         var p = JsonSerializer.Deserialize<Pair>(json, SiegeSnapshot.Json) ?? throw new InvalidDataException();
-        if (p.Settings.Economy != r.Economy || p.Player.Land.Mode != r.Economy || p.Opponent.Land.Mode != r.Economy || p.RivalLife is <= 0 or > Crown || p.Player.Round != r.Round || p.Player.Season != r.Season || p.Opponent.Round != r.Round || p.Opponent.Season != r.Season ||
+        if (p.Player.PlayerId != r.PlayerId || p.Settings.Economy != r.Economy || p.Player.Land.Mode != r.Economy || p.Opponent.Land.Mode != r.Economy || p.RivalLife is <= 0 or > Crown || p.Player.Round != r.Round || p.Player.Season != r.Season || p.Opponent.Round != r.Round || p.Opponent.Season != r.Season ||
             p.Player.Land.Board.Seed != r.Seed || p.Settings.Season(r.Round) != r.Season ||
             !SiegeSnapshot.Matches(p.Player.Land.Enemy, p.Opponent.Land.Board)) throw new InvalidDataException("Wrong recording.");
         return p with { Player = p.Player.Validate(), Opponent = p.Opponent.Validate() };
@@ -122,15 +149,32 @@ public sealed class SiegeArchive(ISnapshotStore store)
     public Campaign Replay(Recording r)
     {
         var p = Read(r);
-        return Campaign.Watch(p.Settings, p.Player, p.Opponent, p.Guest, p.RivalLife);
+        return Campaign.Watch(p.Settings, p.Player, p.Opponent, p.Guest, p.RivalLife, p.Past);
     }
 
-    internal SiegeSnapshot? Match(int round, int season, int seed, Economy economy)
+    internal SiegeSnapshot? Match(int round, int season, Kingdom player, IReadOnlyList<PastOpponent> past)
     {
-        foreach (var r in List().Where(x => x.Economy == economy && x.Seed != seed && x.Round == round && x.Season == season)
-            .OrderBy(x => Sha256Hex.Hash($"{seed}-{x.Key}"), StringComparer.Ordinal))
+        Warning = null;
+        int seed = player.Board.Seed;
+        // Rank players first. Owning many recordings must not improve the odds
+        // of a match. Anonymous B4 recordings are still available for replay.
+        var candidates = List().Where(r => r.PlayerId != Guid.Empty && r.PlayerId != PlayerId &&
+            r.Round == round && r.Season == season && r.Economy == player.Mode && r.Seed != seed &&
+            !past.Any(x => x.PlayerId == r.PlayerId))
+            .OrderBy(r => past.Any(x => x.Seed == r.Seed))
+            .ThenBy(r => Sha256Hex.Hash($"{seed}-{round}-{r.PlayerId:N}"), StringComparer.Ordinal)
+            .ThenBy(r => r.Key, StringComparer.Ordinal);
+        foreach (var r in candidates)
         {
-            try { return Read(r).Player; }
+            try
+            {
+                var snapshot = Read(r).Player;
+                // Check both transfers before locking, including a formation
+                // carried over from a larger map in the previous round.
+                Deployment.Apply(snapshot.Invasion, player.Board);
+                Deployment.Apply(player.Posts.Where(p => p.Attack).Select(p => Landing.Encode(p, player.Enemy)), snapshot.Land.Board);
+                return snapshot;
+            }
             catch (Exception e) { Warning = e.Message; }
         }
         return null;

@@ -125,11 +125,12 @@ public class ArchiveTests
     [Fact]
     public void NewRecordingsDoNotRerollAnExistingLockAndDifferentWorldSizesCanMatch()
     {
-        var archive = new SiegeArchive(new MemorySnapshotStore());
+        var store = new MemorySnapshotStore();
+        var archive = new SiegeArchive(store);
         var settings = new Settings(42, Scenario: Scenario.Opening, Library: true);
         var initial = new Campaign(settings, archive);
         Assert.False(initial.Guest);
-        var other = new Campaign(new(91, Scenario: Scenario.Opening, Size: 96), archive);
+        var other = new Campaign(new(91, Scenario: Scenario.Opening, Size: 96), new SiegeArchive(store, Guid.NewGuid()));
         var saved = initial.Capture();
         Assert.True(other.Commit());
         var loaded = Campaign.Load(saved, archive);

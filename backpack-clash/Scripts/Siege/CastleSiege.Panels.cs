@@ -110,23 +110,31 @@ public partial class CastleSiege
         Box(214, 79, 852, 563, Line);
         Box(216, 81, 848, 559, Panel);
         Box(216, 81, 848, 4, Gold);
-        if (_overlay != Overlay.Recovery)
+        if (_overlay is not (Overlay.Recovery or Overlay.Matching))
             Btn("Close", 962, 102, 81, 33, () => _overlay = Overlay.None);
         switch (_overlay)
         {
+            case Overlay.Matching:
+                Text($"Finding a new opponent for round {_game.Round + 1}", 253, 247, 25, Gold);
+                Text("Matching the same economy, round and development stage.", 254, 308, 18, Pale);
+                Text("If no new player is available, an AI kingdom plays through the earlier rounds.", 254, 349, 16, Muted);
+                break;
             case Overlay.Archive:
                 Text("Recorded sieges", 254, 109, 26, Gold);
-                Text("Replay both fronts. Return to this match at any time.", 254, 155, 15, Pale);
+                Text($"Your ID    {_archive.PlayerId.ToString("N")[..6]}     •     Only other players can be matched.", 254, 155, 15, Pale);
+                Btn("Open folder", 754, 153, 164, 32, () => OS.ShellOpen(ProjectSettings.GlobalizePath("user://prototype-b/frontiers-v4/recordings/v1")), Blue);
                 Btn("↑", 932, 153, 49, 32, () => _offsetArchive--); Btn("↓", 988, 153, 49, 32, () => _offsetArchive++);
                 _offsetArchive = Math.Clamp(_offsetArchive, 0, Math.Max(0, _recordings.Length - 8));
                 int row = 200;
                 foreach (var r in _recordings.Skip(_offsetArchive).Take(8))
                 {
-                    Btn($"{r.Economy}    /    Seed {r.Seed}     •     Round {r.Round}     /     Season {r.Season}     •     {r.Key[..8]}     →    Replay", 255, row, 761, 43, () => Replay(r));
+                    string owner = r.PlayerId == Guid.Empty ? "Legacy" : r.PlayerId == _archive.PlayerId ? "You" : r.PlayerId.ToString("N")[..6];
+                    Btn($"{owner}   •   {r.Economy}   /   Seed {r.Seed}   •   Round {r.Round}   /   Season {r.Season}   •   {r.Key[..8]}   →   Replay", 255, row, 761, 43, () => Replay(r));
                     row += 49;
                 }
                 if (_recordings.Length == 0) Text("Commit a plan to save your first replay.", 255, 251, 17, Muted);
                 if (_archive.Warning != null) Text("A damaged recording was skipped.", 255, 598, 14, Red);
+                else Text("To share a replay, copy its matching city and record files into another player’s folder.", 255, 598, 14, Muted);
                 break;
             case Overlay.Survey:
                 Text("Survey the frontier", 254, 117, 26, Gold);
@@ -215,7 +223,7 @@ public partial class CastleSiege
         }
         Btn(Seeds.Contains(_settings.Seed) ? "Roll map" : $"Roll  /  {_settings.Seed}", x, 271, 132, 33, () => _settings = _settings with { Seed = (int)GD.RandRange(100, 99999) }, Blue, !Seeds.Contains(_settings.Seed));
         foreach (int n in Board.Sizes) Btn($"{n} × {n}", 710 + Array.IndexOf(Board.Sizes,n)*104, 271, 99, 33, () => _settings = _settings with { Size = n }, Gold, _settings.Size == n);
-        Text("RIVAL", 255, 326, 14, Muted);
+        Text("FIRST AI", 255, 326, 14, Muted);
         foreach (var style in Enum.GetValues<Rival>())
         {
             int i = (int)style;
@@ -223,16 +231,16 @@ public partial class CastleSiege
         }
         string[] tactics = ["Early cavalry assault", "Stone walls and fortified passes", "Heavy infantry", "Ranged defense", "Rams and breach tactics", "Population and tax growth", "Rapid outpost expansion", "Four-sided invasion", "Concentrated breakthrough", "Economic raids"];
         Text(tactics[(int)_settings.Opponent], 389, 391, 14, Pale);
-        Text("OPPONENT", 255, 428, 14, Muted);
+        Text("MATCHING", 255, 428, 14, Muted);
         x = 389;
         foreach (var level in Enum.GetValues<Difficulty>())
         {
             Btn(level.ToString(), x, 422, 108, 33, () => _settings = _settings with { Level = level }, Gold, _settings.Level == level);
             x += 114;
         }
-        Btn(_settings.Library ? "Library first" : "Generated rivals", x, 422, 284, 33, () => _settings = _settings with { Library = !_settings.Library }, Blue, _settings.Library);
-        Text(_settings.Library ? "Match a recording by economy, round and season. Fall back to the selected rival." :
-            "Generated rival selected. Switch to Library first to match a local recording.", 389, 459, 13, Muted);
+        Btn(_settings.Library ? "Players first" : "AI only", x, 422, 284, 33, () => _settings = _settings with { Library = !_settings.Library }, Blue, _settings.Library);
+        Text(_settings.Library ? "New player each round. Same round and season. AI fills empty slots." :
+            "New AI each round. Choose Players first to include shared recordings.", 389, 459, 13, Muted);
         Text("ECONOMY", 255, 497, 14, Gold);
         foreach (var mode in Enum.GetValues<Economy>())
         {
@@ -250,7 +258,7 @@ public partial class CastleSiege
     {
         Text("Field guide", 253, 104, 27, Gold);
         var lines = new (string, string)[] {
-            ("OBJECTIVE","Keep more crown health after nine rounds. At zero, the match ends."),
+            ("OBJECTIVE","Face a new opponent each round. Beat their shared Crown over nine rounds."),
             ("BUILD",Persistent ? "Build from opening stock. This harvest funds orders and future projects." : "60 points, then 24 + tax. Cover matching deposits for yield."),
             ("GROW","Keep gives 12 workers and 6 food. Feed 2 per food. 4 residents yield 1 tax."),
             ("EXPAND","Connect outposts. New discoveries lock purchases and clear undo."),
@@ -326,19 +334,20 @@ public partial class CastleSiege
             Text(list.Length > 6 ? $"Wheel for more • {_reportScroll + 1}–{_reportScroll + 6} of {list.Length}" : "Click a site to inspect the field.", 253, 559, 14, Muted);
             Text($"{_game.Incoming!.Moved} landings shifted   •   {_game.Incoming.ChangedEdge} changed edge", 253, 586, 13, Pale);
         }
+        if (_error != "") Text(_error, 254, 608, 14, Red);
         Btn(_resume != null ? "Exit replay" : end ? "Play again" : "Next round  →", 764, 555, 262, 49, Next, Gold, true, "", 18);
     }
 
     private void ReportCard(Front f, bool away, int x)
     {
         Box(x, 184, 382, 110, Ink);
-        Text($"{(away ? "ENEMY" : "HOME")}    /    {f.Result}    •    {f.Tick / 10f:0.0}s", x + 13, 193, 16, away ? Red : Blue);
+        Text($"{(away ? _game.OpponentName : "HOME")}    /    {f.Result}    •    {f.Tick / 10f:0.0}s", x + 13, 193, 16, away ? Red : Blue);
         string damage = $"Keep {f.Keep}/{f.Land.City[0].MaxHealth} HP";
         string raids = f.Raids == 1 ? "1 raid" : $"{f.Raids} raids";
         string breaches = f.Breaches == 1 ? "1 breach" : $"{f.Breaches} breaches";
         Text($"{damage}   •   {raids}   •   {breaches}", x + 13, 222, 14, Pale);
         int original = away ? _game.RivalLife : f.Land.Life;
-        Text($"Crown  {original} → {Math.Max(0, original - f.Loss)}   (−{f.Loss})", x + 13, 246, 14, Gold);
+        Text($"{(away ? "Rivals’ Crown" : "Crown")}  {original} → {Math.Max(0, original - f.Loss)}   (−{f.Loss})", x + 13, 246, 14, Gold);
         string extra = f.Loss > original ? $"   •   {f.Loss - original} overkill" : "";
         Text($"{f.RoundLoss} round + {f.RaidLoss} raids + {f.Pressure} pressure{extra}", x + 13, 268, 13, Muted);
     }
