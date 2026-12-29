@@ -12,7 +12,7 @@ public partial class CastleSiege
         {
             Btn($"People  {_ledger.Population}/{_ledger.Capacity}     Jobs  {_ledger.Jobs}/{_ledger.Workforce}     Tax  +{_ledger.Tax}", 969, 563, 296, 27, Labor,
                 _ledger.Jobs > _ledger.Workforce || _ledger.Unsupported > 0 ? Red : Green, false,
-                $"Inspect workers • {_ledger.Markets} active markets • next grant {Budget}+{_ledger.Tax} build points", 13);
+                Persistent ? $"Inspect workers • next income {_ledger.Income} gold • army {_ledger.Army}/{_ledger.Workforce}" : $"Inspect workers • {_ledger.Markets} active markets • next income {Budget}+{_ledger.Tax} points", 13);
         }
         Btn(_labels ? "Labels   L" : "Names   L", 16, 78, 90, 29, () => _labels = !_labels, Muted, _labels, "Toggle building names", 13);
         if (!Founding)
@@ -30,8 +30,19 @@ public partial class CastleSiege
             if (!Founding)
             {
                 Btn("Keep", 16, 113, 90, 29, () => Focus(City.City[0].At.Offset(1, 1)), Blue, false, "Center your capital", 13);
-                Btn("Expand", 16, 147, 90, 29, () => { PageTo(Page.Build); _build = Site.Outpost; _layer = Layer.Expansion; _shop = 1; }, Gold, false, "Outpost • 4 points • green shows new land", 13);
+                Btn("Expand", 16, 147, 90, 29, () => { PageTo(Page.Build); _build = Site.Outpost; _layer = Layer.Expansion; _shop = 1; }, Gold, false, Persistent ? "Outpost • 4 gold 3 wood • new discoveries lock purchases" : "Outpost • 4 points • discoveries lock purchases", 13);
                 Btn("Scout", 16, 181, 90, 29, () => MapTo(true), Blue, false, "Inspect enemy intelligence and buy upgrades", 13);
+            }
+            if (!Founding)
+            {
+                Btn("Explore", 16, 215, 90, 29, () =>
+                {
+                    PageTo(Page.Build);
+                    if (City.Intel == 0) { _shop = 1; _build = Site.Guild; Note("Build or connect a Scout guild first"); }
+                    else _survey = true;
+                }, Gold, _survey, $"Survey nearby fog with a guild • {SurveyCost}", 13);
+                if (Persistent) Btn("Army", 16, 249, 90, 29, () => ArmyPage(_unit), Green, _page == Page.Army,
+                    "Targets, manual recruitment and disbanding", 13);
             }
             if (_layer == Layer.Deposits || Founding)
             {
@@ -50,7 +61,8 @@ public partial class CastleSiege
             Text($"{i}   {Reports[i]}", 24, 118 + i * 21, 12, i <= level ? Pale : Muted);
         var guild = _game.Player.City.FirstOrDefault(b => b.Kind == Site.Guild);
         if (level < 5)
-            Btn(level == 0 ? (guild == null ? "Build guild   /   4 pt" : "Reconnect guild") : $"Upgrade   /   {GuildCost[level + 1]} pt",
+            Btn(level == 0 ? (guild == null ? Persistent ? "Build guild  /  4G 3W" : "Build guild   /   4 pt" : "Reconnect guild") :
+                Persistent ? $"Upgrade   /   {Treasury.IntelPrice(level+1).Describe(true)}" : $"Upgrade   /   {GuildCost[level + 1]} pt",
                 23, 247, 178, 27, () =>
                 {
                     if (level == 0)
@@ -60,7 +72,7 @@ public partial class CastleSiege
                         else { PageTo(Page.Build); _shop = 1; _build = Site.Guild; Focus(City.City[0].At); }
                     }
                     else Change(k => k.Upgrade());
-                }, Gold, false, level == 0 ? "Place a Scout guild at home" : $"Reveal {Reports[level + 1]} • clears undo history", 13, Founding || level > 0 && _game.Player.Allowance < GuildCost[level + 1]);
+                }, Gold, false, level == 0 ? "Place a Scout guild at home" : $"Reveal {Reports[level + 1]} • clears undo history", 13, Founding || level > 0 && !_game.Player.CanUpgrade);
         else Text("Full defense revealed", 27, 248, 14, Green);
         Box(16, 502, 190, 126, C("102332e1"));
         Text("QUICK SPLIT   /   EDGE", 25, 508, 13, Blue);

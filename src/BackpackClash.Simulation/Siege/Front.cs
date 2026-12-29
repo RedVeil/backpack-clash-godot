@@ -3,7 +3,7 @@ using static BackpackClash.Simulation.Siege.Rules;
 
 namespace BackpackClash.Simulation.Siege;
 
-public enum Finish { Fighting, Repelled, Fallen, Timeout }
+public enum Finish { Fighting, Repelled, Fallen, Timeout, Halted }
 public record Hit(GridCoord From, GridCoord To, int Damage, bool Invader, int Tick, bool Ranged);
 public record Incident(int Tick, Building Site, bool Destroyed);
 
@@ -51,9 +51,14 @@ public sealed partial class Front
     public int KeepDamage => Site.Keep.Spec().Health - Keep;
     public int Raids => Land.City.Count(b => b.Kind < Site.Wall && Health(b) == 0);
     public int Breaches => Land.City.Count(b => b.Kind.Barrier() && Health(b) == 0);
-    public int KeepLoss => (KeepDamage * 22 + Site.Keep.Spec().Health - 1) / Site.Keep.Spec().Health;
-    public int RaidLoss => Math.Min(14, Raids * 2);
-    public int Loss => Math.Min(42, KeepLoss + RaidLoss + Pressure);
+    public int RoundLoss { get; private set; }
+    public int RaidLoss => Math.Min(8, Raids * 2);
+    public int Loss => RoundLoss + RaidLoss + Pressure;
+    internal void Close(bool lost)
+    {
+        if (Result == Finish.Fighting) Result = Finish.Halted;
+        RoundLoss = lost ? 24 : 0;
+    }
     public int Pressure { get; }
     private readonly int[] _hp, _damage;
     private int Width => Land.Width;
@@ -72,8 +77,8 @@ public sealed partial class Front
         _occupied = new Fighter?[land.Map.Length];
         _first = new GridCoord[land.Map.Length];
         _cost = new int[land.Map.Length];
-        Pressure = (opponent.Posts.Any(p => p.Attack) ? round : 0)
-            + (!land.Posts.Any(p => p.Attack) ? 8 : 0);
+        Pressure = Math.Min(15, (opponent.Posts.Any(p => p.Attack) ? round : 0)
+            + (!land.Posts.Any(p => p.Attack) ? 8 : 0));
         _hp = new int[land.City.Length + 1];
         _damage = new int[_hp.Length];
         _cells = new GridCoord[_hp.Length][];
@@ -307,7 +312,9 @@ public sealed partial class Front
         }
         Occupy(u, u);
         u.Moved = Tick;
-        u.TravelTicks = u.Stats.MoveTicks + Math.Max(0, Terrain(u, next));
+        // Shorten uncontested marches on broad maps. Keep combat cadence and forest costs.
+        int march = u.Invader && Gap(u, 1) > 12 && !u.Engaged ? Land.Board.Side / 24 - 2 : 0;
+        u.TravelTicks = u.Stats.MoveTicks - march + Math.Max(0, Terrain(u, next));
         u.Ready = Tick + u.TravelTicks;
     }
 }

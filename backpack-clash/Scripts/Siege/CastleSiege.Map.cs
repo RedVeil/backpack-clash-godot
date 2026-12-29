@@ -38,7 +38,7 @@ public partial class CastleSiege
             if (offset != 0) Stroke(center, p, Shadow, 2);
             Tag(p, text, color);
             _occupiedLabels.Add(rect);
-            if (_brush == null && _build == null) Area(rect.Position.X, rect.Position.Y, width, 20, () => Inspect(building));
+            if (!_survey && _brush == null && _build == null) Area(rect.Position.X, rect.Position.Y, width, 20, () => Inspect(building));
             break;
         }
     }
@@ -78,6 +78,11 @@ public partial class CastleSiege
                 if (!City.Board.Interior(c)) continue;
                 var p = Pos(c);
                 if (!VisibleAt(p, 3 * Half)) continue;
+                if (Concealed(c))
+                {
+                    Tile(p, (x * 7 + y * 3) % 17 < 3 ? C("283e50") : C("263b4e"), 1.05f);
+                    continue;
+                }
                 var terrain = City.GroundAt(c);
                 int hash = (int)((uint)(x * 53 + y * 79 + x * y * 13 + _game.Settings.Seed) % 23);
                 float sunlight = .39f + .18f * Mathf.Sin(.36f * x + y * .19f) + .17f * Mathf.Cos(.51f * y - x * .31f);
@@ -105,7 +110,7 @@ public partial class CastleSiege
                     void Bank(int dx, int dy, Vector2 a, Vector2 b)
                     {
                         var next = c.Offset(dx, dy);
-                        if (!next.Inside(Width) || City.GroundAt(next) is Ground.River or Ground.Lake or Ground.Bridge) return;
+                        if (!next.Inside(Width) || Concealed(next) || City.GroundAt(next) is Ground.River or Ground.Lake or Ground.Bridge) return;
                         Stroke(p + a, p + b, C("b3e4cb"), 1.8f * _zoom);
                     }
                     Bank(-1, 0, North, -East);
@@ -178,8 +183,8 @@ public partial class CastleSiege
                 bool issue = !_away && _ledger.Errors.Any(e => e.Building == b);
                 string name = (b.Service == Service.Outside ? "OFF • " : b.Service == Service.Disrupted ? "LINK • " : b.Scar ? "! " : "") + b.Kind.Title();
                 if (!_away && b.Kind.Spec().Yield > 0) name += $" +{b.Output(City)}";
-                if (!_away && b.Kind.Spec().Capacity > 0) name += $" {b.First + b.Second}";
-                if (!_away && _layer == Layer.Workers && b.Workers + b.Residents > 0) name = b.Residents > 0 ? $"+{b.Residents} workers" : $"{b.Workers} {(b.Workers == 1 ? "job" : "jobs")}";
+                if (!_away && b.Kind.Spec().Capacity > 0) name += $" {_ledger.Training(b)}";
+                if (!_away && _layer == Layer.Workers && _ledger.Staffed(b) + b.Residents > 0) name = b.Residents > 0 ? $"+{b.Residents} workers" : $"{_ledger.Staffed(b)} {(_ledger.Staffed(b) == 1 ? "job" : "jobs")}";
                 if (b.Kind == Site.Keep || b.Reduced || b.Service == Service.Outside || _zoom >= 1.85f || b.Kind.Radius() > 0 || _selected == b.Id || !_away && _layer == Layer.Workers)
                     Nameplate(p, name, issue || b.Reduced || b.Service == Service.Outside || !_away && _layer == Layer.Workers && _ledger.Jobs > _ledger.Workforce && b.Workers > 0 ? Red : Pale, b);
             }
@@ -228,6 +233,12 @@ public partial class CastleSiege
     private void Preview()
     {
         if (!OnMap || !Hover.Inside(Width)) return;
+        if (_survey)
+        {
+            foreach (var c in City.Disc(Hover, Kingdom.SurveyRadius)) Tile(Pos(c), C("efc05252"));
+            Tile(Pos(Hover), City.SurveyError(Hover) == null ? Gold : Red);
+            return;
+        }
         IEnumerable<GridCoord> cells = [Hover];
         bool legal = true;
         if (_build is { } kind)
@@ -240,7 +251,7 @@ public partial class CastleSiege
                 return;
             }
             var q = City.Preview(kind, Hover, _rotation, _move);
-            if (q.Error == null && kind.Radius() > 0) Influence(City.Build(kind, Hover, _rotation, _move));
+            if (q.Error == null && kind.Radius() > 0) Influence(City.PreviewInfluence(q));
             cells = q.Candidate.Cells;
             legal = q.Error == null;
             if (legal) ShowRange(q.Candidate);

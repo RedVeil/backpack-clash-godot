@@ -9,13 +9,20 @@ namespace BackpackClash.Siege;
 
 public partial class CastleSiege : Node2D
 {
-    private enum Page { Deploy, Build, Orders, Focus, Resource, Labor }
-    private enum Overlay { None, New, Help, Confirm, Report, Recovery, Archive, Trim }
+    private enum Page { Deploy, Build, Orders, Focus, Resource, Labor, Army }
+    private enum Overlay { None, New, Help, Confirm, Report, Recovery, Archive, Trim, Disband, Survey }
     private enum Layer { Borders, Expansion, Deposits, Workers, Damage, Coverage, Defenders, Clear }
     private Layer _layer;
     private Edge _edge;
     private bool _showPosts = true;
     private bool ShowPosts => _showPosts || _brush.HasValue || !_away && _layer == Layer.Defenders;
+    private bool Persistent => _game.Player.Stock != null;
+    private bool _survey, _reveal;
+    private GridCoord _surveyAt;
+    private Product _unit = Product.Militia;
+    private bool Concealed(GridCoord c) => Planning && !_away && !_reveal && !City.Known(c);
+    private void ArmyPage(Product p) { MapTo(false); PageTo(Page.Army); _unit = p; }
+    private string SurveyCost => Persistent ? Treasury.Survey.Describe() : $"{Treasury.SurveyPoints} points";
     private bool _multi, _stacked, _remove, _labels = true, _intel = true;
     private int _shop;
     private SiegeArchive _archive = null!;
@@ -92,13 +99,13 @@ public partial class CastleSiege : Node2D
     private void Fit() { _offset = default; _zoom = 1; }
     private void Focus(GridCoord at)
     {
-        _zoom = 2.45f;
+        _zoom = Math.Max(2.45f, City.Board.Side / 22f);
         _offset = -Project(at.X, at.Y);
     }
 
     public override void _Ready()
     {
-        GetWindow().Title = "Castle Siege   •   Kingdom Expansion   /   B3";
+        GetWindow().Title = "Castle Siege   •   Frontiers   /   B4";
         _surface = this;
         for (int i = 0; i < _windows.Length; i++)
         {
@@ -118,7 +125,7 @@ public partial class CastleSiege : Node2D
             };
         }
         CreateTerrainLayers();
-        var root = ProjectSettings.GlobalizePath("user://prototype-b/expansion-v3");
+        var root = ProjectSettings.GlobalizePath("user://prototype-b/frontiers-v4");
         _archive = new(new DirectorySnapshotStore(root + "/recordings"));
         _store = new(root);
         _game = new(_settings, _archive);
@@ -165,6 +172,7 @@ public partial class CastleSiege : Node2D
     {
         if (Founding && !_away || _build == Site.Keep) PageTo(Page.Build);
         _ledger = new(_game.Player);
+        if (Founding && !_away && _zoom == 1 && _offset == Vector2.Zero) Focus(City.Board.Settlements[0].Offset(1,1));
         QueueRedraw();
     }
 
@@ -185,7 +193,7 @@ public partial class CastleSiege : Node2D
 
     private void ToolsOff()
     {
-        _remove = false;
+        _remove = _survey = false;
         _anchor = null;
         _slide = null;
         _paint = _erase = _changed = false;
@@ -271,6 +279,7 @@ public partial class CastleSiege : Node2D
         bool archive = _overlay == Overlay.Recovery;
         _game = new(_settings, _archive);
         ResetView();
+        _reveal = false;
         _speed = 1;
         Save(archive);
     }
@@ -289,6 +298,7 @@ public partial class CastleSiege : Node2D
         if (!_game.Next()) { NewMatch(); return; }
         ResetView();
         Save();
+        if (Persistent) { ArmyPage(Product.Militia); Note("Survivors returned • review recruitment and posts"); return; }
         Note(_game.Redirected > 0 ? $"{_game.Redirected} posts moved to open lanes • check Invasion" : _ledger.Legal ? "New grant • orders retained" : "Raid damage • select a red order to repair it");
     }
 
@@ -319,15 +329,26 @@ public partial class CastleSiege : Node2D
     private void NewMatch() { _settings = _game.Settings; _overlay = Overlay.New; }
 
     private readonly bool _profile = OS.GetEnvironment("SIEGE_PROFILE") == "1";
-    private double _elapsed;
+    private readonly System.Diagnostics.Stopwatch _renderClock = new();
     private int _frames;
     public override void _Process(double delta)
     {
         if (_profile && Fighting && !_paused)
         {
-            _elapsed += delta;
-            _frames++;
-            if (_elapsed >= 2) { GD.Print($"B3 {City.Board.Side} {(Twin ? "pair" : _max.HasValue ? "single" : "stack")} x{_speed} tick={_game.Tick} fps={_frames / _elapsed:F1}"); _elapsed = 0; _frames = 0; }
+            if (!_renderClock.IsRunning) _renderClock.Start();
+            else _frames++;
+            double elapsed = _renderClock.Elapsed.TotalSeconds;
+            if (elapsed >= 2)
+            {
+                GD.Print($"B4 {City.Board.Side} {(Twin ? "pair" : _max.HasValue ? "single" : "stack")} x{_speed} tick={_game.Tick} fps={_frames / elapsed:F1}");
+                _renderClock.Restart();
+                _frames = 0;
+            }
+        }
+        else if (_renderClock.IsRunning)
+        {
+            _renderClock.Reset();
+            _frames = 0;
         }
         if (_noticeTime > 0 && (_noticeTime -= delta) <= 0) QueueRedraw();
         if (_overlay != Overlay.None) return;
@@ -383,6 +404,7 @@ public partial class CastleSiege : Node2D
             {
                 switch (key.Keycode)
                 {
+                    case Key.F9 when OS.IsDebugBuild() && Planning && !_away: _reveal = !_reveal; break;
                     case Key.Tab when Planning: MapTo(!_away); break;
                     case Key.Tab: Expand(_away); break;
                     case Key.R: _rotation = (_rotation + 1) % 4; break;
@@ -460,6 +482,12 @@ public partial class CastleSiege : Node2D
         if (click.ButtonIndex == MouseButton.Right && !_brush.HasValue &&
             (_move.HasValue || !(_build is { } tool && (tool.Barrier() || tool.Tower())))) { PageTo(Page.Deploy); return; }
         _erase = click.ButtonIndex == MouseButton.Right;
+        if (_survey)
+        {
+            if (City.SurveyError(Hover) is { } problem) Note(problem);
+            else { _surveyAt = Hover; _overlay = Overlay.Survey; }
+            return;
+        }
         if (_brush.HasValue || _build.HasValue)
         {
             _paint = _brush.HasValue || _build is { } site && (site.Barrier() || site.Tower()) && !_move.HasValue;
@@ -519,7 +547,7 @@ public partial class CastleSiege : Node2D
             if (q.Error != null) { if (!drag) Note(q.Error); return; }
             Change(k => k.Build(kind, at, _rotation, _move), _paint);
             if (_move != null) Inspect(q.Candidate);
-            else if (kind == Site.Keep) { PageTo(Page.Build); Focus(at.Offset(1, 1)); _zoom = 1.85f; _offset = -Project(at.X + 1, at.Y + 1); }
+            else if (kind == Site.Keep) { PageTo(Page.Build); Focus(at.Offset(1, 1)); _zoom = Math.Max(1.85f, City.Board.Side / 32f); _offset = -Project(at.X + 1, at.Y + 1); }
             else if (kind.Spec().Yield > 0) PageTo(Page.Build);
             else if (!kind.Barrier() && !kind.Tower()) Inspect(q.Candidate);
         }

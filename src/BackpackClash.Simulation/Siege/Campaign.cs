@@ -3,6 +3,21 @@ using static BackpackClash.Simulation.Siege.Rules;
 
 namespace BackpackClash.Simulation.Siege;
 
+public enum Verdict { Pending, Victory, Defeat, MutualLoss }
+public enum EndReason { None, KeepDestroyed, AttackersEliminated, Timeout }
+
+public sealed record RoundResult(Verdict Verdict, EndReason Reason)
+{
+    internal static RoundResult Decide(int home, int homeMax, int away, int awayMax, bool exhausted, bool timeout)
+    {
+        var reason = home == 0 || away == 0 ? EndReason.KeepDestroyed : exhausted ? EndReason.AttackersEliminated :
+            timeout ? EndReason.Timeout : EndReason.None;
+        if (reason == EndReason.None) return new(Verdict.Pending, reason);
+        long margin = (long)home * awayMax - (long)away * homeMax;
+        return new(margin == 0 ? Verdict.MutualLoss : margin > 0 ? Verdict.Victory : Verdict.Defeat, reason);
+    }
+}
+
 public enum Phase { Planning, Battle, Results }
 public enum Outcome { Undecided, Victory, Defeat, Draw }
 
@@ -12,10 +27,13 @@ public sealed class Campaign
 {
     private sealed record Order(Site Site, Geometry.GridCoord At, int First, int Second, int Staff);
     private Order[]? _orders;
+    private sealed record Muster(bool Auto, int[] Targets, int[] Manual);
+    private Muster? _muster;
     public bool CanRecall => _orders != null;
     public void Pin()
     {
         if (Phase != Phase.Planning) return;
+        _muster = Player.Stock is { } stock ? new(stock.Auto, [.. stock.Targets], [.. stock.Manual]) : null;
         _orders = Player.City.Where(b => b.Staffing > 0 || b.Kind.Spec().Capacity > 0)
             .Select(b => new Order(b.Kind, b.At, b.First, b.Second, b.Staff)).ToArray();
     }
@@ -24,19 +42,21 @@ public sealed class Campaign
         if (_orders == null) return false;
         return Edit(k =>
         {
+            if (_muster != null && k.Stock is { } stock)
+                k = k with { Stock = stock with { Auto = _muster.Auto, Targets = [.. _muster.Targets], Manual = [.. _muster.Manual] } };
             foreach (var order in _orders)
             {
                 var b = k.At(order.At);
                 if (b == null || b.Kind != order.Site || b.At != order.At) continue;
                 k = k.Assign(b.Id, order.Staff);
-                foreach (var recipe in b.Recipes) k = k.Set(b.Id, recipe, recipe is Product.Armor or Product.Guard ? order.Second : order.First);
+                foreach (var recipe in b.Recipes.Where(p => k.Stock == null || p < Product.Militia)) k = k.Set(b.Id, recipe, recipe is Product.Armor or Product.Guard ? order.Second : order.First);
             }
             return k;
         });
     }
 
     private sealed record Save(string Version, Settings Settings, int Round, Kingdom Player, SiegeSnapshot Locked,
-        bool Guest, int RivalLife, Phase Phase, int Tick, Order[]? Orders);
+        bool Guest, int RivalLife, Phase Phase, int Tick, Order[]? Orders, Muster? Army);
     private sealed record Envelope(string Data, string Check);
     private readonly SiegeArchive? _archive;
     private SiegeSnapshot _locked = null!;
@@ -53,6 +73,7 @@ public sealed class Campaign
     public int Tick { get; private set; }
     public Front Home { get; private set; } = null!;
     public Front Away { get; private set; } = null!;
+    public RoundResult Result { get; private set; } = new(Verdict.Pending, EndReason.None);
     public Outcome Outcome { get; private set; }
     public int HomeLife => Math.Max(0, Player.Life - (Phase == Phase.Results ? Home.Loss : 0));
     public int RivalLife => _rivalLife;
@@ -77,7 +98,7 @@ public sealed class Campaign
     private Campaign(Settings settings, SiegeArchive? archive, bool restore)
     {
         if (!Enum.IsDefined(settings.Scenario) || !Enum.IsDefined(settings.Opponent) || !Enum.IsDefined(settings.Level)
-            || settings.Size is not (48 or 64) || settings.Reinforcement is < 50 or > 200) throw new InvalidDataException("Invalid match settings.");
+            || !Enum.IsDefined(settings.Economy) || !Board.Sizes.Contains(settings.Size) || settings.Reinforcement is < 50 or > 200) throw new InvalidDataException("Invalid match settings.");
         _archive = archive; Settings = settings;
         if (restore) return;
         Player = Scenarios.Start(settings);
@@ -91,7 +112,7 @@ public sealed class Campaign
         SiegeSnapshot? match = null;
         if (Settings.Library && _archive != null)
         {
-            try { match = _archive.Match(Round, season, Player.Board.Seed); Warning = _archive.Warning; }
+            try { match = _archive.Match(Round, season, Player.Board.Seed, Settings.Economy); Warning = _archive.Warning; }
             catch (Exception e) { Warning = e.Message; }
         }
         Guest = match != null;
@@ -121,7 +142,7 @@ public sealed class Campaign
         if (next == Player) return false;
         // The player cannot unlearn a report. A purchase closes the undo
         // history, but reconnecting or moving an existing guild is reversible.
-        if (next.City.Any(b => b.Kind == Site.Guild && b.Level >
+        if (next.Explored != Player.Explored || next.City.Any(b => b.Kind == Site.Guild && b.Level >
             (Player.City.FirstOrDefault(x => x.Kind == Site.Guild)?.Level ?? 0)))
             _history.Clear();
         else if (!continuation || _history.Count == 0) _history.Push(Player);
@@ -159,7 +180,11 @@ public sealed class Campaign
 
     private void Settle()
     {
-        if (Home.Result == Finish.Fighting || Away.Result == Finish.Fighting) return;
+        Result = RoundResult.Decide(Home.Keep, Home.Land.City[0].MaxHealth, Away.Keep, Away.Land.City[0].MaxHealth,
+            Home.Result == Finish.Repelled && Away.Result == Finish.Repelled, Tick >= TickRate * Seconds);
+        if (Result.Verdict == Verdict.Pending) return;
+        Home.Close(Result.Verdict != Verdict.Victory);
+        Away.Close(Result.Verdict != Verdict.Defeat);
         Phase = Phase.Results;
         if (Round < Rounds && HomeLife > 0 && AwayLife > 0) return;
         Outcome = Compare(Player.Life - Home.Loss, _rivalLife - Away.Loss);
@@ -170,9 +195,10 @@ public sealed class Campaign
     {
         if (Phase != Phase.Results || Outcome != Outcome.Undecided) return false;
         _rivalLife = AwayLife;
-        Player = Scenarios.Renew(Player, Home, HomeLife);
+        Player = Scenarios.Renew(Player, Home, HomeLife, Away);
         Round++;
-        Lock(Guest ? null : Scenarios.Renew(Cpu, Away, _rivalLife));
+        Lock(Guest ? null : Scenarios.Renew(Cpu, Away, _rivalLife, Home));
+        Result = new(Verdict.Pending, EndReason.None);
         Home = Away = null!;
         Incoming = null; Tick = 0; Phase = Phase.Planning;
         return true;
@@ -180,7 +206,7 @@ public sealed class Campaign
 
     public string Capture()
     {
-        string data = JsonSerializer.Serialize(new Save(SiegeSnapshot.Format, Settings, Round, Player, _locked, Guest, _rivalLife, Phase, Tick, _orders), SiegeSnapshot.Json);
+        string data = JsonSerializer.Serialize(new Save(SiegeSnapshot.Format, Settings, Round, Player, _locked, Guest, _rivalLife, Phase, Tick, _orders, _muster), SiegeSnapshot.Json);
         return JsonSerializer.Serialize(new Envelope(data, Snapshot.Sha256Hex.Hash(data)));
     }
     public static Campaign Load(string json, SiegeArchive? archive = null)
@@ -188,7 +214,7 @@ public sealed class Campaign
         var wrap = JsonSerializer.Deserialize<Envelope>(json, SiegeSnapshot.Json);
         if (wrap == null || Snapshot.Sha256Hex.Hash(wrap.Data) != wrap.Check) throw new InvalidDataException("Damaged siege save.");
         var s = JsonSerializer.Deserialize<Save>(wrap.Data, SiegeSnapshot.Json);
-        if (s == null || s.Version != SiegeSnapshot.Format || s.Round != s.Locked.Round || s.Settings.Season(s.Round) != s.Locked.Season ||
+        if (s == null || s.Player.Mode != s.Settings.Economy || s.Locked.Land.Mode != s.Settings.Economy || s.Version != SiegeSnapshot.Format || s.Round != s.Locked.Round || s.Settings.Season(s.Round) != s.Locked.Season ||
             s.RivalLife is <= 0 or > Crown || s.Tick is < 0 or > Seconds * TickRate || !Enum.IsDefined(s.Phase) ||
             !SiegeSnapshot.Matches(s.Player.Enemy, s.Locked.Land.Board) || s.Player.Board.Seed != Scenarios.Seed(s.Settings, false)
             || s.Player.Board.Profile != s.Settings.Scenario || s.Player.Board.Side != s.Settings.Size)
@@ -200,7 +226,7 @@ public sealed class Campaign
             _locked = s.Locked.Validate(),
             Guest = s.Guest,
             _rivalLife = s.RivalLife,
-            _orders = s.Orders
+            _orders = s.Orders, _muster = s.Army
         };
         if (s.Phase != Phase.Planning)
         {

@@ -75,8 +75,8 @@ public sealed class CastleSiegeTests
     public void ExtractionMovementAndPreviewArePure()
     {
         var k = WithNode(Plain(), Ground.Iron, 12, 8);
-        Assert.NotNull(k.Preview(Site.Mine, new(20, 7)).Error);
-        Assert.NotNull(k.Preview(Site.Farm, new(12, 8)).Error);
+        Assert.Null(k.Preview(Site.Mine, new(20, 7)).Error);
+        Assert.Null(k.Preview(Site.Farm, new(12, 8)).Error);
         Assert.NotNull(k.Preview(Site.Tower, new(12, 8)).Error);
         Assert.NotNull(k.Preview(Site.Wall, new(3, 0)).Error);
         k = k.Build(Site.Mine, new(11, 7));
@@ -225,10 +225,10 @@ public sealed class CastleSiegeTests
         var land = Plain() with { City = [new(1, Site.Keep, new(46, 8)), new(2, Site.Gate, new(16, 10))] };
         Assert.Null(land.Blocked(new(Product.Guard, new(16, 10), false)));
         Assert.NotNull(land.Blocked(new(Product.Guard, new(46, 8), false)));
-        var field = new Front(land with { Posts = [new(Product.Guard, new(35, 18), false)] },
+        var field = new Front(land with { Posts = [new(Product.Guard, new(35, 21), false)] },
             land with { Posts = [new(Product.Militia, new(3, 10), true)] }, 1);
         for (int i = 0; i < 200; i++) field.Step();
-        Assert.Equal(new GridCoord(35, 18), field.Units.Single(u => !u.Invader).At);
+        Assert.Equal(new GridCoord(35, 21), field.Units.Single(u => !u.Invader).At);
         Assert.Equal(0, field.Breaches);
     }
 

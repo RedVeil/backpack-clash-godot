@@ -7,14 +7,16 @@ using static BackpackClash.Simulation.Siege.Rules;
 namespace BackpackClash.Simulation.Siege;
 
 public sealed record Building(int Id, Site Kind, GridCoord At, int Rotation = 0, bool Scar = false,
-    int First = 0, int Second = 0, int PaidStone = 0, bool New = false, int Staff = 0, int Level = 0, int Investment = 0, Service Service = Service.Linked)
+    int First = 0, int Second = 0, int PaidStone = 0, bool New = false, int Staff = 0, int Level = 0, int Investment = 0, Service Service = Service.Linked,
+    bool Surveyed = false, int Upgrades = 0)
 {
     [JsonIgnore] public GridCoord[] Cells => Kind.Shape(At, Rotation);
-    [JsonIgnore]
-    public IEnumerable<Product> Recipes =>
-        Enum.GetValues<Product>().Where(p => p >= Product.Weapons && p.Craft().Maker == Kind);
+    private static readonly ILookup<Site,Product> RecipesBySite = Enum.GetValues<Product>()
+        .Where(p => p >= Product.Weapons).ToLookup(p => p.Craft().Maker);
+    [JsonIgnore] public IEnumerable<Product> Recipes => RecipesBySite[Kind];
     public int Order(Product p) => p is Product.Armor or Product.Guard ? Second : First;
     [JsonIgnore] public bool PaidForIntel => Kind == Site.Guild && (New || Investment > 0);
+    [JsonIgnore] public Materials Spent => (New ? Kind.Price() : default) + new Materials(Investment, Upgrades * Treasury.IntelPrice(2).Wood);
     [JsonIgnore] public bool Reduced => Scar || Service == Service.Disrupted;
     [JsonIgnore] public int Staffing => Kind.Spec().Yield > 0 ? 2 : Kind.Seats();
     [JsonIgnore] public int Residents => Kind is Site.House or Site.Village ? Adjust(Staff) : 0;
@@ -24,7 +26,7 @@ public sealed record Building(int Id, Site Kind, GridCoord At, int Rotation = 0,
     public int Adjust(int raw) => Service == Service.Outside ? 0 : Reduced ? raw * (100 - ScarPercent) / 100 : raw;
     [JsonIgnore] public int Limit => Adjust(Kind.Spec().Capacity);
     [JsonIgnore] public int MaxHealth => Kind.Barrier() || Kind.Tower() || Kind == Site.Fortress ? Math.Max(1, Adjust(Kind.Spec().Health)) : Kind.Spec().Health;
-    public int Count(Kingdom k) => Cells.Count(c => c.Inside(k.Width) && k.GroundAt(c) == Kind.Spec().Node);
+    public int Count(Kingdom k) => Cells.Count(c => c.Inside(k.Width) && k.Discovered(c) == Kind.Spec().Node);
     public int Output(Kingdom k) => Adjust(Count(k) * Kind.Spec().Yield * Staff / 2);
 }
 
@@ -36,10 +38,10 @@ public sealed record Post(Product Unit, GridCoord At, bool Attack)
 public sealed record WallPlan(Kingdom Result, GridCoord[] Cells, int Edits, int Stone, string? Error);
 public sealed record Quote(Building Candidate, int Cost, int Stone, string? Error);
 
-/// <summary>Immutable planning snapshot. Nothing held here is a resource inventory.</summary>
-public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
+/// <summary>Immutable planning snapshot. Stock is present only for a persistent settlement.</summary>
+public sealed partial record Kingdom(Board Board, ImmutableArray<Building> City,
     ImmutableArray<Post> Posts, int Allowance = Opening, int Walls = BasicWalls, int Life = Crown, Board? Target = null, int TaxGrant = 0,
-    [property: JsonIgnore] Territory? Domain = null)
+    [property: JsonIgnore] Territory? Domain = null, Stores? Stock = null, ImmutableArray<byte> Explored = default, int Surveys = 0)
 {
     [JsonIgnore] public int Width => Board.Width;
     [JsonIgnore] public ImmutableArray<Ground> Map => Board.Tiles;
@@ -61,8 +63,21 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
         return index;
     })[c.Index(Width)];
 
-    public static Kingdom Land(int seed, Scenario scenario = Scenario.Founding, int side = DefaultSide) =>
-        new Kingdom(Board.Create(seed, side, scenario), [], []).Reflow();
+    public static Kingdom Land(int seed, Scenario scenario = Scenario.Founding, int side = DefaultSide, Economy economy = Economy.Budget) =>
+        new Kingdom(Board.Create(seed, side, scenario), [], [], economy == Economy.Budget ? Opening : 0,
+            economy == Economy.Budget ? BasicWalls : 0, Stock: economy == Economy.Persistent ? Stores.Start : null,
+            Explored: []).Reflow().Discover();
+
+    public static bool Fits(Site kind, Ground tile) => tile switch
+    {
+        Ground.Bridge => kind == Site.Barricade,
+        Ground.Forest => kind == Site.Woodcutter,
+        _ => tile.Passable()
+    };
+    public bool CoversDeposit(Building b) => b.Cells.Any(c => Discovered(c) is { } tile &&
+        tile is Ground.Iron or Ground.Fertile or Ground.Rock && tile != b.Kind.Spec().Node);
+    public bool PaidMove(Site kind) => Reveals(kind) && !Board.Settlements.IsEmpty;
+
 
     public Quote Preview(Site kind, GridCoord at, int rotation = 0, int? move = null)
     {
@@ -70,8 +85,9 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
         var b = old is null ? new Building(City.Length + 1, kind, at, rotation, Staff: kind.Spec().Yield > 0 ? 2 : kind.Seats(), Level: kind == Site.Guild ? 1 : 0)
             : old with { At = at, Rotation = rotation };
         var spec = kind.Spec();
-        int price = old is null ? spec.Cost : 0;
-        int stone = old is null ? Math.Max(spec.Stone, kind.Barrier() && Walls == 0 ? 1 : 0) : 0;
+        bool survey = old != null && PaidMove(kind);
+        int price = Stock != null ? 0 : old is null ? spec.Cost : survey ? Treasury.SurveyPoints : 0;
+        int stone = Stock == null && old is null ? Math.Max(spec.Stone, kind.Barrier() && Walls == 0 ? 1 : 0) : 0;
         string? error = null;
         if (City.IsEmpty && kind != Site.Keep)
             return new(b, price, stone, "Place your free Keep first.");
@@ -82,13 +98,12 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
         var cells = b.Cells;
         var zone = old?.Kind.Radius() > 0 ? new Territory(Board, City.Where(x => x.Id != move)) : Zone;
         if (cells.Any(c => !Board.Interior(c))) error = "Build inside your kingdom.";
-        else if (cells.Any(c => At(c) is { } x && x.Id != move)) error = "Another building occupies this site.";
-        else if (cells.Any(c => GroundAt(c) >= Ground.River && !(kind == Site.Barricade && GroundAt(c) == Ground.Bridge)))
-            error = "Keep water, crossings and peaks clear.";
-        else if (cells.Any(c => GroundAt(c) is > Ground.Grass and < Ground.River && GroundAt(c) != spec.Node))
-            error = "Only matching collectors can cover a resource.";
-        else if (spec.Yield > 0 && b.Count(this) == 0) error = $"Cover at least one {spec.Node} tile.";
+        else if (cells.Any(c => !Known(c))) error = "Unexplored land.";
+        else if (kind == Site.Keep && !Board.CanFound(at)) error = "Choose a highlighted Keep origin.";
         else if (kind != Site.Keep && cells.Any(c => zone.At(c) == Service.Outside)) error = "Outside control. Extend with an outpost.";
+        else if (cells.Any(c => At(c) is { } x && x.Id != move)) error = "Another building occupies this site.";
+        else if (cells.Any(c => !Fits(kind, GroundAt(c)))) error = "Keep peaks and water clear. Only woodcutters fit forests.";
+        else if (Stock != null && (old == null || survey) && Shortage(survey ? Treasury.Survey : kind.Price()) is { } missing) error = missing;
         else if (price > Allowance) error = $"Need {price} build points.";
         else if (kind.Barrier() && old is null && City.Count(x => x.Kind.Barrier()) >= WallLimit)
             error = $"Limit of {WallLimit} sections. Right-drag to remove.";
@@ -100,6 +115,15 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
         return new(old is null ? b with { PaidStone = stone, New = true } : b, price, stone, error);
     }
 
+    public Kingdom PreviewInfluence(Quote quote)
+    {
+        if (quote.Error != null) return this;
+        var b = quote.Candidate;
+        var city = b.Id > City.Length ? City.Add(b) : City.SetItem(b.Id-1,b);
+        var zone = new Territory(Board, city, Known);
+        return this with { Domain = zone, City = [..city.Select(x => x with { Service = zone.Status(x) })] };
+    }
+
     public Kingdom Build(Site kind, GridCoord at, int rotation = 0, int? move = null)
     {
         var q = Preview(kind, at, rotation, move);
@@ -108,17 +132,24 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
         {
             City = move == null ? City.Add(q.Candidate) : City.SetItem(move.Value - 1, q.Candidate),
             Allowance = Allowance - q.Cost,
+            Surveys = Surveys + (move != null && PaidMove(kind) ? 1 : 0),
             Walls = !move.HasValue && kind.Barrier() && q.Stone == 0 ? Math.Max(0, Walls - 1) : Walls
         };
-        return kind.Radius() > 0 ? result.Reflow() : result;
+        if (!Reveals(kind)) return result;
+        result = result.Reflow().Discover();
+        if (result.Explored != Explored && q.Candidate.New)
+            result = result with { City = result.City.SetItem(q.Candidate.Id - 1, result.City[q.Candidate.Id - 1] with { Surveyed = true }) };
+        return result;
     }
 
+    [JsonIgnore] public bool CanUpgrade => Intel is > 0 and < 5 && (Stock == null ?
+        Allowance >= GuildCost[Intel + 1] : Shortage(Treasury.IntelPrice(Intel + 1)) == null);
     public Kingdom Upgrade()
     {
         var b = City.FirstOrDefault(x => x.Kind == Site.Guild);
-        if (b == null || Intel == 0 || Intel >= 5 || Allowance < GuildCost[Intel + 1]) return this;
+        if (b == null || Intel == 0 || Intel >= 5 || !CanUpgrade) return this;
         int cost = GuildCost[Intel + 1];
-        return this with { Allowance = Allowance - cost, City = City.SetItem(b.Id - 1, b with { Level = Intel + 1, Investment = b.Investment + cost }) };
+        return this with { Allowance = Stock == null ? Allowance - cost : 0, City = City.SetItem(b.Id - 1, b with { Level = Intel + 1, Investment = b.Investment + cost, Upgrades = b.Upgrades + 1 }) };
     }
 
     public Kingdom Assign(int id, int amount)
@@ -166,18 +197,23 @@ public sealed record Kingdom(Board Board, ImmutableArray<Building> City,
     public Kingdom Dismantle(GridCoord at)
     {
         var b = At(at);
-        if (b == null || b.Kind == Site.Keep || b.PaidForIntel) return this;
+        if (b == null || b.Kind == Site.Keep || b.PaidForIntel || b.Surveyed && b.PaidStone == 0) return this;
+        // A newly surveyed tower or fortress can lose its quarry. Let the
+        // player release the stone, retaining the non-refundable survey fee.
+        int survey = b.Surveyed ? 1 : 0;
         return (this with
         {
+            Surveys = Surveys + survey,
             City = [.. City.RemoveAt(b.Id - 1).Select((item, index) => item with { Id = index + 1 })],
-            Allowance = Allowance + (b.New ? b.Kind.Spec().Cost : 0) + b.Investment,
-            Walls = Walls + (b.New && b.Kind.Barrier() && b.PaidStone == 0 ? 1 : 0)
+            Allowance = Stock != null ? 0 : Allowance + (b.New ? b.Kind.Spec().Cost : 0) + b.Investment - survey * Treasury.SurveyPoints,
+            Walls = Stock != null ? 0 : Walls + (b.New && b.Kind.Barrier() && b.PaidStone == 0 ? 1 : 0)
         }).Reflow();
     }
 
     public Kingdom Set(int id, Product p, int amount)
     {
         var b = City[id - 1];
+        if (Stock != null && p >= Product.Militia && b.Recipes.Contains(p)) return Aim(p, amount);
         // Allow a plan above damaged/shared capacity so the player can repair it in either order.
         if (!b.Recipes.Contains(p) || amount < 0 || amount > b.Kind.Spec().Capacity) return this;
         var next = p is Product.Armor or Product.Guard ? b with { Second = amount } : b with { First = amount };

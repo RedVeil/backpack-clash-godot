@@ -15,12 +15,12 @@ public class ExpansionTests
     public void CompleteFootprintNeedsContinuousLandAndRelaysCannotLeapfrog()
     {
         var k = Plain();
-        Assert.Same(k, k.Build(Site.Outpost, new(33, 12)));
+        Assert.Same(k, k.Build(Site.Outpost, new(36, 12)));
         var district = District();
         Assert.Equal(4, district.City.Length);
         Assert.Equal(2, district.Zone.Links.Count);
         Assert.Equal(8, new Ledger(district).Population);
-        Assert.Same(district, district.Build(Site.Outpost, new(36, 12), move: 2));
+        Assert.Same(district, district.Build(Site.Outpost, new(37, 12), move: 2));
         var moved = district.Build(Site.Outpost, new(7, 12), move: 2);
         Assert.Contains(new GridCoord(46, 12), moved.Zone.ChangedFrom(district.Zone, false));
         Assert.Equal(Service.Outside, moved.City[^1].Service);
@@ -196,11 +196,12 @@ public class ExpansionTests
 
     [Theory]
     [InlineData(48)]
-    [InlineData(64)]
+    [InlineData(72)]
+    [InlineData(96)]
     public void WideBodiesMarchFromAllFourSidesAndTheCornersAreNotEntries(int side)
     {
         var world = Kingdom.Land(42, Scenario.Fortress, side);
-        var k = world.Build(Site.Keep, world.Board.Settlements[2]);
+        var k = world.Build(Site.Keep, world.Board.Settlements[0]);
         Assert.False(Deployment.Entry(new(Product.Ram, new(Strip - 2, Strip - 1), true), k.Board));
         Assert.False(Deployment.Entry(new(Product.Knight, new(k.Board.End - 1, 2), true), k.Board));
         Assert.False(Deployment.Entry(new(Product.Militia, new(1, 2), true), k.Board));

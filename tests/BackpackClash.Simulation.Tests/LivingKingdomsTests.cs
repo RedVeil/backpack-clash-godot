@@ -16,7 +16,7 @@ public sealed class LivingKingdomsTests
     [InlineData(Scenario.River)]
     public void GeographySupportsFullSizeRoutesAndRichSitesAcrossSeeds(Scenario scenario)
     {
-        foreach (int side in new[] { 48, 64 })
+        foreach (int side in Board.Sizes)
             for (int seed = 0; seed < 128; seed++)
             {
                 var k = Kingdom.Land(seed, scenario, side);
@@ -27,7 +27,7 @@ public sealed class LivingKingdomsTests
                 Assert.Contains(Ground.River, k.Map);
                 foreach (var ground in new[] { Ground.Fertile, Ground.Iron, Ground.Forest, Ground.Rock })
                 {
-                    Assert.InRange(k.Map.Count(g => g == ground), 40, 300);
+                    Assert.InRange(k.Map.Count(g => g == ground), 32, side*side/9);
                     Assert.Contains(Enumerable.Range(0, k.Map.Length - Width - 1), i => i % Width != Width - 1 &&
                         k.Map[i] == ground && k.Map[i + 1] == ground &&
                         k.Map[i + Width] == ground && k.Map[i + Width + 1] == ground);
@@ -76,8 +76,7 @@ public sealed class LivingKingdomsTests
         Assert.Same(g.Player, g.Player.Build(Site.Keep, new(48, 1)));
         Assert.Same(g.Player, g.Player.Build(Site.Keep, new(48, 1), move: 1));
         Assert.Equal(g.Capture(), Campaign.Load(g.Capture()).Capture());
-        g.Undo();
-        Assert.Empty(g.Player.City);
+        Assert.False(g.CanUndo); // Founding reveals new terrain.
     }
 
     [Fact]

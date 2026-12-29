@@ -87,7 +87,7 @@ public class ArchiveTests
     [Fact]
     public void NormalizedDepthAndOrientationSurviveEveryResolution()
     {
-        foreach (int n in new[] { 48, 64 })
+        foreach (int n in Board.Sizes)
             foreach (var edge in Enum.GetValues<Edge>())
                 foreach (var unit in Troops)
                 {
@@ -96,7 +96,7 @@ public class ArchiveTests
                     var encoded = Landing.Encode(source, world);
                     Assert.Equal(edge, encoded.Edge);
                     Assert.Equal(source.At, encoded.Position(world));
-                    var larger = Board.Create(17, n == 48 ? 64 : 48);
+                    var larger = Board.Create(17, n == 48 ? 96 : 48);
                     var projected = Landing.Encode(new Post(unit, encoded.Position(larger), true), larger);
                     Assert.Equal(encoded.Edge, projected.Edge);
                     Assert.Equal(encoded.Depth, projected.Depth);
@@ -129,7 +129,7 @@ public class ArchiveTests
         var settings = new Settings(42, Scenario: Scenario.Opening, Library: true);
         var initial = new Campaign(settings, archive);
         Assert.False(initial.Guest);
-        var other = new Campaign(new(91, Scenario: Scenario.Opening, Size: 64), archive);
+        var other = new Campaign(new(91, Scenario: Scenario.Opening, Size: 96), archive);
         var saved = initial.Capture();
         Assert.True(other.Commit());
         var loaded = Campaign.Load(saved, archive);
@@ -137,8 +137,8 @@ public class ArchiveTests
         Assert.Equal(saved, loaded.Capture());
         var g = new Campaign(settings, archive);
         Assert.True(g.Guest);
-        Assert.Equal(48, g.Player.Board.Side);
-        Assert.Equal(64, g.Player.Enemy.Side);
+        Assert.Equal(DefaultSide, g.Player.Board.Side);
+        Assert.Equal(96, g.Player.Enemy.Side);
         Assert.True(SiegeSnapshot.Matches(other.Player.Board, g.Player.Enemy));
         Assert.True(g.Commit());
         Assert.Equal(other.Player.Posts.Count(p => p.Attack), g.Home.Raiders);
@@ -149,7 +149,7 @@ public class ArchiveTests
         Resolve(g);
         Assert.True(g.Next());
         Assert.False(g.Guest);
-        Assert.Equal(48, g.Player.Enemy.Side);
+        Assert.Equal(DefaultSide, g.Player.Enemy.Side);
         Assert.Equal(2, archive.List().Count());
     }
 
@@ -175,7 +175,7 @@ public class ArchiveTests
         var a = new Campaign(new(42, Rival.Pincers));
         var b = new Campaign(new(42, Rival.Pincers));
         a.Edit(k => k.Build(Site.Keep, k.Board.Settlements[0]));
-        b.Edit(k => k.Build(Site.Keep, k.Board.Settlements[3]));
+        b.Edit(k => k.Build(Site.Keep, k.Board.Settlements[0].Offset(-1,0)));
         Assert.True(a.Commit() && b.Commit());
         Assert.Equal(a.Incoming!.Orders.ToArray(), b.Incoming!.Orders.ToArray());
         Assert.Equal(4, a.Incoming.Orders.Select(p => Deployment.Side(p.At, a.Player.Board)).Distinct().Count());

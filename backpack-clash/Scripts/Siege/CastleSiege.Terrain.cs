@@ -10,7 +10,7 @@ public partial class CastleSiege
     // Bake static scenery once per view. Repaint on camera/board changes
     // only, keeping transient intelligence, input and troops out of the cache.
     private readonly SubViewport[] _terrain = new SubViewport[3];
-    private readonly (Board? Board, Vector2 Pan, float Zoom, Vector2 Size, bool Away)[] _cache = new (Board?, Vector2, float, Vector2, bool)[3];
+    private readonly (Board? Board, Vector2 Pan, float Zoom, Vector2 Size, bool Away, System.Collections.Immutable.ImmutableArray<byte> Seen, bool Reveal)[] _cache = new (Board?, Vector2, float, Vector2, bool, System.Collections.Immutable.ImmutableArray<byte>, bool)[3];
     private readonly int[] _ruins = new int[3];
     private void CreateTerrainLayers()
     {
@@ -19,19 +19,26 @@ public partial class CastleSiege
             int index = i;
             var target = new SubViewport { Disable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
             AddChild(target); _terrain[i] = target;
-            var canvas = new Node2D();
-            target.AddChild(canvas);
-            canvas.Draw += () =>
+            // Keep the landscape draw list when a building falls. On Large
+            // this avoids reissuing 9,216 terrain tiles for each wall breach.
+            void LayerCanvas(bool buildings)
             {
-                if ((index == 0) != Planning) return;
-                bool away = _away;
-                if (!Planning) _away = index == 1;
-                _surface = canvas;
-                Landscape();
-                if (!Planning) Settlement(true);
-                _surface = this;
-                _away = away;
-            };
+                var canvas = new Node2D();
+                target.AddChild(canvas);
+                canvas.Draw += () =>
+                {
+                    if ((index == 0) != Planning) return;
+                    bool away = _away;
+                    if (!Planning) _away = index == 1;
+                    _surface = canvas;
+                    if (buildings) Settlement(true);
+                    else Landscape();
+                    _surface = this;
+                    _away = away;
+                };
+            }
+            LayerCanvas(false);
+            if (index != 0) LayerCanvas(true);
         }
     }
 
@@ -40,14 +47,16 @@ public partial class CastleSiege
         var index = Planning ? 0 : _away ? 1 : 2;
         var target = _terrain[index];
         Vector2 size = Planning ? new(954, 645) : new(WindowWidth, WindowHeight);
-        var key = (City.Board, _offset, _zoom, size, _away);
+        var key = (City.Board, _offset, _zoom, size, _away, City.Explored, _reveal);
         int ruins = Planning ? 0 : Field.Events.Count(e => e.Destroyed);
-        if (_cache[index] != key || _ruins[index] != ruins)
+        bool cameraChanged = _cache[index] != key;
+        if (cameraChanged || _ruins[index] != ruins)
         {
             _cache[index] = key;
             _ruins[index] = ruins;
             target.Size = (Vector2I)size;
-            target.GetChild<Node2D>(0).QueueRedraw();
+            if (cameraChanged) target.GetChild<Node2D>(0).QueueRedraw();
+            if (!Planning) target.GetChild<Node2D>(1).QueueRedraw();
             target.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
         _surface.DrawTexture(target.GetTexture(), Vector2.Zero);
@@ -108,6 +117,7 @@ public partial class CastleSiege
         {
             var p = Pos(c);
             if (!VisibleAt(p, 3 * Half)) continue;
+            if (Concealed(c)) continue;
             var tile = City.GroundAt(c);
             if (!tile.Passable()) continue;
             if (borders && zone.At(c) != Service.Outside)
@@ -124,7 +134,7 @@ public partial class CastleSiege
                 Border(c.Offset(0, 1), -North, -East);
                 Border(c.Offset(0, -1), North, East);
             }
-            else if (borders && !_away && !Founding) Tile(p, C("08182852"));
+            else if (!_away && !Founding && zone.At(c) == Service.Outside) Tile(p, C("08182852"));
             if ((!_away && _layer == Layer.Deposits || _build?.Spec().Node == tile) && tile is > Ground.Grass and < Ground.River)
                 Tile(p, C("ffce452d"), 1, Gold);
         }
@@ -134,25 +144,17 @@ public partial class CastleSiege
             foreach (var b in City.City.Where(b => b.Kind.Reach() > 0 && b.Service != Service.Outside)) ShowRange(b);
         if (!_away && _remove && _selected > 0)
             Influence(City.Dismantle(City.City[_selected - 1].At));
-        if (Founding && !_away && _zoom < 1.5f)
-        {
-            int n = 0;
-            foreach (var at in board.Settlements)
-            {
-                n++;
-                foreach (var c in Site.Keep.Shape(at, 0)) Tile(Pos(c), C("ffe68160"));
-                var p = Pos(at.Offset(1, 1));
-                Tag(p, "Basin " + n, Gold);
-                Area(p.X - 29, p.Y - 10, 58, 20, () => Focus(at.Offset(1, 1)));
-            }
-        }
+        if (Founding && !_away && !_reveal)
+            foreach (var c in Rectangle(board.Settlements[0].Offset(-3,-3), 7,7))
+                if (City.Preview(Site.Keep,c).Error == null) Tile(Pos(c), C("ffcd6996"), 1, Gold);
+        if (_reveal && !_away) Tag(new(460, 92), "DEBUG    /    FULL MAP    •    F9", Gold);
     }
 
     private void Influence(Kingdom revised)
     {
         foreach (bool gain in new[] { false, true })
             foreach (var c in revised.Zone.ChangedFrom(City.Zone, gain))
-                Tile(Pos(c), gain ? C("65ff916d") : C("e352489f"));
+                if (City.Known(c)) Tile(Pos(c), gain ? C("65ff916d") : C("e352489f"));
         if (revised.City.Length >= City.City.Length)
             foreach (var link in revised.Zone.Links) _surface.DrawDashedLine(Pos(link.From), Pos(link.To), Gold, 2, 6);
     }

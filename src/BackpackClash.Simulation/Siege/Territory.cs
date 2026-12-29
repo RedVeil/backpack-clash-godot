@@ -27,7 +27,7 @@ public sealed class Territory
     internal Territory BordersOnly() => new(this);
     internal string Encode() => Convert.ToBase64String(Array.ConvertAll(_area, s => (byte)s));
 
-    public Territory(Board board, IEnumerable<Building> city)
+    public Territory(Board board, IEnumerable<Building> city, Func<GridCoord, bool>? visible = null)
     {
         _board = board;
         int w = board.Width;
@@ -61,7 +61,7 @@ public sealed class Territory
                     foreach (int step in steps)
                     {
                         int j = i + step;
-                        if (depth[j] >= 0 || !board.Interior(new(j % w, j / w)) || !board.Tiles[j].Passable()) continue;
+                        if (depth[j] >= 0 || !board.Interior(new(j % w, j / w)) || visible != null && !visible(new(j % w, j / w)) || !board.Tiles[j].Passable()) continue;
                         depth[j] = depth[i] + 1;
                         queue.Enqueue(j);
                     }

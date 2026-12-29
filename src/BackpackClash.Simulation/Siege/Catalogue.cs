@@ -3,7 +3,7 @@ using BackpackClash.Simulation.Geometry;
 namespace BackpackClash.Simulation.Siege;
 
 public enum Site { Farm, Woodcutter, Mine, Quarry, Smith, Bowyer, Barracks, Range, Stables, Workshop, House, Market, Guild, Outpost, Village, Wall, Gate, Tower, Keep, Palisade, Ballista, Barricade, Fortress }
-public enum Product { Food, Wood, Iron, Stone, Weapons, Armor, Bows, Militia, Guard, Archer, Knight, Ram }
+public enum Product { Gold, Food, Wood, Iron, Stone, Weapons, Armor, Bows, Militia, Guard, Archer, Knight, Ram }
 public enum Ground { Grass, Fertile, Forest, Iron, Rock, River, Bridge, Lake, Mountain }
 public enum Rival { Raiders, Wardens, Legion, Rangers, Engineers, Growers, Settlers, Pincers, Vanguard, Reavers }
 public enum Difficulty { Easy, Normal, Hard }
@@ -15,21 +15,23 @@ public sealed record Soldier(int Width, int Height, int Health, int Damage, int 
 
 public static class Rules
 {
-    public const int DefaultSide = 48, Strip = 5;
+    public const int DefaultSide = 72, Strip = 5;
     public const int BaseWorkers = 12, BaseFood = 6, TaxCap = 12, ResidentsPerTax = 4;
     public const int SnapshotPercent = 100;
     public static readonly int[] GuildCost = [0, 4, 3, 4, 5, 6];
     public static readonly string[] Reports = ["Terrain and entries", "Territory and Keep", "Walls and defenses", "Economy and military sites", "Regional garrisons", "Exact defenders"];
-    public static int Radius(this Site s) => s switch { Site.Keep => 12, Site.Outpost => 8, Site.Village => 11, Site.Fortress => 9, _ => 0 };
+    public static int Radius(this Site s) => s switch { Site.Keep => 15, Site.Outpost => 10, Site.Village => 13, Site.Fortress => 11, _ => 0 };
     public static bool Civic(this Site s) => s is Site.House or Site.Village or Site.Market;
     public static int Seats(this Site s) => s switch { Site.House => 8, Site.Village => 12, Site.Market => 1, _ => 0 };
     public const int Opening = 60, Budget = 24, BasicWalls = 15, WallLimit = 90, TowerLimit = 8, ScarPercent = 25;
     public const int Rounds = 9, TickRate = 10, Seconds = 120, Crown = 150;
     public static readonly int[] Seeds = [17, 42, 91];
-    public static readonly Product[] Goods = [.. Enum.GetValues<Product>().Where(p => p < Product.Militia)];
+    public static readonly Product[] Goods = [.. Enum.GetValues<Product>().Where(p => p is > Product.Gold and < Product.Militia)];
     public static readonly Product[] Troops = [.. Enum.GetValues<Product>().Where(p => p >= Product.Militia)];
 
-    public static Blueprint Spec(this Site site) => site switch
+    private static readonly Blueprint[] Buildings = Enum.GetValues<Site>().Select(BlueprintFor).ToArray();
+    public static Blueprint Spec(this Site site) => Buildings[(int)site];
+    private static Blueprint BlueprintFor(Site site) => site switch
     {
         Site.Farm => new(2, 2, 6, 95, Node: Ground.Fertile, Yield: 6),
         Site.Woodcutter => new(2, 2, 6, 95, Node: Ground.Forest, Source: Product.Wood, Yield: 6),

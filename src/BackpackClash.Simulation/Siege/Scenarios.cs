@@ -7,7 +7,7 @@ namespace BackpackClash.Simulation.Siege;
 public enum Scenario { Founding, Opening, Iron, Farmland, Fortress, River, Extended, GrandSiege, Intelligence }
 
 public sealed record Settings(int Seed = 17, Rival Opponent = Rival.Raiders, Difficulty Level = Difficulty.Normal,
-    Scenario Scenario = Scenario.Founding, bool SwapMaps = false, int Size = DefaultSide, bool Library = false, int Reinforcement = SnapshotPercent)
+    Scenario Scenario = Scenario.Founding, bool SwapMaps = false, int Size = DefaultSide, bool Library = false, int Reinforcement = SnapshotPercent, Economy Economy = Economy.Budget)
 {
     public int Seasons => Scenario switch
     {
@@ -26,7 +26,7 @@ public static class Scenarios
 
     public static Kingdom Start(Settings settings, bool cpu = false)
     {
-        var k = Kingdom.Land(Seed(settings, cpu), settings.Scenario, settings.Size);
+        var k = Kingdom.Land(Seed(settings, cpu), settings.Scenario, settings.Size, settings.Economy);
         // The archived attack was planned against a third, independent world.
         k = k with { Target = Board.Create(cpu ? settings.Seed ^ 0x19cd : Seed(settings, true), settings.Size, settings.Scenario) };
         if (!cpu) settings = settings with
@@ -52,17 +52,20 @@ public static class Scenarios
         return k;
     }
 
-    public static Kingdom Renew(Kingdom k, Front? result = null, int life = Crown)
+    public static Kingdom Renew(Kingdom k, Front? result = null, int life = Crown, Front? invasion = null)
     {
-        int tax = new Ledger(k).Tax;
+        var ledger = new Ledger(k);
+        int tax = ledger.Tax;
         return (k with
         {
             TaxGrant = tax,
-            Allowance = Budget + tax,
-            Walls = BasicWalls,
+            Allowance = k.Stock == null ? Budget + tax : 0,
+            Walls = k.Stock == null ? BasicWalls : 0,
+            Stock = ledger.Settle(result, invasion),
+            Surveys = 0,
             Life = life,
-            City = [..k.City.Select(b=>b with {New=false,PaidStone=0,Investment=0,
-                Scar=b.Kind!=Keep&&result?.Health(b)==0})]
+            City = [..k.City.Select(b=>b with {New=false,PaidStone=0,Investment=0,Upgrades=0,Surveyed=false,
+                Scar=k.Stock==null&&b.Kind!=Keep&&result?.Health(b)==0})]
         }).Reflow();
     }
 
@@ -85,6 +88,18 @@ public static class Scenarios
                     if (Make(input) is { } problem) return problem;
             }
             return null;
+        }
+        if (k.Stock is { } stock)
+        {
+            var current = new Ledger(k);
+            int count = current.Recruits(unit) + 1;
+            foreach (var (input, amount) in unit.Craft().Needs.Where(x => x.Input >= Product.Weapons))
+                if (current.Net(input) < amount && Make(input) is { } problem) { reason = problem; return k; }
+            next = next.Aim(unit, stock.Auto ? current.Made(unit) + 1 : count);
+            var revised = new Ledger(next);
+            reason = revised.Errors.FirstOrDefault(e => e.Post == null)?.Message ??
+                (revised.Recruits(unit) < count ? revised.Missing.GetValueOrDefault(unit, "No spare capacity.") : null);
+            return reason == null ? next : k;
         }
         reason = Make(unit) ?? new Ledger(next).Errors.FirstOrDefault()?.Message;
         return reason == null ? next : k;
@@ -144,36 +159,59 @@ public static class Scenarios
         if (k.City.IsEmpty)
         {
             var sites = k.Board.Settlements;
-            var at = sites[(int)(((uint)settings.Seed + (uint)style) % 4)];
+            var at = sites[0];
             k = k.Build(Keep, at);
         }
         var keep = k.City[0].At;
-        k = (k.Clear(null, null) with { City = [.. k.City.Select(b => b with { First = 0, Second = 0, Staff = b.Staffing })] });
+        k = (k.Clear(null, null) with { Stock = k.Stock == null ? null : k.Stock with { Targets = Stores.Empty }, City = [.. k.City.Select(b => b with { First = 0, Second = 0, Staff = b.Staffing })] });
         int Count(Site s) => k.City.Count(b => b.Kind == s);
         var area = Rectangle(new(Strip, Strip), k.Board.Side, k.Board.Side).ToArray();
         void Want(Site s, int count = 1, GridCoord? near = null)
         {
             var spec = s.Spec();
-            if (Count(s) >= count || spec.Cost > k.Allowance ||
-                spec.Stone > 0 && new Ledger(k).Net(Product.Stone) < spec.Stone) return;
+            if (Count(s) >= count || (k.Stock != null ? k.Shortage(s.Price()) != null :
+                spec.Cost > k.Allowance || spec.Stone > 0 && new Ledger(k).Net(Product.Stone) < spec.Stone)) return;
             var dest = near ?? keep;
             bool hub = s.Radius() > 0;
-            if (hub) dest = k.Board.Settlements.Where(c => k.Zone.At(c) == Service.Outside)
-                .OrderBy(c => k.City.Where(b => b.Kind.Radius() > 0).Min(b => b.At.Distance(c))).FirstOrDefault(new GridCoord(k.Width / 2, k.Width / 2));
-            if ((grow || settle) && s == Farm && season >= 2) dest = k.City.Last(b => b.Kind.Radius() > 0).At;
-            if (s == Mine && preset && settings.Scenario == Scenario.Iron) dest = keep.X < k.Width / 2 ? new(Strip, Strip) : new(k.Board.End - 1, k.Board.End - 1);
+            // Look only at discovered opportunities. Extend the frontier
+            // toward a visible seam before spreading toward new farmland.
+            Dictionary<GridCoord,int> approach = [];
+            if (hub)
+            {
+                var wanted = Count(Mine) == 0 ? Ground.Iron : Count(Farm) < season + 1 ? Ground.Fertile : Ground.Forest;
+                // Reverse flood from all visible seams so a cliff between a
+                // candidate and a deposit cannot look like a short approach.
+                var queue = new Queue<GridCoord>();
+                foreach (var c in area.Where(c => k.Discovered(c) == wanted && k.Zone.At(c) == Service.Outside))
+                {
+                    approach[c] = 0;
+                    queue.Enqueue(c);
+                }
+                while (queue.TryDequeue(out var c))
+                {
+                    if (approach[c] >= s.Radius() + 2) continue;
+                    foreach (var next in new[] { c.Offset(-1,0), c.Offset(1,0), c.Offset(0,1), c.Offset(0,-1) })
+                        if (k.Discovered(next)?.Passable() == true && approach.TryAdd(next, approach[c]+1)) queue.Enqueue(next);
+                }
+            }
             int Score(GridCoord c)
             {
                 int score = Math.Abs(c.X - dest.X) + Math.Abs(c.Y - dest.Y);
                 if ((grow || settle) && season >= 2 && s == Farm) score -= 3 * c.Distance(keep);
-                if (spec.Yield > 0) score -= Rectangle(c, 2, 2).Count(x => k.GroundAt(x) == spec.Node) * 60;
-                if (hub) score -= 2 * k.City.Where(b => b.Kind.Radius() > 0).Min(b => b.At.Distance(c));
+                if (spec.Yield > 0) score -= Rectangle(c, 2, 2).Count(x => k.Discovered(x) == spec.Node) * 100;
+                if (hub)
+                {
+                    int gap = k.City.Where(b => b.Kind.Radius() > 0).Min(b => b.At.Distance(c));
+                    int distance = approach.GetValueOrDefault(c, 100);
+                    score = 4 * distance - gap * (Count(Mine) == 0 ? 1 : 3);
+                }
+                if (s.Tower()) score -= Rectangle(c.Offset(-2,-2),6,6).Count(t => k.Discovered(t) is Ground.Mountain or Ground.River);
                 return score;
             }
             foreach (var c in area.Where(c => k.Zone.At(c) != Service.Outside && k.At(c) == null &&
-                (k.GroundAt(c) == spec.Node || spec.Yield > 0 && k.GroundAt(c) == Ground.Grass &&
-                    Rectangle(c, 2, 2).Any(x => k.GroundAt(x) == spec.Node))).OrderBy(Score))
+                (spec.Yield > 0 ? Rectangle(c,2,2).Any(x => k.Discovered(x) == spec.Node) : k.GroundAt(c) == Ground.Grass)).OrderBy(Score))
             {
+                if (spec.Yield == 0 && s.Shape(c,0).Any(x => k.Discovered(x) != Ground.Grass)) continue;
                 var built = k.Build(s, c);
                 if (built == k && spec.Width != spec.Height) built = k.Build(s, c, 1);
                 if (built == k) continue;
@@ -182,21 +220,47 @@ public static class Scenarios
             }
         }
         Want(Farm); Want(Woodcutter); Want(Barracks);
+        Want(House);
+        Want(Quarry);
+        if (season >= 2 || settle || heavy || siege || rush || raid || grand)
+        {
+            int posts = settle ? 2 * season : season;
+            for (int j = Count(Outpost); j < posts; j++)
+            {
+                Want(Outpost, posts);
+                if (Count(Outpost) <= j) break;
+                if (Count(Mine) == 0) Want(Mine);
+            }
+        }
+        if (k.Stock != null)
+        {
+            if (heavy || rush || raid) { Want(Smith); if (!heavy) Want(Stables); }
+            if (fort && season >= 2) Want(Fortress);
+            if (siege || grand) Want(Workshop);
+            Want(Woodcutter, 2);
+            if (season >= 2) { Want(Farm, season+1); Want(House, season+1); }
+        }
+        if (grand && k.Stock == null && season >= 3)
+        {
+            // Reserve room in the preset's normal grant for a large muster.
+            if (new Ledger(k).Net(Product.Food) < 60) Want(Farm, Count(Farm) + 1);
+            if (new Ledger(k).Net(Product.Wood) < 32) Want(Woodcutter, Count(Woodcutter) + 1);
+        }
         if (grow || settle) Want(Village);
         if (settle) Want(Outpost, 2 * season);
         Want(House);
         if (grow) Want(Site.Market);
         if (scout || season >= 3) Want(Guild);
-        if (scout) while (k.Intel is > 0 and < 5 && k.Allowance >= GuildCost[k.Intel + 1]) k = k.Upgrade();
+        if (scout) while (k.CanUpgrade) k = k.Upgrade();
         if (heavy || raid || rush) { Want(Mine); Want(Smith); }
         if (rush || raid) Want(Stables);
-        if (siege) Want(Workshop);
+        if (siege || grand) Want(Workshop);
         if (ranged || fort || grand) { Want(Bowyer); Want(Site.Range); }
         Want(Quarry);
         if (grand && season >= 2) Want(Barracks, Math.Min(4, season));
         if (fort && season >= 2) Want(Fortress);
         if (season > 1 || grow || settle) Want(Outpost, settle ? 2 * season : season / 2);
-        if (heavy && season > 1) Want(Mine, season);
+        if (heavy && season > 2) Want(Mine, 2);
         if (season > 1)
         {
             Want(Village, 1 + season / 5);
@@ -211,7 +275,7 @@ public static class Scenarios
             var type = i % 3 == 2 ? Ballista : Tower;
             Want(type, Count(type) + 1, keep.Offset(i % 2 == 0 ? -3 : 5, i % 4 < 2 ? -2 : 4));
         }
-        if (heavy || raid) Want(Mine, season + 1);
+        if (heavy || raid) Want(Mine, Math.Min(2,season));
         if (ranged) Want(Site.Range, season);
         if (siege || grand || season >= 3) Want(Workshop, 1 + season / 6);
         if (season > 1 || siege || ranged) Want(Woodcutter, 1 + season / 2);
@@ -224,15 +288,18 @@ public static class Scenarios
         // Build successive defensive rings. Match the cost of each section
         // through the same quote as the player's brush.
         int segments = easy ? 5 : fort ? 18 : rush ? 7 : 12;
-        int stone = new Ledger(k).Net(Product.Stone);
+        int stone = k.Stock != null ? k.Purse.Stone : new Ledger(k).Net(Product.Stone);
+        if (k.Stock != null) segments = Math.Min(segments, Math.Max(0, k.Purse.Wood - 4) + (fort ? stone : 0));
         foreach (var c in area.Where(c => c.Distance(keep.Offset(1, 1)) == 3 + 2 * ((season - 1) % 4)
-            && k.Zone.At(c) != Service.Outside && k.At(c) == null).OrderBy(c => (c.X + c.Y) * (season % 2 == 0 ? -1 : 1)))
+            && k.Zone.At(c) != Service.Outside && k.At(c) == null && k.GroundAt(c) == Ground.Grass)
+            .OrderByDescending(c => Rectangle(c.Offset(-1,-1),3,3).Count(x => k.Discovered(x) is Ground.Mountain or Ground.River or Ground.Lake))
+            .ThenBy(c => (c.X + c.Y) * (season % 2 == 0 ? -1 : 1)))
         {
             if (segments <= 0 || Count(Wall) + Count(Palisade) + Count(Gate) >= WallLimit) break;
             var kind = c.X == keep.X + 1 || c.Y == keep.Y + 1 ? Gate : fort && stone > 0 ? Wall : Palisade;
             var next = k.Build(kind, c);
             if (next == k) continue;
-            stone -= next.City[^1].PaidStone;
+            stone -= k.Stock == null ? next.City[^1].PaidStone : kind.Price().Stone;
             k = next;
             segments--;
         }
@@ -248,6 +315,28 @@ public static class Scenarios
             k = k.Assign(site.Id, 0);
             supply = new Ledger(k);
         }
+        if (k.Stock != null)
+        {
+            // Do not fill every house at the expense of the standing army.
+            // Two residents eat as much as one militia. Balance spare beds
+            // against rations before training, keeping the existing roster.
+            foreach (var home in k.City.Reverse().Where(b => b.Residents > 0))
+            {
+                int spare = BaseWorkers + k.City.Sum(b => b.Residents) - supply.Army;
+                int cut = Math.Min(spare, (spare - supply.Net(Product.Food)) * 2 / 3);
+                if (cut <= 0) break;
+                k = k.Assign(home.Id, Math.Max(0, home.Staff - cut));
+                supply = new Ledger(k);
+            }
+            // If upkeep still exceeds supply, release inexpensive units first.
+            foreach (var unit in Troops)
+            {
+                int deficit = Math.Max(supply.Army - supply.Workforce, -supply.Net(Product.Food));
+                if (deficit <= 0) break;
+                k = k.Disband(unit, Math.Min(deficit, k.Held(unit)));
+                supply = new Ledger(k);
+            }
+        }
         k = supply.Trim();
         int target = (easy ? 16 : settings.Level == Difficulty.Hard ? 35 : 25) + (season - 1) * (easy ? 9 : 19);
         void Train(Product p, int n) => k = Recruit(k, p, Math.Min(n, Math.Max(0, target - Troops.Sum(new Ledger(k).Made))));
@@ -256,6 +345,11 @@ public static class Scenarios
         Train(Product.Guard, heavy ? 10 * season : season + 2);
         Train(Product.Archer, ranged || fort ? season * 15 : season * 4);
         Train(Product.Militia, target); Train(Product.Archer, target); Train(Product.Knight, target);
+        if (k.Stock is { } stock)
+        {
+            var trained = new Ledger(k);
+            foreach (var p in Troops) k = k.Aim(p, Math.Max(stock.Targets[(int)p], trained.Made(p)));
+        }
         int percent = split ?? (rush ? 84 : fort ? 52 : heavy ? 68 : ranged ? 54 : grow ? 60 : 74);
         var side = (Edge)(((uint)settings.Seed + (uint)style + (uint)season) % 4);
         int along = raid ? 20 : style == Rival.Vanguard ? 50 : 20 + season % 3 * 30;
@@ -263,7 +357,7 @@ public static class Scenarios
         // this formation never has access to the active player's defenses.
         if (k.Intel > 0 && !preset && style is Rival.Vanguard or Rival.Reavers or Rival.Engineers)
         {
-            var historical = k.Enemy.Settlements[(int)((uint)k.Enemy.Seed % 4)];
+            var historical = k.Enemy.Settlements[0];
             var aim = Enum.GetValues<Edge>().SelectMany(e => new[] { 20, 40, 60, 80 }.Select(a =>
                 (Edge: e, Along: a, At: new Landing(Product.Ram, e, a * 100, 0).Position(k.Enemy))))
                 .MinBy(x => x.At.Distance(historical) + (Deployment.Entry(new(Product.Ram, x.At, true), k.Enemy) ? 0 : 6));
