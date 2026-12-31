@@ -7,6 +7,7 @@ using BackpackClash.Simulation.Sim;
 // Each strategy plays all other formations per seed. The left city settles real income,
 // scars and comeback rewards. The enemy follows the same ghost budget as the game.
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Contains("--a5")) { KingdomTrials.Play(args); return; }
 if (args.Contains("--a4")) { SnapshotTrials.Play(args); return; }
 if (args.Contains("--a3")) { ArmyTrials.Play(args); return; }
 var config = ClashRules.LoadBuildcraft(Directory.GetCurrentDirectory());

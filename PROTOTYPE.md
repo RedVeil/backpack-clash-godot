@@ -1,4 +1,10 @@
-# Current build — Prototype A4
+# Current build — Prototype A5
+
+**[Launch Inventory Kingdoms and Three-Lane Warfare](docs/prototype-a5/README.md)** · [Design](docs/prototype-a5/DESIGN.md) · [Catalogue](docs/prototype-a5/CATALOGUE.md) · [Rendered playtest](docs/prototype-a5/PLAYTEST.md) · [Balance](docs/prototype-a5/BALANCE.md)
+
+A5 opens by default. Choose any faction and commander, fit sites into a protected inventory and deploy them across three lanes. Capture two bastions per battle and win five battles before three defeats. Offline snapshots and the active save live under `user://prototype-a/v5`. For the earlier A4 game, run `godot --path backpack-clash res://scenes/Clash.tscn`.
+
+# Historical build — Prototype A4
 
 **[Launch Asynchronous Snapshot Matchmaking and Run Progression](docs/prototype-a4/README.md)** · [Matchmaking and persistence](docs/prototype-a4/MATCHMAKING.md) · [Rendered playtest](docs/prototype-a4/PLAYTEST.md) · [Balance results](docs/prototype-a4/BALANCE.md)
 
