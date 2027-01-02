@@ -62,7 +62,7 @@ public partial class CityGame
         }
         for (int i = 0; i < 3; i++)
         {
-            var a = Point(11.5, Terrain.Row(i));
+            var a = Point(Terrain.RiverX - .5f, Terrain.Row(i));
             if (a.Y < 68) continue;
             bool open = battle?.Open(i) ?? true;
             float y = a.Y - Tile.Y * .5f - 15;

@@ -2,7 +2,7 @@
 
 **[Launch Inventory City and Three-Lane Tower Defense](docs/prototype-a6/README.md)** · [Catalogue](docs/prototype-a6/CATALOGUE.md) · [Playtest and screenshots](docs/prototype-a6/PLAYTEST.md)
 
-Open `backpack-clash/project.godot` in Godot 4.6 .NET and press F5. Build on the blue half, inspect the red city, and watch both armies use the roads you shape. Take two bastions or lead on points after 90 seconds. Win five times before losing three lives. A6 uses its own offline saves and recordings under `user://prototype-a/v6`.
+Open `backpack-clash/project.godot` in Godot 4.6 .NET and press F5. Build on the blue half, inspect the red city, and watch both armies use the roads you shape. The [3 × 5 building area behind the center bastion](docs/prototype-a6/screenshots/rear.png) has room for a Barracks and Market together. Take two bastions or lead on points after 90 seconds. Win five times before losing three lives. A6 uses its own offline saves and recordings under `user://prototype-a/v6`.
 
 ![One connected city and battlefield](docs/prototype-a6/screenshots/opening.png)
 

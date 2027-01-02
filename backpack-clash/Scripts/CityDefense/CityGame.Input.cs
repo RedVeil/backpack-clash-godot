@@ -68,7 +68,7 @@ public partial class CityGame
         side = 0;
         if (!Over(map)) return null;
         var c = Cursor;
-        if (c.X >= Terrain.Width) side = 1;
+        if (c.X >= Terrain.RiverX) side = 1;
         return (side == 0 ? City : run.Rival.City).At(Terrain.World(side, c));
     }
     bool Socket(Item item, int side) => item.Def.Slot && Local(map).DistanceTo(Slot(item, side)) <= Math.Max(8, Tile.Y * .25f);

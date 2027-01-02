@@ -123,7 +123,7 @@ public sealed class Battle
             {
                 if (u.Side == side || !Open(u.Lane)) continue;
                 var (x, y) = Position(u);
-                if (!site.Covers(side == 0 ? x : Terrain.Width * 2 - 1 - x, y)) continue;
+                if (!site.Covers(side == 0 ? x : Terrain.RiverX * 2 - 1 - x, y)) continue;
                 int priority = site.Item.Key == "cannon" ? u.Hp : u.Distance - Length(u.Lane);
                 if (priority > best) { best = priority; target = u; }
             }

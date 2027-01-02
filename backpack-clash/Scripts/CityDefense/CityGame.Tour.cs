@@ -85,7 +85,7 @@ public partial class CityGame
         Check(future != null, "Missing preview");
         await Snap("expansion");
         Pointer(mouse, false); await Frame(4);
-        Check(City.Expansion.Length == 0 && City.Land.Count > 25, "Expansion");
+        Check(City.Expansion.Length == 0 && City.Land.Count > Terrain.Start().Count, "Expansion");
         GD.Print($"Blocked road exercised: {blocked}");
     }
     async Task HoldTerrain(string piece, int r, Cell origin)
@@ -103,6 +103,13 @@ public partial class CityGame
             await Frame(6);
             await WindowSize(1280, 720);
             await Snap("opening");
+            await Drag(Plot(3, 3), Plot(Terrain.HomeX, 5));
+            Check(City.Find(1)!.Pos == new Cell(Terrain.HomeX, 5), "Barracks at rear edge");
+            await Drag(Plot(1, 8), Plot(Terrain.HomeX, 7));
+            Check(City.Find(2)!.Pos == new Cell(Terrain.HomeX, 7), "Market behind the bastion");
+            Pointer(default);
+            await Snap("rear");
+            Undo(); Undo(); await Frame(3);
             Pointer(Plot(5, 4)); await Snap("coverage");
             var opponent = run.Rival.Source;
             await Drag(CardCenter(7), Plot(2, 3));
@@ -210,7 +217,7 @@ public partial class CityGame
     {
         library = new(new Simulation.Snapshot.MemorySnapshotStore(), ProjectSettings.GlobalizePath("res://../" + Library.Pack));
         saves = new(new Simulation.Saves.MemoryRunSaveStore(), library);
-        run = Campaign.Start(173, "tour173", library);
+        run = Campaign.Start(178, "tour178", library);
         battle = null;
         Refresh();
         await WindowSize(1920, 1080);

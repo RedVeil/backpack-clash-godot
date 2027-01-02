@@ -9,21 +9,24 @@ namespace BackpackClash.CityDefense;
 public partial class CityGame
 {
     const int MapHeader = 34;
+    const int Columns = 2 * Terrain.Width;
+    static bool River(int x) => x == Terrain.RiverX - 1 || x == Terrain.RiverX;
     Vector2 CenterOfMap => new Vector2(map.W / 2, (map.H + MapHeader) / 2) + pan;
     Vector2 Tile
     {
         get
         {
-            float y = Math.Min((map.H - MapHeader - 9) / Terrain.Height, map.W / 25);
-            float x = Math.Min((map.W - 20) / 24, y * 1.72f);
+            float y = Math.Min((map.H - MapHeader - 9) / Terrain.Height, map.W / (Columns + 1));
+            float x = Math.Min((map.W - 20) / Columns, y * 1.72f);
             return new Vector2(x, y) * zoom;
         }
     }
-    Vector2 Point(double x, double y) => CenterOfMap + Tile * new Vector2((float)x - 11.5f, (float)y - 6);
+    static readonly Vector2 GridCenter = new(Terrain.RiverX, Terrain.Height / 2f);
+    Vector2 Point(double x, double y) => CenterOfMap + Tile * (new Vector2((float)x + .5f, (float)y + .5f) - GridCenter);
     Vector2 Point(Cell c, int side = 0) { var w = Terrain.World(side, c); return Point(w.X, w.Y); }
     Cell CellAt(Vector2 point)
     {
-        var c = (point - CenterOfMap) / Tile + new Vector2(12, 6.5f);
+        var c = (point - CenterOfMap) / Tile + GridCenter;
         return new(Mathf.FloorToInt(c.X), Mathf.FloorToInt(c.Y));
     }
     Vector2 Slot(Item item, int side) => Point(item.Cells[^1], side) + Tile * new Vector2(.31f, .16f);
@@ -44,11 +47,11 @@ public partial class CityGame
     {
         var t = Tile;
         float w = t.X, h = t.Y;
-        var topLeft = Point(0, 0) - t / 2;
+        var topLeft = Point(Terrain.HomeX, 0) - t / 2;
         float x0 = topLeft.X, y0 = topLeft.Y;
         var ground = new Color("487861");
         s.Box(0, 0, s.W, s.H, new("203f42"));
-        s.Box(x0 - 4, y0 - 4, w * 24 + 8, h * 13 + 8, new("2a544c"), 8);
+        s.Box(x0 - 4, y0 - 4, w * Columns + 8, h * Terrain.Height + 8, new("2a544c"), 8);
         var plan = future ?? home;
         var player = preview?.Next ?? City;
         var focus = Inspect(out int team);
@@ -59,28 +62,29 @@ public partial class CityGame
         }
         var paths = Enumerable.Range(0, 3).Select(i => plan.Paths[i].Concat(rival.Paths[i].Reverse().Select(c => Terrain.World(1, c))).ToArray()).ToArray();
         var roads = paths.SelectMany(p => p).ToHashSet();
-        for (int y = 0; y < 13; y++)
-            for (int x = 0; x < 24; x++)
+        for (int y = 0; y < Terrain.Height; y++)
+            for (int column = 0; column < Columns; column++)
             {
+                int x = Terrain.HomeX + column;
                 var c = new Cell(x, y);
-                int hash = (x * 73 + y * 307 + x * y * 19 + x * x * 37 + y * y * 43) % 101;
+                int hash = (column * 73 + y * 307 + column * y * 19 + column * column * 37 + y * y * 43) % 101;
                 var p = Point(c);
                 var col = ground.Lightened(hash % 5 * .009f);
-                if (x == 11 || x == 12) col = new Color("347d88").Lightened(hash % 4 * .018f);
+                if (River(x)) col = new Color("347d88").Lightened(hash % 4 * .018f);
                 s.Box(p.X - w / 2, p.Y - h / 2, w + .6f, h + .6f, col);
-                if (shape != null && x < 12) s.DrawRect(new(p - t / 2, t), new Color("d0ffba38"), false, 1);
+                if (shape != null && x < Terrain.RiverX) s.DrawRect(new(p - t / 2, t), new Color("d0ffba38"), false, 1);
                 if (roads.Contains(c)) continue;
-                if (x == 11 || x == 12)
+                if (River(x))
                 {
                     float a = p.X + w * ((hash % 6) - 3) * .10f;
                     s.Line(a, p.Y, a + w * .24f, p.Y, new Color("67afb7"), 1.5f);
                     s.Line(a + 5, p.Y + 4, a + w * .16f + 5, p.Y + 4, new Color("5e9ba8"), 1);
-                    s.Box(p.X + (x == 11 ? -w / 2 : w / 2 - 3), p.Y - h / 2, 3, h, new("55999b"));
+                    s.Box(p.X + (x < Terrain.RiverX ? -w / 2 : w / 2 - 3), p.Y - h / 2, 3, h, new("55999b"));
                     if (hash % 5 == 0) { s.Dot(a, p.Y + 5, h * .14f, new("367264")); s.Dot(a - 2, p.Y + 3, h * .11f, new("85bb73")); }
                 }
                 else if ((y is 0 or 12 && hash % 3 == 0) || hash % 17 == 0)
                 {
-                    if (shape != null && x < 12) continue;
+                    if (shape != null && x < Terrain.RiverX) continue;
                     for (int j = 0; j < 2; j++)
                     {
                         float a = p.X + w * (j == 0 ? -.14f : .16f);
@@ -123,7 +127,7 @@ public partial class CityGame
             for (int j = 1; j < line.Length - 1; j++)
             {
                 var a = line[j];
-                if (paths[i][j].X is 11 or 12)
+                if (River(paths[i][j].X))
                 {
                     for (int k = 0; k < 5; k++)
                         s.Box(a.X - w / 2 + k * w / 5, a.Y - h * .49f, w / 5 - 1, h * .98f, new("ba8956"));
@@ -139,7 +143,7 @@ public partial class CityGame
                     s.Line(a.X - 6, a.Y - h * .22f, a.X - 1, a.Y - h * .22f, new Color("edd199"), 2);
                     if (Planning && j % 3 == 0)
                     {
-                        var dir = (line[j + 1] - line[j - 1]).Normalized() * (paths[i][j].X < 12 ? 1 : -1);
+                        var dir = (line[j + 1] - line[j - 1]).Normalized() * (paths[i][j].X < Terrain.RiverX ? 1 : -1);
                         s.Arrow(a - dir * 7, a + dir * 7, new("775a43aa"), 2);
                     }
                 }

@@ -52,7 +52,8 @@ public record Recording(string Source, string Name, City City, bool Local = fals
 public sealed class Library
 {
     public const string Pack = "docs/prototype-a6/starters-v6.pack";
-    public static readonly string Rules = "city-defense:v6.1:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
+    internal const string PreviousRules = "city-defense:v6.1:4cf4a847060c887674ef4f7c38a48c881def9f1d94a6ba57aadd471582e9da65";
+    public static readonly string Rules = "city-defense:v6.2:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
     {
         Book.All,
         Book.Militia,
@@ -61,6 +62,7 @@ public sealed class Library
         Book.Reroll,
         Terrain.Pieces,
         Terrain.Width,
+        Terrain.HomeX,
         Terrain.Height,
         Battle.Limit,
         Battle.GateHp,
@@ -71,8 +73,20 @@ public sealed class Library
     internal static T Read<T>(string text)
     {
         var entry = JsonSerializer.Deserialize<Envelope<T>>(text)!;
-        if (entry.Version != Rules || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
+        if ((entry.Version != Rules && entry.Version != PreviousRules) || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
             throw new InvalidDataException("Incompatible or damaged A6 data");
+        if (entry.Version == PreviousRules)
+        {
+            // Only grant the new plots. Leave earlier expansions, items and the frozen matchup intact.
+            var rear = Terrain.Start().Where(c => c.X < 0).ToArray();
+            if (entry.Data is Recording recording) recording.City.Land.UnionWith(rear);
+            if (entry.Data is Campaign run)
+            {
+                run.City.Land.UnionWith(rear);
+                run.Rival.City.Land.UnionWith(rear);
+                run.Player?.City.Land.UnionWith(rear);
+            }
+        }
         return entry.Data;
     }
 
@@ -119,8 +133,11 @@ public sealed class Library
     {
         s.Validate();
         if (!s.Local) throw new InvalidDataException();
+        // A resumed battle may already have an append-only recording in the older format.
+        var existing = Entries.FirstOrDefault(x => x.Local && Key(x) == Key(s));
+        if (existing != null && Wrap(existing) == Wrap(s)) return;
         store.PutOnce(Key(s), Wrap(s));
-        if (!Entries.Any(x => Key(x) == Key(s))) Entries.Add(s.Copy());
+        Entries.Add(s.Copy());
     }
 
     public Recording Select(City p, string source, IEnumerable<string> history)

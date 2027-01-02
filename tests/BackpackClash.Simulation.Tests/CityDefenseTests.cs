@@ -23,7 +23,7 @@ public class CityDefenseTests
     public void StartHasOneTerritoryAndProtectedBuildings()
     {
         var p = City.Start(42);
-        Assert.Equal(25, p.Land.Count);
+        Assert.Equal(35, p.Land.Count);
         Assert.Equal(3, p.Shop.Count(o => o.Free));
         Assert.Equal(6, p.Shop.Count(o => !o.Free));
         Assert.Equal(22, Book.All.Count(d => d.Kind != Kind.Upgrade));
@@ -47,7 +47,7 @@ public class CityDefenseTests
         foreach (var shape in Roads.Pieces)
             for (int turn = 0; turn < 4; turn++)
                 for (int y = 0; y < Roads.Height; y++)
-                    for (int x = 0; x < Roads.Width; x++)
+                    for (int x = Roads.HomeX; x < Roads.RiverX; x++)
                     {
                         var cells = Shapes.At(shape, turn, new(x, y));
                         string? error = Roads.Check(land, cells, out var next);
@@ -83,6 +83,57 @@ public class CityDefenseTests
                         Assert.Empty(all.Intersect(next));
                     }
         Assert.True(legal > 20 && rejected > 0);
+    }
+
+    [Fact]
+    public void RearPlotsFitLargeBuildingsAndExpandBehindEitherFlankWithoutMovingRoads()
+    {
+        var p = City.Start(42);
+        for (int x = -2; x <= 0; x++)
+            for (int y = 4; y <= 8; y++)
+                Assert.Contains(new Cell(x, y), p.Land);
+        Assert.Null(p.Place(1, new(-3, 5), 0).Next);
+        p = p.Place(1, new(-2, 5), 0).Require().Place(2, new(-2, 7), 0).Require();
+        Assert.Equal([1], new Layout(p).Sites[1].Nearest());
+        p = p with { Expansion = ["xxx"] };
+        var north = p.Expand("xxx", new(-2, 3), 0).Require();
+        var south = p.Expand("xxx", new(-2, 9), 0).Require();
+        var battle = new Battle(north, south);
+        for (int lane = 0; lane < 3; lane++)
+        {
+            var road = battle.Roads[lane];
+            Assert.Equal(22, road.Length);
+            Assert.Equal(new Cell(1, Roads.Row(lane)), road[0]);
+            Assert.Equal(new Cell(22, Roads.Row(lane)), road[^1]);
+        }
+        Assert.Equal(new Cell(25, 5), Roads.World(1, new(-2, 5)));
+        Assert.Equal(new Cell(-2, 5), Roads.World(1, new(25, 5)));
+    }
+
+    [Fact]
+    public void PreviousA6RunGainsRearPlotsWithoutChangingItsReplayOrReplacingARecording()
+    {
+        static string Old<T>(T data) => Library.Wrap(data).Replace(Library.Rules, Library.PreviousRules);
+        var original = City.Start(42);
+        original.Land.RemoveWhere(c => c.X < 0);
+        var player = new Recording("player", "Local player", original, true);
+        var rival = new Recording("rival1", "Rival", original);
+        var run = new Campaign("player", original, rival, [], player, 81);
+        var expected = run.Recover().Finish();
+        var files = new MemoryRunSaveStore();
+        files.Replace(SaveFile.Active, Old(run));
+        var recordings = new MemorySnapshotStore();
+        recordings.PutOnce("record-player-1", Old(player));
+        var library = new Library(recordings);
+        var checkpoint = new Checkpoint(files, library);
+        var restored = checkpoint.Load()!;
+        Assert.Equal(35, restored.City.Land.Count);
+        Assert.Equal(35, restored.Rival.City.Land.Count);
+        Assert.Equal(expected, restored.Recover().Finish());
+        checkpoint.Save(restored);
+        Assert.Equal(expected, checkpoint.Load()!.Recover().Finish());
+        Assert.Equal(Old(player), recordings.Read("record-player-1"));
+        Assert.Single(library.Entries);
     }
 
     [Fact]
