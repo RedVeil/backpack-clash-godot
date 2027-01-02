@@ -1,0 +1,238 @@
+using Cell = BackpackClash.Simulation.Geometry.GridCoord;
+using static BackpackClash.Simulation.CityDefense.Kind;
+
+namespace BackpackClash.Simulation.CityDefense;
+
+public sealed class Fort
+{
+    public int Gate = Battle.GateHp, Hp = Battle.BastionHp, Sent;
+}
+
+public record Score(int Bastions, int Gold, int Stone, int Food)
+{
+    public int Total => Bastions * 1000 + Gold * 5 + Stone * 3 + Food * 2;
+    public int Purse => Math.Min(4, Gold / 20);
+}
+public record Report(int Outcome, int Tick, bool Conquest, Score Home, Score Away);
+
+public sealed class Soldier(int side, int lane, int file, int distance, Site? site)
+{
+    public readonly int Side = side, Lane = lane, File = file;
+    public readonly Site? Origin = site;
+    public Design Def => Origin?.Def ?? Book.Militia;
+    public int Max => Origin?.Health ?? Def.Health;
+    public int Hit => Origin?.Hit ?? Def.Hit;
+    public int Hp = site?.Health ?? Book.Militia.Health;
+    public int Distance = distance, Next, Ready, Poison, Burn, Slow, Damage;
+}
+
+public record Shot(int Tick, int Side, double X, double Y, double ToX, double ToY, string Key);
+
+/// <summary>One continuous distance coordinate per joined road. Movement uses
+/// three files, attacks use the whole width. Resolve hits simultaneously.</summary>
+public sealed class Battle
+{
+    public const int Hz = 10, Limit = 900, GateHp = 105, BastionHp = 190;
+    public readonly Layout[] Layouts;
+    public City Home { get; }
+    public City Away { get; }
+    public readonly Fort[][] Forts = [[new(), new(), new()], [new(), new(), new()]];
+    public readonly Cell[][] Roads = new Cell[3][];
+    public readonly List<Soldier>[] Troops = [[], [], []];
+    public readonly List<Shot> Shots = [];
+    readonly Dictionary<int, int>[] ready = [[], []], rotation = [[], []];
+    readonly int[,] goods = new int[2, 3], hits = new int[2, 3];
+    public int Tick { get; private set; }
+    public Report? Result { get; private set; }
+
+    public Battle(City home, City away)
+    {
+        Home = home; Away = away;
+        Layouts = [new(home), new(away)];
+        for (int l = 0; l < 3; l++)
+        {
+            Roads[l] = [.. Layouts[0].Paths[l], .. Layouts[1].Paths[l].Reverse().Select(c => Terrain.World(1, c))];
+            for (int s = 0; s < 2; s++) Spawn(s, l, null);
+        }
+    }
+
+    public int Length(int lane) => (Roads[lane].Length - 1) * 100;
+    public bool Open(int lane) => Forts[0][lane].Hp > 0 && Forts[1][lane].Hp > 0;
+    public Score Score(int side) => new(Forts[side].Count(f => f.Hp > 0), goods[side, 0], goods[side, 1], goods[side, 2]);
+    public double Progress(int side, Site site) => !site.Active || site.Period == 0 ? 0 :
+        site.Def.Kind == Tower ? Math.Clamp(1.0 - (ready[side].GetValueOrDefault(site.Item.Id) - Tick) / (double)site.Period, 0, 1)
+        : (Tick % site.Period) / (double)site.Period;
+
+    public (double X, double Y) Point(int lane, int distance)
+    {
+        var path = Roads[lane];
+        int d = Math.Clamp(distance, 0, Length(lane)), i = Math.Min(path.Length - 2, d / 100);
+        double t = (d - i * 100) / 100.0;
+        return (path[i].X + (path[i + 1].X - path[i].X) * t, path[i].Y + (path[i + 1].Y - path[i].Y) * t);
+    }
+    public (double X, double Y) Position(Soldier u) => Point(u.Lane, u.Side == 0 ? u.Distance : Length(u.Lane) - u.Distance);
+
+    void Spawn(int side, int lane, Site? site)
+    {
+        var fort = Forts[side][lane];
+        int file = fort.Sent++ % 3;
+        int d = 100;
+        foreach (var u in Troops[lane])
+            if (u.Side == side && u.File == file) d = Math.Min(d, u.Distance - 45);
+        Troops[lane].Add(new(side, lane, file, d, site));
+    }
+    void Produce(int side)
+    {
+        if (Tick % Book.Militia.Period == 0)
+            for (int lane = 0; lane < 3; lane++) if (Open(lane)) Spawn(side, lane, null);
+        foreach (var site in Layouts[side].Sites.Values)
+        {
+            if (!site.Active || site.Period <= 0) continue;
+            int id = site.Item.Id;
+            if (site.Def.Kind == Tower)
+            {
+                if (ready[side].GetValueOrDefault(id) <= Tick && Fire(side, site)) ready[side][id] = Tick + site.Period;
+                continue;
+            }
+            if (Tick % site.Period != 0) continue;
+            if (site.Def.Kind == Economy)
+                goods[side, site.Item.Key switch { "market" => 0, "mine" => 1, _ => 2 }] += site.Yield;
+            else
+            {
+                int[] lanes = site.Nearest(Open);
+                if (lanes.Length == 0) continue;
+                int cursor = rotation[side].GetValueOrDefault(id);
+                for (int i = 0; i < site.Yield; i++) Spawn(side, lanes[cursor++ % lanes.Length], site);
+                rotation[side][id] = cursor;
+            }
+        }
+    }
+    void Strike(Soldier target, int hit, Site? source)
+    {
+        target.Damage += Math.Max(1, hit - (target.Origin?.Armor ?? 0));
+        if (source?.Poison == true) target.Poison = Tick + 30;
+        if (source?.Slow == true) target.Slow = Tick + 20;
+        if (source?.Burn == true) target.Burn = Tick + 20;
+    }
+    bool Fire(int side, Site site)
+    {
+        Soldier? target = null;
+        int best = int.MinValue;
+        foreach (var group in Troops)
+            foreach (var u in group)
+            {
+                if (u.Side == side || !Open(u.Lane)) continue;
+                var (x, y) = Position(u);
+                if (!site.Covers(side == 0 ? x : Terrain.Width * 2 - 1 - x, y)) continue;
+                int priority = site.Item.Key == "cannon" ? u.Hp : u.Distance - Length(u.Lane);
+                if (priority > best) { best = priority; target = u; }
+            }
+        if (target == null) return false;
+        var origin = Terrain.World(side, site.Cells[0]);
+        var end = Position(target);
+        Shots.Add(new(Tick, side, origin.X, origin.Y, end.X, end.Y, site.Item.Key));
+        Strike(target, site.Hit, site);
+        if (site.Item.Key is "mortar" or "bolt")
+        {
+            int pierced = 0;
+            foreach (var other in Troops[target.Lane])
+            {
+                if (other.Side == side || other == target) continue;
+                int gap = target.Distance - other.Distance;
+                if (site.Item.Key == "mortar" ? Math.Abs(gap) <= 120 : gap is >= 0 and <= 200 && pierced++ < 2)
+                    Strike(other, site.Hit, site);
+            }
+        }
+        return true;
+    }
+
+    void March(int lane, int side)
+    {
+        int length = Length(lane);
+        var defenders = Forts[side][lane];
+        var opposing = Forts[1 - side][lane];
+        var units = Troops[lane];
+        Soldier? front = null;
+        foreach (var u in units)
+            if (u.Side != side && (front == null || u.Distance > front.Distance)) front = u;
+        int enemy = length - (front?.Distance ?? -1000);
+        int fort = length - (opposing.Gate > 0 ? 100 : 0);
+        if (front != null && enemy <= 320 && Tick % 12 == 0)
+        {
+            Strike(front, defenders.Gate > 0 ? 7 : 4, null);
+            var from = Point(lane, side == 0 ? 0 : length);
+            var to = Position(front);
+            Shots.Add(new(Tick, side, from.X, from.Y, to.X, to.Y, "fort"));
+        }
+        Span<int> space = stackalloc int[3];
+        space.Fill(Math.Min(fort - 36, enemy - 42));
+        foreach (var u in units)
+        {
+            if (u.Side != side) continue;
+            u.Next = u.Distance;
+            int reach = u.Def.Reach;
+            bool duel = enemy - u.Distance <= reach;
+            if (duel || fort - u.Distance <= reach)
+            {
+                if (u.Ready > Tick) { space[u.File] = u.Distance - 45; continue; }
+                u.Ready = Tick + u.Def.Delay;
+                if (duel) Strike(front!, u.Hit, u.Origin);
+                else hits[1 - side, lane] += u.Hit * (u.Def.Key == "siege" ? 3 : 1);
+                var a = Position(u);
+                var b = duel ? Position(front!) : Point(lane, side == 0 ? fort : length - fort);
+                Shots.Add(new(Tick, side, a.X, a.Y, b.X, b.Y, u.Def.Key));
+            }
+            else
+            {
+                int step = u.Slow > Tick ? u.Def.Speed / 2 : u.Def.Speed;
+                u.Next = Math.Max(u.Distance, Math.Min(space[u.File], u.Distance + step));
+            }
+            space[u.File] = u.Next - 45;
+        }
+    }
+
+    public void Step()
+    {
+        if (Result != null) return;
+        Tick++;
+        Shots.RemoveAll(e => Tick - e.Tick >= 4);
+        Array.Clear(hits);
+        Produce(0);
+        Produce(1);
+        for (int lane = 0; lane < 3; lane++)
+        {
+            if (!Open(lane)) continue;
+            var units = Troops[lane];
+            units.Sort((a, b) => b.Distance != a.Distance ? b.Distance.CompareTo(a.Distance) :
+                a.File != b.File ? a.File.CompareTo(b.File) : a.Side.CompareTo(b.Side));
+            March(lane, 0);
+            March(lane, 1);
+            foreach (var u in units)
+            {
+                u.Distance = u.Next;
+                u.Hp -= u.Damage;
+                if (Tick % 10 == 0) u.Hp -= (u.Poison > Tick ? 4 : 0) + (u.Burn > Tick ? 6 : 0);
+                u.Damage = 0;
+            }
+            units.RemoveAll(u => u.Hp <= 0);
+            for (int s = 0; s < 2; s++)
+            {
+                var f = Forts[s][lane];
+                if (f.Gate > 0) f.Gate = Math.Max(0, f.Gate - hits[s, lane]);
+                else f.Hp = Math.Max(0, f.Hp - hits[s, lane]);
+            }
+            if (!Open(lane)) units.Clear();
+        }
+        var a = Score(0);
+        var b = Score(1);
+        bool conquest = a.Bastions <= 1 || b.Bastions <= 1;
+        if (conquest || Tick >= Limit || !Enumerable.Range(0, 3).Any(Open))
+            Result = new(conquest ? a.Bastions.CompareTo(b.Bastions) : a.Total.CompareTo(b.Total), Tick, conquest, a, b);
+    }
+
+    public Report Finish()
+    {
+        while (Result == null) Step();
+        return Result;
+    }
+}

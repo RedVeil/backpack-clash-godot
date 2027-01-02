@@ -1,0 +1,266 @@
+using BackpackClash.Simulation.CityDefense;
+using Godot;
+using Shapes = BackpackClash.Simulation.Kingdoms.Shapes;
+using static BackpackClash.CityDefense.Surface;
+
+namespace BackpackClash.CityDefense;
+
+public partial class CityGame
+{
+    static Color Hue(Kind kind) => kind switch
+    {
+        Kind.Army => Blue,
+        Kind.Tower => Red,
+        Kind.Economy => Gold,
+        Kind.Support => Mint,
+        _ => new("d1abff")
+    };
+    void DrawHud(Surface s)
+    {
+        float mid = s.H / 2;
+        s.Icon("fort", 32, mid, 41);
+        s.Text(62, mid - 7, "Crownreach", 19, Milk, true);
+        s.Text(62, mid + 11, "PROTOTYPE  A6", 10, Dim, true);
+        float w = (s.W - 198) / 5;
+        void Metric(int i, string title, string value, Color color)
+        {
+            float x = 186 + w * i;
+            s.Line(x, 13, x, 47, Edge);
+            s.Text(x + 13, mid - 11, title, 11, Dim, true, w - 18);
+            s.Text(x + 13, mid + 9, value, 18, color, true, w - 18);
+        }
+        var p = run.Result != null && !Playing ? run.City : City;
+        Metric(0, "TREASURY", p.Gold + " gold", Gold);
+        Metric(1, "ROUND", City.Round.ToString(), Milk);
+        Metric(2, "WINS", p.Wins + " / 5", Mint);
+        Metric(3, "LIVES", string.Join(" ", Enumerable.Range(0, 3).Select(i => i < 3 - p.Losses ? "♥" : "♡")), Red);
+        if (battle != null)
+            Metric(4, replay ? "REPLAY" : paused && Playing ? "PAUSED" : Playing ? "TIME LEFT" : "DURATION",
+                Playing ? $"{(Battle.Limit - battle.Tick + 9) / 10}s" : $"{battle.Tick / 10.0:0.#}s", Milk);
+        else Metric(4, "NEXT ROUND", $"+{Book.Stipend}g + trade", Milk);
+    }
+    void DrawStrip(Surface s, Layout plan)
+    {
+        s.Box(0, 0, s.W, MapHeader, new("142b36"));
+        if (battle == null)
+        {
+            s.Text(17, 16, "YOUR CITY", 14, Blue, true);
+            s.Text(118, 16, $"{City.Land.Count - City.Active.Sum(i => i.Cells.Length)} open plots", 13, Dim);
+            s.Text(s.W - 250, 16, "RIVAL    " + run.Rival.Name, 14, Red, true, 238);
+            s.Center(s.W / 2, 16, "Take two bastions or lead on points after 90s", 14, Milk, true, s.W - 535);
+        }
+        else
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                float start = i * s.W / 2;
+                var score = battle.Score(i);
+                s.Text(start + 16, 16, (i == 0 ? "YOU   " : "RIVAL   ") + score.Total, 16, Team(i), true);
+                s.Text(start + 143, 16, $"{score.Bastions} bastions × 1000    {score.Gold} gold × 5    {score.Stone} stone × 3    {score.Food} food × 2", 13, Milk, false, s.W / 2 - 158);
+            }
+            s.Line(s.W / 2, 6, s.W / 2, 28, Edge);
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            var a = Point(11.5, Terrain.Row(i));
+            if (a.Y < 68) continue;
+            bool open = battle?.Open(i) ?? true;
+            float y = a.Y - Tile.Y * .5f - 15;
+            s.Box(a.X - 75, y - 11, 150, 22, new("112234ed"), 8);
+            s.Center(a.X, y, open ? Terrain.Lanes[i] : "Taken", 12, Milk, true);
+            for (int side = 0; side < 2; side++)
+            {
+                string number = battle == null ? $"{(side == 0 ? plan : rival).PerMinute[i]:0.#}" :
+                    battle.Forts[side][i].Sent.ToString();
+                s.Center(a.X + (side == 0 ? -52 : 52), y, number, 12, Team(side), true, 38);
+            }
+        }
+    }
+
+    int Capacity => Math.Max(1, (int)((reserve.W - 154) / 43));
+    void DrawReserve(Surface s)
+    {
+        var items = City.Reserve.ToArray();
+        int cap = Capacity;
+        reservePage %= Math.Max(1, (items.Length + cap - 1) / cap);
+        stored.Clear();
+        s.Box(0, 6, s.W, s.H - 12, CardFill.Darkened(.23f), 6, Holding ? Mint : Edge);
+        s.Text(11, 25, "Reserve  " + items.Length, 14, Milk, true);
+        if (items.Length == 0) s.Text(111, 25, "Drop here to store", 13, Dim, false, s.W - 118);
+        int index = 0;
+        foreach (var item in items.Skip(cap * reservePage).Take(cap))
+        {
+            var rect = new Rect2(107 + 43 * index++, 7, 41, 36);
+            stored.Add((rect, item));
+            s.Icon(item.Key, rect.GetCenter().X, 25, 34);
+        }
+        if (items.Length > cap) s.Text(s.W - 40, 25, $"{reservePage + 1} ›", 14, Gold, true);
+    }
+    void DrawCard(Surface s, Offer? offer, string? piece)
+    {
+        bool free = offer?.Free ?? true;
+        var item = offer?.Item;
+        var accent = free ? Mint : Hue(item!.Def.Kind);
+        bool chosen = item != null ? item.Id == held?.Id : shape == piece;
+        bool hover = Over(s);
+        float w = s.W;
+        float center = w / 2;
+        var fill = free ? new Color("173a39") : CardFill;
+        s.Box(0, 4, w, 110, hover || chosen ? fill.Lightened(.11f) : fill, 8, chosen || hover ? Gold : free ? new("357e67") : Edge);
+        if (free) s.Center(center, 17, piece == null ? "PICK 1  •  FREE" : "EXPAND  •  1/3", 11, Mint, true, w - 8);
+        else
+        {
+            s.Dot(15, 18, 6, Gold);
+            s.Text(26, 18, item!.Paid.ToString(), 15, item.Paid > City.Gold ? Red : Gold, true);
+            var col = offer!.Pin ? Gold : Dim;
+            s.Box(w - 23, 12, 12, 3, col); s.Box(w - 21, 15, 8, 7, col); s.Box(w - 24, 21, 14, 2, col);
+            s.Line(w - 17, 21, w - 17, 28, col, 2);
+        }
+        if (item == null)
+        {
+            var cells = Shapes.Tiles(piece!);
+            int cols = cells.Max(c => c.X) + 1;
+            foreach (var c in cells) s.Box(center + (c.X - cols / 2f) * 16, 29 + c.Y * 16, 15, 15, Mint, 2);
+            s.Center(center, 90, $"+{cells.Length} plots", 15, Milk, true);
+            return;
+        }
+        s.Icon(item.Key, center, 49, 44);
+        s.Center(center, 80, item.Def.Name, 14, Milk, true, w - 7);
+        s.Center(center, 100, item.Def.Kind == Kind.Upgrade ? "Worker / gear" : item.Def.Kind.ToString(), 11, accent, true, w - 8);
+        if (item.Def.Kind != Kind.Upgrade)
+            foreach (var c in Shapes.Tiles(item.Def.Shape)) s.Box(9 + c.X * 6, 39 + c.Y * 6, 5, 5, accent);
+    }
+    void DrawHints(Surface s)
+    {
+        if (run.Result is { } r && !Playing)
+        {
+            string outcome = r.Outcome == 1 ? "Victory" : r.Outcome == 0 ? "Draw  •  life lost" : "Defeat";
+            string end = run.City.Over ? (run.City.Wins == 5 ? "Campaign won" : "Campaign over") : $"+{Book.Stipend + r.Home.Purse} gold next round";
+            s.Center(s.W / 2, 16, $"{outcome}     •     {(r.Conquest ? "Two bastions fallen" : "Time up")}     •     {r.Home.Total} to {r.Away.Total}     •     {end}", 16,
+                r.Outcome == 1 ? Mint : Red, true, s.W - 20);
+            return;
+        }
+        string message = !Planning ? "Lane labels show troops sent   •   Hover to inspect   •   Space pauses   •   → changes speed" :
+            Holding ? (Equipment ? "Drop on a gold outline to equip" : "Drop to place   •   R rotates") + "   •   Right click cancels" :
+            City.Expansion.Length > 0 && (showLand || City.Shop.All(o => !o.Free)) ? "Choose one expansion   •   Join an edge of your city   •   R rotates" :
+            "Drag a card onto a + plot   •   Hover to inspect   •   Middle drag to pan   •   Wheel to zoom";
+        if (notice != "") message = notice;
+        if (preview?.Next == null && preview != null) message = preview.Error;
+        if (held != null && City.Find(held.Id) != null) message += $"   •   Sell for {held.Sell}g";
+        if (held == null && shape == null && InReserve() is { } storedItem) message = $"Drag {storedItem.Def.Name} back onto the map   •   Click then Sell for {storedItem.Sell}g";
+        s.Text(16, 16, message, 13, preview is { Next: null } ? Red : Milk, true, s.W - (Planning ? 288 : 24));
+        if (Planning) s.Text(s.W - 261, 16, "Lane numbers  •  recruits per minute", 13, Dim, false, 250);
+    }
+
+    static string Stats(Site site) => !site.Active ? "Inactive • needs an adjacent Mine" : site.Def.Kind switch
+    {
+        Kind.Army => $"{site.Yield} every {site.Period / 10.0:0.#}s   •   {site.Health} HP   {site.Hit} damage   {site.Armor} armor",
+        Kind.Economy => $"{site.Yield} {Goods(site)} every {site.Period / 10.0:0.#}s",
+        Kind.Tower => $"{site.Hit} damage every {site.Period / 10.0:0.#}s   •   {site.Reach / 100.0:0.##} range",
+        _ => ""
+    };
+    static string Goods(Site site) => site.Item.Key switch { "market" => "gold", "mine" => "stone", _ => "food" };
+    void DrawOverlay(Surface s)
+    {
+        if (Planning && Over(info) && Local(info).X > info.W - 165)
+        {
+            Tip(s, [("Next round's budget",Gold),("Keep your coins and receive 14 more.",Milk),
+                ("Markets add 1 per 20 gold made in battle, up to 4.",Mint)]);
+            return;
+        }
+        var item = Inspect(out int side);
+        bool socket = item != null && Socket(item, side);
+        if (Planning && !Over(map))
+        {
+            var card = cards.FirstOrDefault(c => Over(c.Card));
+            item = card.Offer?.Item ?? InReserve();
+            if (card.Offer is { Free: false } && Local(card.Card).X > card.Card.W - 34 && Local(card.Card).Y < 34)
+            {
+                Tip(s, [("Pin through rerolls and rounds", Gold)]); return;
+            }
+        }
+        if (Holding && Over(map)) { side = 0; item = held; }
+        if (item == null)
+        {
+            if (Over(map) && !Holding)
+            {
+                var cell = Terrain.World(side, Cursor);
+                if (cell.X is 1 or 2 && cell.Y is 2 or 6 or 10)
+                {
+                    var f = battle?.Forts[side][(cell.Y - 2) / 4];
+                    Tip(s, cell.X == 1 ? [($"Bastion   •   {f?.Hp ?? Battle.BastionHp} HP", Team(side)), ("Sends one guard every 5.5 seconds.", Milk)] :
+                        [($"Gate   •   {f?.Gate ?? Battle.GateHp} HP", Team(side)), ("Falls before the bastion can take damage.", Milk)]);
+                }
+            }
+            return;
+        }
+        var layout = side == 0 ? future ?? home : rival;
+        var id = item.Id;
+        if (Equipment && future != null && City.At(Cursor) is { } host) id = host.Id;
+        List<(string, Color)> rows = [($"{item.Def.Name}    •    {item.Def.Cost}g", Hue(item.Def.Kind)), (item.Def.Text, Milk)];
+        if (layout.Sites.TryGetValue(id, out var site))
+        {
+            if (future != null && home.Sites.TryGetValue(id, out var old) && Stats(old) != Stats(site)) rows.Add(("Was   " + Stats(old), Dim));
+            if (Stats(site) != "") rows.Add((Stats(site), Mint));
+            if (site.Def.Kind == Kind.Army && site.Active)
+            {
+                string destination = string.Join(" / ", site.Nearest(battle == null ? null : battle.Open).Select(i => Terrain.Lanes[i]));
+                rows.Add(("Deploy at   " + destination, Gold));
+                if (future != null)
+                    for (int lane = 0; lane < 3; lane++)
+                        if (home.PerMinute[lane] != future.PerMinute[lane])
+                            rows.Add(($"{Terrain.Lanes[lane]}   {home.PerMinute[lane]:0.#} → {future.PerMinute[lane]:0.#} recruits/min", Mint));
+            }
+            if (site.Gear != null)
+            {
+                if (Equipment) rows.Add(("Attach to " + site.Def.Name, Gold));
+                else
+                {
+                    rows.Add(("Slot   •   " + site.Gear.Def.Name + (socket && side == 0 ? "   •   Drag to move" : ""), Gold));
+                    rows.Add((site.Gear.Def.Text, Milk));
+                }
+            }
+            else if (site.Def.Slot) rows.Add(("Open slot   •   " + string.Join(", ", Book.All.Where(d => d.Fits(site.Def)).Select(d => d.Name)), Dim));
+            if (site.Sources.Length > 0) rows.Add(("From   " + string.Join(", ", site.Sources.Select(k => layout.Sites[k].Def.Name)), Dim));
+            var before = future == null && (site.Def.Kind == Kind.Support || item.Key == "mine") ?
+                new Layout((side == 0 ? City : run.Rival.City).Store(id).Require()) : home;
+            foreach (var target in layout.Sites.Values)
+            {
+                if (!before.Sites.TryGetValue(target.Item.Id, out var prior)) continue;
+                if (target.Sources.Contains(id) || future != null && prior.Sources.Contains(id))
+                {
+                    rows.Add((target.Def.Name + "   •   " + Stats(prior), Dim));
+                    rows.Add(("→  " + Stats(target), Mint));
+                }
+            }
+        }
+        else if (item.Def.Period > 0)
+        {
+            var d = item.Def;
+            rows.Add((d.Kind == Kind.Tower ? $"{d.Hit} damage every {d.Period / 10.0:0.#}s   •   {d.Reach / 100.0:0.##} range" :
+                $"{d.Yield} every {d.Period / 10.0:0.#}s", Mint));
+        }
+        if (item.Def.Slot && site == null)
+            rows.Add(("Fits   •   " + string.Join(", ", Book.All.Where(d => d.Fits(item.Def)).Select(d => d.Name)), Dim));
+        Tip(s, rows);
+    }
+    void Tip(Surface s, List<(string Text, Color Color)> rows)
+    {
+        var pointer = Local(s);
+        float width = Math.Clamp(rows.Max(r => Face().GetStringSize(r.Text, fontSize: 14).X) + 32, 220, 425);
+        float height = 18 + rows.Count * 22;
+        float x = pointer.X + width + 28 < s.W ? pointer.X + 23 : pointer.X - width - 23;
+        float y = Mathf.Clamp(pointer.Y - height / 2, 6, s.H - height - 6);
+        // Keep the pointer, adjacent bonuses and targeting overlays unobscured.
+        if (Over(map))
+        {
+            x = pointer.X < s.W / 2 ? Math.Min(s.W - width - 15, pointer.X + Math.Max(198, 4.8f * Tile.X)) :
+                Math.Max(15, pointer.X - width - Math.Max(198, 4.8f * Tile.X));
+            y = Mathf.Clamp(y, 96, Math.Max(96, s.H - height - 12));
+        }
+        else if (pointer.Y > s.H - 175) y = pointer.Y - height - 33;
+        s.Box(x, y, width, height, new("0b1825f7"), 8, Edge);
+        for (int i = 0; i < rows.Count; i++)
+            s.Text(x + 13, y + 20 + i * 22, rows[i].Text, i == 0 ? 16 : 14, rows[i].Color, i == 0, width - 24);
+    }
+}

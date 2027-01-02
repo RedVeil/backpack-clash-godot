@@ -1,8 +1,16 @@
-# Current build — Prototype A5
+# Current build — Prototype A6
+
+**[Launch Inventory City and Three-Lane Tower Defense](docs/prototype-a6/README.md)** · [Catalogue](docs/prototype-a6/CATALOGUE.md) · [Playtest and screenshots](docs/prototype-a6/PLAYTEST.md)
+
+Open `backpack-clash/project.godot` in Godot 4.6 .NET and press F5. Build on the blue half, inspect the red city, and watch both armies use the roads you shape. Take two bastions or lead on points after 90 seconds. Win five times before losing three lives. A6 uses its own offline saves and recordings under `user://prototype-a/v6`.
+
+![One connected city and battlefield](docs/prototype-a6/screenshots/opening.png)
+
+# Historical build — Prototype A5
 
 **[Launch Inventory Kingdoms and Three-Lane Warfare](docs/prototype-a5/README.md)** · [Design](docs/prototype-a5/DESIGN.md) · [Catalogue](docs/prototype-a5/CATALOGUE.md) · [Rendered playtest](docs/prototype-a5/PLAYTEST.md) · [Balance](docs/prototype-a5/BALANCE.md)
 
-A5 opens by default. Choose any faction and commander, fit sites into a protected inventory and deploy them across three lanes. Capture two bastions per battle and win five battles before three defeats. Offline snapshots and the active save live under `user://prototype-a/v5`. For the earlier A4 game, run `godot --path backpack-clash res://scenes/Clash.tscn`.
+Launch A5 with `godot --path backpack-clash res://scenes/Kingdoms.tscn`. Choose any faction and commander, fit sites into a protected inventory and deploy them across three lanes. Capture two bastions per battle and win five battles before three defeats. Offline snapshots and the active save live under `user://prototype-a/v5`. For the earlier A4 game, run `godot --path backpack-clash res://scenes/Clash.tscn`.
 
 # Historical build — Prototype A4
 
