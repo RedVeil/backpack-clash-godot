@@ -19,7 +19,7 @@ internal sealed partial class CombatWorld
     internal readonly NavigationMaskManager Navigation;
     internal NavigationMaskLayers Masks => Navigation.Masks!;
     internal readonly double Dt;
-    private readonly bool _reliableDeployment;
+    private readonly bool _reliableDeployment, _clash;
     internal int Tick;
     internal readonly Counters? Stats;
 
@@ -37,9 +37,11 @@ internal sealed partial class CombatWorld
     private readonly HashSet<Fighter> _opponents = [];
 
     internal CombatWorld(AssembledBattlefield field, TerrainTableRuntime terrain, CombatConfig fight,
-        Structure[] buildings, bool diagnostics, bool spawnProtection = false, bool reliableDeployment = false)
+        Structure[] buildings, bool diagnostics, bool spawnProtection = false, bool reliableDeployment = false,
+        bool clash = false)
     {
         _reliableDeployment = reliableDeployment;
+        _clash = clash;
         _spawnProtection = spawnProtection;
         if (spawnProtection)
         {

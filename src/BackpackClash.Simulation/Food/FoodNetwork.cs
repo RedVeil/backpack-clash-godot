@@ -52,6 +52,7 @@ public sealed class FoodNetwork
     {
         if (config.Food is not { } rules) return Empty;
         var table = TerrainTableRuntime.FromConfig(((TerritoryConfig.Procedural)config.Territory!).Details);
+        var support = config.IsClash ? new PrototypeA.SupportMap(config, city) : null;
         var sources = ImmutableArray.CreateBuilder<FoodProducer>();
         var targets = ImmutableArray.CreateBuilder<FoodConsumer>();
         var spatial = new List<SpatialBuilding>();
@@ -62,10 +63,12 @@ public sealed class FoodNetwork
             {
                 index ??= Terrain.GetValue(city.Territory, TerritoryParcelGeometry.BuildOccupancyIndex);
                 var profile = TerrainFootprint.FootprintProfile(index, [.. b.Cells.Select(c => new Coord(c.X, c.Y))]);
-                sources.Add(new(b.Id, producer.Capacity, TerrainFootprint.FoodProductionBonus(table, profile), producer.Range));
+                sources.Add(new(b.Id, Math.Max(0, producer.Capacity + (support?[b.Id].Food ?? 0)),
+                    config.IsArmies && PrototypeA.SupportMap.Family(config, b.Kind) != "farm" ? 0 : TerrainFootprint.FoodProductionBonus(table, profile), producer.Range + (support?[b.Id].Delivery ?? 0)));
             }
             else if (rules.Demands.TryGetValue(b.Kind, out var demand))
-                targets.Add(new(b.Id, demand, b.Priority));
+                targets.Add(new(b.Id, support == null ? demand : Math.Max(1, demand - support[b.Id].Relief -
+                    (support[b.Id].Has(PrototypeA.Gear.Rations) ? 2 : 0)), b.Priority));
             else continue;
             spatial.Add(SpatialBuilding.From(b, config));
         }
@@ -73,7 +76,7 @@ public sealed class FoodNetwork
         var space = new BuildingSpace(spatial);
         var links = ImmutableArray.CreateBuilder<FoodLink>();
         foreach (var target in space.Buildings.Where(b => rules.Demands.ContainsKey(b.Kind)))
-        foreach (var source in space.Affecting(target, b => rules.Producers.GetValueOrDefault(b.Kind)?.Range))
+        foreach (var source in space.Affecting(target, b => rules.Producers.GetValueOrDefault(b.Kind)?.Range + (support?[b.Id].Delivery ?? 0)))
             links.Add(new(source.Id, target.Id));
         // Different positions can induce exactly the same capacitated graph.
         if (cache != null)
@@ -96,8 +99,8 @@ public sealed class FoodNetwork
     public static FoodPreview Preview(RunState run, GameplayCommand command)
     {
         // Restrict execution to immutable build transformations. Never claim a phase transition.
-        if (command is not (PlaceBuildingCommand or MoveBuildingCommand or UpgradeBuildingCommand or SetFoodPriorityCommand))
-            throw new ArgumentException("Expected placement, move/rotation, upgrade or food priority.", nameof(command));
+        if (command is not (PlaceBuildingCommand or MoveBuildingCommand or UpgradeBuildingCommand or SetFoodPriorityCommand or SellBuildingCommand or AssignItem))
+            throw new ArgumentException("Expected placement, move/rotation, upgrade, sale or food priority.", nameof(command));
         var cache = Previews.GetValue(run, _ => new());
         lock (cache)
         {

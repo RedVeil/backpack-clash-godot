@@ -25,6 +25,10 @@ public static partial class GameplayCommands
         // A retained Build value may be delivered again after the library has changed.
         if (command.Recorder?.AlreadyRecorded(run) == true) return StaleBattle();
 
+        if (run.Config.IsClash && DeploymentPreview.Inspect(run).FirstOrDefault(w =>
+            w.Risk is DeploymentRisk.Blocked or DeploymentRisk.Sealed) is { } blocked)
+            return Rejection("stranded", $"{blocked.BuildingId} — {blocked.Message}",
+                new() { BuildingId = blocked.BuildingId, Output = blocked.Exit });
         battle = (command.Opponent ?? new MirrorOpponentProvider()).SelectOpponent(MatchmakingContext.FromRun(run));
         if (battle.Result is BattlePreparationResult.Fail fail)
         {
@@ -75,7 +79,14 @@ public static partial class GameplayCommands
     }
 
     private static double NextGold(RunState run, BattleResult fight) =>
-        GoldBalance.Clamp(fight.PlayerEndGold + run.Config.Stipend + fight.Loot);
+        GoldBalance.Clamp(fight.PlayerEndGold + Stipend(run, fight) + fight.Loot);
+
+    private static double Stipend(RunState run, BattleResult fight) =>
+        run.Config.IsSnapshotRun ? (Terminal(run, fight) ? 0 : run.Config.Stipend) :
+        run.Config.Stipend + (run.Config.IsClash && fight.Outcome != "win" ? (run.Config.IsBuildcraft ? 20 : 16) : 0);
+
+    private static bool Terminal(RunState run, BattleResult fight) =>
+        fight.Outcome == "win" ? run.Wins + 1 >= run.Config.WinsToEnd : run.Losses + 1 >= run.Config.LossesToEnd;
 
     internal static RunState ApplyFightResult(RunState run, BattleResult fight)
     {
@@ -84,6 +95,7 @@ public static partial class GameplayCommands
         var recovered = new List<string>();
         var buildings = run.City.Buildings.Select(building =>
         {
+            if (run.Config.IsSnapshotRun) return building.Scarred ? building with { Scarred = false } : building;
             if (!run.Config.Buildings[building.Kind].Scars) return building;
             var damaged = destroyed.Contains(building.Id);
             if (damaged == building.Scarred) return building;
@@ -97,13 +109,22 @@ public static partial class GameplayCommands
         RunEnd? end = losses >= run.Config.LossesToEnd ? RunEnd.LossCap
             : wins >= run.Config.WinsToEnd ? RunEnd.WinCap : null;
         var gold = NextGold(run, fight);
+        var finished = end.HasValue && run.Config.IsSnapshotRun;
         return run with
         {
-            City = run.City with { Buildings = buildings, Gold = gold },
-            Wins = wins, Losses = losses, Round = run.Round + 1,
+            City = run.City with { Buildings = buildings, Gold = gold,
+                Kit = finished ? run.City.Kit : run.City.Kit?.Deal(run.Config, run.City, run.Round + 1) },
+            History = run.Config.IsSnapshotRun && run.Commitment is { } commitment
+                ? run.History.Add(new(run.Round, commitment.Prepared.Cities[1].Kit!.Army!, commitment.Opponent.Entry, fight.Outcome))
+                : run.History,
+            Wins = wins, Losses = losses, Round = finished ? run.Round : run.Round + 1,
             Over = end.HasValue, EndReason = end, Phase = GameplayPhase.Settled,
-            Settlement = new RoundSettlement(run.Round, run.Config.Stipend, gold, scarred, recovered,
-                TerritoryParcelGeometry.OwnedTiles(run.City.Territory).Count),
+            FreeLandUnlocks = finished ? run.FreeLandUnlocks : run.Config.IsBuildcraft ? PrototypeA.SectorLand.Reward(run, fight.Outcome != "win")
+                : run.Config.IsClash ? TileLand.GrantLandUnlocks(run.City.Territory, run.FreeLandUnlocks,
+                run.Procedural.FullMap.FreeUnlocksPerReward + (fight.Outcome == "win" ? 0 : 3), true) : run.FreeLandUnlocks,
+            Settlement = new RoundSettlement(run.Round, Stipend(run, fight), gold, scarred, recovered,
+                TerritoryParcelGeometry.OwnedTiles(run.City.Territory).Count)
+                { PriorCredits = run.Config.IsSnapshotRun ? run.FreeLandUnlocks : null },
         };
     }
 
@@ -121,7 +142,7 @@ public static partial class GameplayCommands
     private static RunState BeginBuildPhase(RunState run) => run with
     {
         City = LockBuildings(run.City),
-        Shop = ShopCatalog.CatalogueShop(run.Config),
+        Shop = run.Config.IsArmies ? run.Shop : ShopCatalog.CatalogueShop(run.Config),
         Phase = GameplayPhase.Build,
         Commitment = null,
         Settlement = null,

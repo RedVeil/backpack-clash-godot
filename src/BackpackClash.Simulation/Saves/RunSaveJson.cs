@@ -18,7 +18,7 @@ public static class RunSaveJson
     {
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes) throw new InvalidDataException("Save exceeds size limit.");
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.GetProperty("Run").GetProperty("Schema").GetInt32() != RunSave.Version)
+        if (document.RootElement.GetProperty("Run").GetProperty("Schema").GetInt32() is not (RunSave.Version or RunSave.SnapshotVersion))
             throw new IncompatibleSaveException("Unsupported run save version.");
         var file = SnapshotJson.Read<Envelope>(json);
         if (Sha256Hex.Hash(SnapshotJson.Write(file.Run)) != file.Checksum)

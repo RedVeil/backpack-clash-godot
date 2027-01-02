@@ -6,17 +6,22 @@ using BackpackClash.Simulation.Snapshot;
 namespace BackpackClash.Simulation.Sim;
 
 public enum OpponentSource { Mirror, Scripted, Recorded }
-public sealed record OpponentInfo(OpponentSource Source, string? ContentId, string Diagnostic);
+public sealed record OpponentInfo(OpponentSource Source, string? ContentId, string Diagnostic)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SnapshotOccurrence? Entry { get; init; }
+}
 public sealed record OpponentMatch(BattlePreparationResult Result, OpponentInfo Info);
 
 public sealed record MatchmakingContext(CityState Player, string RunId, int Round, int Wins, int Losses,
     string BattleSeed, GameConfigRoot Config, PreparedProceduralTerritory Prepared,
     SnapshotRules Rules, IReadOnlySet<string> Encountered)
 {
+    public IReadOnlyList<Encounter> History { get; init; } = [];
     public static MatchmakingContext FromRun(RunState run) =>
         new(run.City with { Buildings = PlacementRuntime.LockAllBuildings(run.City.Buildings) },
             run.InstanceId, run.Round, run.Wins, run.Losses, Mulberry32Rng.BattleSeed(run.Seed, run.Round),
-            run.Config, run.Prepared, SnapshotRules.For(run.Config), run.Encountered);
+            run.Config, run.Prepared, SnapshotRules.For(run.Config), run.Encountered) { History = run.History };
 
     public OpponentMatch Prepare(CityState opponent, OpponentInfo info) =>
         new(BattlePreparation.PrepareBattle(Player, opponent, Config, Prepared, BattleSeed), info);
@@ -33,15 +38,50 @@ public sealed class MirrorOpponentProvider : IOpponentProvider
         context.Prepare(context.Player, new(OpponentSource.Mirror, null, "Mirror match"));
 }
 
-public sealed class LocalOpponentProvider(SnapshotLibrary library) : IOpponentProvider
+public sealed class LocalOpponentProvider(SnapshotLibrary library, double recordedShare = .5) : IOpponentProvider
 {
     private const int AttemptsPerPool = 8;
 
     public OpponentMatch SelectOpponent(MatchmakingContext context) => Select(context, null);
 
+    private OpponentMatch SelectStage(MatchmakingContext c, OpponentSource? force)
+    {
+        var rng = new Mulberry32Rng(c.BattleSeed).Derive("snapshot-match:v4");
+        var seen = c.History.Select(h => h.Snapshot).OfType<SnapshotOccurrence>().ToArray();
+        var candidates = library.Entries.Where(e => e.Round == c.Round && e.RunId != c.RunId
+            && e.Rules == c.Rules && e.ValidFor(c.Config))
+            .OrderBy(e => e.RunId, StringComparer.Ordinal)
+            .GroupBy(e => (Distance: Math.Abs(e.Wins - c.Wins),
+                Repeat: seen.Any(s => s.RunId == e.RunId) || c.Encountered.Contains(e.ContentId),
+                Layout: seen.Any(s => s.LayoutId == e.LayoutId)))
+            .OrderBy(g => g.Key);
+        int skipped = 0;
+        foreach (var tier in candidates)
+        {
+            var preferred = rng.NextFloat() < recordedShare ? OpponentSource.Recorded : OpponentSource.Scripted;
+            foreach (var e in tier.OrderBy(e => (e.Origin == SnapshotOrigin.Player) != (preferred == OpponentSource.Recorded))
+                         .ThenBy(_ => rng.NextUint32()))
+            {
+                var source = e.Origin == SnapshotOrigin.Player ? OpponentSource.Recorded : OpponentSource.Scripted;
+                if (force.HasValue && force != source) continue;
+                if (library.Load(e, c.Config, c.Prepared) is { } city)
+                {
+                    var match = c.Prepare(city, new(source, e.ContentId, $"Offline · skipped {skipped}") { Entry = e });
+                    if (match.Result is not BattlePreparationResult.Fail fail || fail.Side == BattleSide.Player ||
+                        fail.Issues?.Any(i => i.Side == BattleSide.Player) == true) return match;
+                    library.Report($"Cannot prepare {e.ContentId}: {fail.Code}");
+                }
+                skipped++;
+            }
+        }
+        return new(new BattlePreparationResult.Fail("no-opponent", "No compatible city this round. Check the offline library."),
+            new(OpponentSource.Scripted, null, $"No opponent · skipped {skipped}"));
+    }
+
     // Source overrides are only exposed to the sandbox. Never use them for a run commitment.
     public OpponentMatch Select(MatchmakingContext context, OpponentSource? force)
     {
+        if (context.Config.IsSnapshotRun) return SelectStage(context, force);
         var rng = new Mulberry32Rng(context.BattleSeed).Derive("opponent-selection:v1");
         var self = CitySnapshot.Capture(context.Player, context.Rules).ContentId();
         var reasons = new List<string>();

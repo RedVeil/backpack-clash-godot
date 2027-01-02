@@ -1,4 +1,5 @@
 using BackpackClash.Simulation.Geometry;
+using BackpackClash.Simulation.PrototypeA;
 using BackpackClash.Simulation.SandMovement;
 
 namespace BackpackClash.Simulation.SandCombat;
@@ -130,7 +131,7 @@ internal sealed partial class CombatWorld
             var aim = SelectAim(u, true);
             u.Trace = aim ?? u.Plan.Aim;
             if (aim == null) continue;
-            u.Cooldown -= Dt;
+            u.Cooldown -= Dt * u.AttackSpeed;
             if (u.Cooldown > 0) continue;
             u.Cooldown += u.Spec.Interval;
             _strikes.Add((u, aim.Value));
@@ -144,16 +145,70 @@ internal sealed partial class CombatWorld
         foreach (var (u, aim) in _strikes)
         {
             if (aim.Unit is not { } target) continue;
-            target.Hp -= u.Spec.Damage;
+            double damage = StrikeUnit(u, target);
             Attacks.Add(new(u.Side, u.Id, null, target.Id, null, u.Spec.AttackKind!.Value,
-                aim.From, aim.Cell, u.Spec.Damage));
+                aim.From, aim.Cell, damage));
         }
         foreach (var (u, aim) in _strikes)
         {
             if (aim.Building is not { } target) continue;
-            target.Hp -= u.Spec.Damage;
+            double damage = _clash ? u.Kit.BuildingDamage(u.Spec) * u.Fury : u.Spec.Damage;
+            target.Hp -= damage;
             Attacks.Add(new(u.Side, u.Id, null, null, target.Id, u.Spec.AttackKind!.Value,
-                aim.From, aim.Cell, u.Spec.Damage));
+                aim.From, aim.Cell, damage));
+        }
+    }
+
+    internal double StrikeUnit(Fighter u, Fighter target)
+    {
+        double damage = u.Damage * u.Kit.UnitHit * target.Incoming(u.Spec.AttackKind == Config.UnitAttackKind.Ranged);
+        if (u.Kit.Has(Gear.Lance) && !u.Charged)
+        {
+            damage *= 3;
+            u.Charged = true;
+        }
+        if (_clash)
+        {
+            if (u.Spec.Role == Config.UnitRoleKind.AntiCav && Armies.Cavalry(target.Spec.Id)) damage *= 2;
+            if (Armies.Breaker(u.Spec.Id) && (Armies.Heavy(target.Spec.Id) || target.Kit.Armor >= 25)) damage *= 1.65;
+            if (Armies.Cavalry(u.Spec.Id) && u.Spec.AttackKind == Config.UnitAttackKind.Melee && target.Spec.Role is Config.UnitRoleKind.Ranged or Config.UnitRoleKind.Siege) damage *= 1.7;
+        }
+        if (u.Kit.Has(Gear.Poison))
+        {
+            target.Poison = Math.Min(3, target.Poison + 1);
+            target.PoisonLeft = 3;
+        }
+        if (u.Kit.Has(Gear.Blade) && u.Hp > 0)
+            u.Hp = Math.Min(u.Spec.Hp, u.Hp + .3 * Math.Clamp(target.Hp, 0, damage));
+        target.Hp -= damage;
+        if (u.Kit.Has(Gear.Explosive) || u.Kit.Has(Gear.Piercing)) SecondaryHits(u, target);
+        return damage;
+    }
+
+    // Secondary hits never cause another proc. Resolve ties in side-relative coordinates.
+    private void SecondaryHits(Fighter u, Fighter target)
+    {
+        Fighter? behind = null;
+        int nearest = 10;
+        int dx = target.Cell.X - u.Cell.X, dy = target.Cell.Y - u.Cell.Y;
+        foreach (var other in Units)
+        {
+            if (other.Side == u.Side || other == target || other.Hp <= 0) continue;
+            int x = other.Cell.X - target.Cell.X, y = other.Cell.Y - target.Cell.Y;
+            int distance = x * x + y * y;
+            if (distance <= 2 && u.Kit.Has(Gear.Explosive)) Hit(other, .4);
+            if (!u.Kit.Has(Gear.Piercing) || distance > 9 || x * dx + y * dy <= 0 ||
+                distance > nearest || distance == nearest && ComparePosition(u.Side, other.Cell, behind!.Cell) >= 0) continue;
+            nearest = distance;
+            behind = other;
+        }
+        if (behind != null) Hit(behind, .7);
+
+        void Hit(Fighter victim, double fraction)
+        {
+            double damage = u.Damage * fraction * victim.Incoming(true);
+            victim.Hp -= damage;
+            Attacks.Add(new(u.Side, u.Id, null, victim.Id, null, Config.UnitAttackKind.Ranged, target.Cell, victim.Cell, damage));
         }
     }
 }

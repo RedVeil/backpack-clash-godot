@@ -14,6 +14,9 @@ public sealed record RunSave(int Schema, string InstanceId, string RunKey, strin
     SavedEncounter? Battle, RoundSettlement? Settlement, SavedResult? Result)
 {
     public const int Version = 1;
+    public const int SnapshotVersion = 4;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Encounter[]? History { get; init; }
 
     public static RunSave Capture(RunState run)
     {
@@ -29,8 +32,8 @@ public sealed record RunSave(int Schema, string InstanceId, string RunKey, strin
             if (run.Phase == GameplayPhase.Settled && c.Combat.Result is { } fight)
                 result = new(fight.Outcome, fight.PlayerEndGold, fight.Loot, Sha256Hex.Hash(SnapshotJson.Write(fight)));
         }
-        return new(Version, run.InstanceId, run.RunKey, run.Seed, run.Phase, run.Round, run.Wins, run.Losses,
+        return new(run.Config.IsSnapshotRun ? SnapshotVersion : Version, run.InstanceId, run.RunKey, run.Seed, run.Phase, run.Round, run.Wins, run.Losses,
             run.Over, run.EndReason, city, run.FreeLandUnlocks, run.Shop, [.. run.Encountered.Order(StringComparer.Ordinal)],
-            battle, run.Settlement, result);
+            battle, run.Settlement, result) { History = run.Config.IsSnapshotRun ? [..run.History] : null };
     }
 }

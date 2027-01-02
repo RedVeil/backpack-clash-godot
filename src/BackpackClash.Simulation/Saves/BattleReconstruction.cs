@@ -10,6 +10,7 @@ internal static class BattleReconstruction
     private static RunState BeforeSettlement(RunState run, SavedEncounter battle, CityState player) => run with
     {
         Phase = GameplayPhase.Committed, City = player, Round = battle.Round,
+        FreeLandUnlocks = run.Settlement?.PriorCredits ?? run.FreeLandUnlocks,
         Wins = battle.Wins, Losses = battle.Losses, Over = false, EndReason = null, Settlement = null,
     };
 
@@ -17,7 +18,7 @@ internal static class BattleReconstruction
     {
         var settled = run.Phase == GameplayPhase.Settled;
         var source = battle.Opponent;
-        if (battle.RunId != run.InstanceId || battle.Round != run.Round - (settled ? 1 : 0)
+        if (battle.RunId != run.InstanceId || battle.Round != run.Round - (settled && !(run.Config.IsSnapshotRun && run.Over) ? 1 : 0)
             || battle.Wins < 0 || battle.Wins >= run.Config.WinsToEnd
             || battle.Losses < 0 || battle.Losses >= run.Config.LossesToEnd
             || battle.Round != battle.Wins + battle.Losses + 1
@@ -68,6 +69,7 @@ internal static class BattleReconstruction
         var before = BeforeSettlement(run, battle, commitment.Prepared.Cities[0]);
         var expected = GameplayCommands.ApplyFightResult(before, fight);
         if (SnapshotJson.Write(expected.Settlement) != SnapshotJson.Write(run.Settlement)
+            || run.Config.IsSnapshotRun && expected.FreeLandUnlocks != run.FreeLandUnlocks
             || SnapshotJson.Write(expected.City) != SnapshotJson.Write(run.City)
             || (expected.Wins, expected.Losses, expected.EndReason) != (run.Wins, run.Losses, run.EndReason))
             throw new InvalidDataException("Battle settlement mismatch.");

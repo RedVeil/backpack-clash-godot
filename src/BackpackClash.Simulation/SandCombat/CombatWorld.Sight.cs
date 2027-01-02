@@ -56,7 +56,7 @@ internal sealed partial class CombatWorld
                 return new(i, role, tile.Terrain);
             var b = _buildingAt[i];
             if (b == null || b == tower || (!melee && b == target)) return null;
-            if (tower?.Side == b.Side && b.Spec.Id == "wall") return null;
+            if (tower?.Side == b.Side && PrototypeA.Armies.Wall(b.Spec.Id)) return null;
             return new(i, role, null);
         }
     }
@@ -82,14 +82,14 @@ internal sealed partial class CombatWorld
     private static int ComparePosition(BattleSide side, GridCoord a, GridCoord b) =>
         a.Y != b.Y ? a.Y - b.Y : side == BattleSide.Player ? a.X - b.X : b.X - a.X;
 
-    internal void FireTower(Structure tower, int neutralReach, double scarYield)
+    internal void FireTower(Structure tower, int neutralReach, double scarYield, bool buildcraft = false)
     {
         var limit = tower.Side == BattleSide.Player ? Field.Neutral.X + neutralReach :
             Field.Neutral.X + Field.Neutral.W - neutralReach;
         var origin = tower.SightCells[0];
         Fighter? best = null;
         GridCoord hit = default;
-        double radius = tower.Spec.Range!.Value * tower.Cells.Length;
+        double radius = (tower.Spec.Range!.Value + tower.Bonus.Reach) * tower.Cells.Length;
         double bestDistance = radius * radius;
         foreach (var u in Units)
         {
@@ -107,8 +107,8 @@ internal sealed partial class CombatWorld
             }
         }
         if (best == null) return;
-        double damage = tower.Spec.Damage ?? 0;
-        if (tower.Scarred) damage = Math.Floor(damage * scarYield);
+        double damage = tower.Bonus.TowerDamage(tower.Spec, tower.Scarred, scarYield) * best.Incoming(true);
+        if (buildcraft && best.Spec.Role == UnitRoleKind.Siege) damage *= 1.8;
         best.Hp -= damage;
         Attacks.Add(new(tower.Side, null, tower.Id, best.Id, null, UnitAttackKind.Ranged, origin, hit, damage));
     }

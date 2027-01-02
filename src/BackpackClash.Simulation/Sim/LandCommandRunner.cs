@@ -61,6 +61,7 @@ public static class LandCommandRunner
 
     private static LandCommandOutcome BuyTile(RunState run, BuyTileLandCommand command)
     {
+        if (run.Config.IsBuildcraft) return PrototypeA.SectorLand.Buy(run, command);
         var pricing = run.Procedural.FullMap.Pricing;
         var quote = TileLand.LandPrice(run.City.Territory, pricing, run.FreeLandUnlocks);
         var footprint = new List<FootprintCell> { new(command.X, command.Y) };

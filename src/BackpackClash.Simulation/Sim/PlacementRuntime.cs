@@ -27,6 +27,9 @@ public static class PlacementRuntime
     public static int MoveFee(RunState run, PlacedBuilding source)
     {
         if (!source.Locked) return 0;
+        if (run.Config.IsClash && DeploymentPreview.Inspect(run with
+            { City = run.City with { Buildings = run.City.Buildings.Where(b => b.Locked).ToArray() } })
+            .Any(w => w.BuildingId == source.Id && w.Risk == DeploymentRisk.Sealed)) return 0;
         // A fresh wall on a door, or a fresh producer pointing at a locked building,
         // must never turn a normal relocation into a free one.
         if (CoveredOutput(run, source.Id, source.Cells, lockedOnly: true) is not null) return 0;

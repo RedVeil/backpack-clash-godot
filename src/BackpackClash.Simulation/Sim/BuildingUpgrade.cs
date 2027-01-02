@@ -23,7 +23,7 @@ public static class BuildingUpgrade
     {
         var building = city.Buildings.FirstOrDefault(b => b.Id == buildingId);
         if (building is null) return null;
-        var option = UpgradeOptions(config, building.Kind).FirstOrDefault(o => o.Into == into);
+        var option = PrototypeA.Armies.Options(config, city, building.Kind).FirstOrDefault(o => o.Into == into);
         if (option is null || city.Gold < option.Cost) return null;
         var buildings = city.Buildings
             .Select(b => b.Id == buildingId ? b with { Kind = into } : b)

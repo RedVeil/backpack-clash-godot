@@ -77,7 +77,7 @@ public sealed record BuildingDefinition(
     public bool IsTower => Range is not null && Spawns is null;
     public bool IsEco => GoldPulse is not null;
     public BuildingCategory Category => IsEco ? BuildingCategory.Economy : IsMilitary ? BuildingCategory.Military
-        : IsTower || Id == "wall" ? BuildingCategory.Defense
+        : IsTower || PrototypeA.Armies.Wall(Id) ? BuildingCategory.Defense
         : Id == ConfigVersion.HeadquartersKind ? BuildingCategory.Headquarters : BuildingCategory.Support;
 }
 
@@ -188,5 +188,9 @@ public sealed class GameConfigRoot
     public double ShopMoveFeeFraction => Shop.MoveFeeFraction;
     public int FightNeutralTiles => Fight.NeutralTiles;
     public int FightTowerNeutralReach => Fight.TowerNeutralReach;
+    public bool IsSnapshotRun => Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.SnapshotVersion;
+    public bool IsArmies => IsSnapshotRun || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ArmyCatalogue.Version;
+    public bool IsBuildcraft => IsArmies || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ClashRules.Buildcraft;
+    public bool IsClash => IsBuildcraft || Territory is TerritoryConfig.Procedural p && p.Details.Battlefield.CombatRules == PrototypeA.ClashRules.Version;
     public bool HasTerritory => Territory is not null;
 }

@@ -51,7 +51,11 @@ public sealed class RunCoordinator
         if (Run.Phase == GameplayPhase.Committed)
         {
             // The occurrence key is immutable. A crash on either side of this call is retryable.
-            _library.RecordCommit(Run);
+            if (Run.Config.IsSnapshotRun)
+            {
+                if (Run.Commitment!.Opponent.Entry != null && !_library.EnsureRecorded(Run)) return;
+            }
+            else _library.RecordCommit(Run);
             var begin = (CommandResult.Success)GameplayCommands.Execute(Run, new BeginBattleCommand());
             _builder.ResetRun(begin.Run);
             if (!Flush()) recovering = true; // Durable commitment remains sufficient to resume.
@@ -77,6 +81,7 @@ public sealed class RunCoordinator
     {
         if (Playback != playback || Run.Phase != GameplayPhase.Settled || !Flush()) return false;
         RunState next;
+        if (Run.Over && Run.Config.IsSnapshotRun) return false;
         if (Run.Over)
             next = RunBootstrap.StartNextRun(Run);
         else if (GameplayCommands.Execute(Run, new BeginBuildPhaseCommand()) is CommandResult.Success success)

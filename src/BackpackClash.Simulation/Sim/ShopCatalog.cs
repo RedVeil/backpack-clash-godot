@@ -15,10 +15,9 @@ public static class ShopCatalog
         return new ShopState(kinds);
     }
 
-    // Saved catalogues and building IDs still include support families. Only the
-    // frozen gold-upkeep game allows buying them before their effects ship.
+    // The G14 shop hides inactive support. Clash supplies its own effects.
     public static bool IsUnfinished(GameConfigRoot config, string kind) =>
-        config.Food != null && config.Buildings.TryGetValue(kind, out var spec)
+        !config.IsClash && config.Food != null && config.Buildings.TryGetValue(kind, out var spec)
         && spec.Category == BuildingCategory.Support;
 
     public static bool CanBuy(GameConfigRoot config, string kind) =>

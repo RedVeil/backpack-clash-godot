@@ -21,7 +21,7 @@ public static class ProceduralRunStart
             prepared.BuildableTerrains,
             prepared.Limits,
             runSeed);
-        var territory = generated.Territory;
+        var territory = config.IsBuildcraft ? PrototypeA.SectorLand.Opening(generated.Territory.Map!, config.IsArmies) : generated.Territory;
         var keep = PlaceHeadquarters(territory, config, prepared)
                    ?? throw new InvalidOperationException("The generated territory has no place where the headquarters fits.");
         var city = new CityState(config.StartGold, [keep], 2, territory);
@@ -34,6 +34,7 @@ public static class ProceduralRunStart
         PreparedProceduralTerritory prepared)
     {
         var map = territory.Map ?? throw new InvalidOperationException("Headquarters placement needs a full map.");
+        if (config.IsClash) return PrototypeA.ClashRules.Headquarters(map, config);
         var owned = TerritoryParcelGeometry.OwnedTiles(territory);
         if (owned.Count == 0) return null;
         var rect = TerritoryGeometry.BoundingRect(owned.Select(t => new Coord(t.X, t.Y)).ToList());

@@ -1,0 +1,69 @@
+seed,rival,strategy,round,result,end,seconds,damage_taken,damage_dealt,deployed,opposing_deployed,sites_lost,sites_destroyed,tiles_bought,gold_held,swapped_result_from_original_perspective,layout
+17,Vanguard,Dense,1,win,keeps,62.3,0,1350,27,17,0,4,0,7,win,keep farm guardhouse smithy
+17,Vanguard,Dense,2,win,keeps,64.7,0,1350,28,28,0,5,0,12,win,keep farm guardhouse weaponsmith armoury
+17,Vanguard,Dense,3,win,keeps,72.7,0,1350,42,42,0,6,0,25,win,keep plantation guardhouse weaponsmith armoury academy
+17,Vanguard,Expand,1,win,keeps,60.1,0,1350,37,16,0,4,0,0,win,keep farm barracks archery farm
+17,Vanguard,Expand,2,win,keeps,57.7,0,1350,51,26,0,5,2,5,win,keep plantation barracks archery farm archery
+17,Vanguard,Expand,3,loss,keeps,71.7,1350,700,52,40,7,2,7,8,loss,keep plantation barracks archery plantation archery workshop
+17,Vanguard,Expand,4,loss,keeps,60.7,1350,0,50,34,9,1,13,18,loss,keep plantation barracks archery plantation archery workshop archery farm
+17,Vanguard,Expand,5,win,keeps,76.1,0,1350,79,57,3,7,26,23,win,keep plantation barracks archery plantation archery workshop archery plantation archery farm
+17,Vanguard,Recover,1,loss,keeps,54.6,1350,0,12,19,3,0,0,44,loss,keep farm barracks
+17,Vanguard,Recover,2,win,keeps,70.0,0,1350,38,32,0,5,0,1,win,keep plantation barracks crossbowmen farm smithy
+17,Vanguard,Recover,3,loss,keeps,59.9,1350,0,24,43,6,0,0,8,loss,keep plantation pikemenCamp crossbowmen plantation weaponsmith
+17,Vanguard,Recover,4,loss,keeps,53.9,1350,60,24,27,7,2,5,17,loss,keep plantation pikemenCamp crossbowmen plantation weaponsmith catapultWorks
+17,Citadel,Dense,1,win,keeps,55.4,0,1350,24,8,0,4,0,7,win,keep farm guardhouse smithy
+17,Citadel,Dense,2,loss,keeps,76.9,1350,0,28,46,5,0,0,9,loss,keep farm guardhouse weaponsmith armoury
+17,Citadel,Dense,3,loss,keeps,73.3,1350,0,30,43,6,0,0,30,loss,keep plantation guardhouse weaponsmith armoury academy
+17,Citadel,Dense,4,loss,keeps,97.3,1350,0,68,77,4,0,7,58,loss,keep plantation guardhouse weaponsmith armoury academy archery
+17,Citadel,Expand,1,win,keeps,51.5,0,1350,31,7,0,4,0,0,win,keep farm barracks archery farm
+17,Citadel,Expand,2,win,keeps,57.7,0,1350,51,25,0,5,2,1,win,keep plantation barracks archery farm archery
+17,Citadel,Expand,3,win,keeps,50.2,0,1350,52,19,0,5,7,2,win,keep plantation barracks archery plantation archery workshop
+17,Citadel,Recover,1,loss,keeps,74.3,1350,0,16,21,3,0,0,44,loss,keep farm barracks
+17,Citadel,Recover,2,win,keeps,62.1,0,1350,34,26,0,5,0,3,win,keep plantation barracks crossbowmen farm smithy
+17,Citadel,Recover,3,win,keeps,62.1,0,1350,37,28,0,5,0,8,win,keep plantation pikemenCamp crossbowmen plantation weaponsmith
+17,Citadel,Recover,4,win,keeps,56.2,0,1350,41,33,0,6,5,11,win,keep plantation pikemenCamp crossbowmen plantation weaponsmith catapultWorks
+42,Vanguard,Dense,1,win,keeps,58.1,0,1350,25,14,0,4,0,7,win,keep farm guardhouse smithy
+42,Vanguard,Dense,2,win,keeps,73.1,0,1350,32,32,0,5,0,11,win,keep farm guardhouse weaponsmith armoury
+42,Vanguard,Dense,3,draw,timeout,105.0,0,0,61,76,0,0,0,25,draw,keep plantation guardhouse weaponsmith armoury academy
+42,Vanguard,Dense,4,win,keeps,61.1,0,1350,58,36,0,6,2,61,win,keep plantation guardhouse weaponsmith armoury academy archery
+42,Vanguard,Expand,1,win,keeps,51.4,0,1350,31,14,0,4,0,0,win,keep farm barracks archery farm
+42,Vanguard,Expand,2,win,keeps,54.4,0,1350,48,23,0,5,7,3,win,keep plantation barracks archery farm archery
+42,Vanguard,Expand,3,win,keeps,63.6,0,1350,64,41,0,5,8,6,win,keep plantation barracks archery plantation archery workshop
+42,Vanguard,Recover,1,loss,keeps,70.3,1350,0,17,26,3,0,0,44,loss,keep farm barracks
+42,Vanguard,Recover,2,win,keeps,62.1,0,1350,34,29,0,5,0,3,win,keep plantation barracks crossbowmen farm smithy
+42,Vanguard,Recover,3,win,keeps,62.0,0,1350,37,39,0,5,0,10,win,keep plantation pikemenCamp crossbowmen plantation weaponsmith
+42,Vanguard,Recover,4,win,keeps,61.0,0,1350,44,36,0,5,0,15,win,keep plantation pikemenCamp crossbowmen plantation weaponsmith catapultWorks
+42,Citadel,Dense,1,win,keeps,47.2,0,1350,20,7,0,4,0,7,win,keep farm guardhouse smithy
+42,Citadel,Dense,2,loss,keeps,90.3,1350,0,35,52,5,0,0,8,loss,keep farm guardhouse weaponsmith armoury
+42,Citadel,Dense,3,loss,keeps,64.3,1350,0,26,38,5,0,0,30,loss,keep plantation guardhouse weaponsmith armoury academy
+42,Citadel,Dense,4,loss,keeps,75.9,1350,0,58,60,6,0,2,58,loss,keep plantation guardhouse weaponsmith armoury academy archery
+42,Citadel,Expand,1,win,keeps,46.4,0,1350,28,7,0,4,0,0,win,keep farm barracks archery farm
+42,Citadel,Expand,2,loss,keeps,68.1,1350,0,33,41,5,0,0,29,loss,keep plantation barracks archery farm
+42,Citadel,Expand,3,loss,keeps,66.3,1350,0,36,40,6,0,9,27,loss,keep plantation barracks archery plantation workshop farm
+42,Citadel,Expand,4,loss,keeps,79.7,1350,0,64,64,9,0,22,34,loss,keep plantation barracks archery plantation workshop plantation archery farm
+42,Citadel,Recover,1,win,keeps,65.4,0,1350,21,10,0,4,0,44,win,keep farm barracks
+42,Citadel,Recover,2,win,keeps,61.4,0,1350,37,28,0,5,0,7,win,keep plantation barracks crossbowmen farm
+42,Citadel,Recover,3,win,keeps,80.7,0,1350,48,41,0,5,0,10,win,keep plantation pikemenCamp crossbowmen plantation smithy
+91,Vanguard,Dense,1,win,keeps,68.0,0,1350,30,19,0,4,0,7,win,keep farm guardhouse smithy
+91,Vanguard,Dense,2,win,keeps,72.7,0,1350,32,32,0,5,0,12,win,keep farm guardhouse weaponsmith armoury
+91,Vanguard,Dense,3,loss,keeps,87.4,1350,0,41,63,6,0,0,26,loss,keep plantation guardhouse weaponsmith armoury academy
+91,Vanguard,Dense,4,win,keeps,78.1,0,1350,60,46,0,5,6,43,win,keep plantation guardhouse weaponsmith armoury academy archery
+91,Vanguard,Expand,1,win,keeps,53.0,0,1350,32,14,0,4,0,0,win,keep farm barracks archery farm
+91,Vanguard,Expand,2,win,keeps,69.7,0,1350,61,31,0,5,1,3,win,keep plantation barracks archery farm archery
+91,Vanguard,Expand,3,loss,keeps,56.6,1350,0,34,41,7,0,5,31,loss,keep plantation barracks archery plantation archery farm
+91,Vanguard,Expand,4,loss,keeps,66.8,1350,0,47,47,9,0,18,38,loss,keep plantation barracks archery plantation archery plantation archery farm
+91,Vanguard,Expand,5,loss,keeps,69.1,1350,0,54,71,11,0,29,7,loss,keep plantation barracks archery plantation archery plantation archery plantation archery farm
+91,Vanguard,Recover,1,loss,keeps,67.4,1350,0,16,24,3,0,0,44,loss,keep farm barracks
+91,Vanguard,Recover,2,loss,keeps,59.5,1350,0,22,32,6,0,0,2,loss,keep plantation barracks crossbowmen farm smithy
+91,Vanguard,Recover,3,loss,keeps,52.7,1350,0,17,38,6,0,0,14,loss,keep plantation pikemenCamp crossbowmen plantation weaponsmith
+91,Citadel,Dense,1,win,keeps,51.1,0,1350,22,8,0,4,0,7,win,keep farm guardhouse smithy
+91,Citadel,Dense,2,win,keeps,63.2,0,1350,28,26,0,5,0,9,win,keep farm guardhouse weaponsmith armoury
+91,Citadel,Dense,3,win,keeps,58.3,0,1350,34,22,0,5,0,20,win,keep plantation guardhouse weaponsmith armoury academy
+91,Citadel,Expand,1,win,keeps,48.0,0,1350,28,7,0,4,0,0,win,keep farm barracks archery farm
+91,Citadel,Expand,2,win,keeps,97.8,0,1350,59,41,0,5,0,29,win,keep plantation barracks archery farm
+91,Citadel,Expand,3,loss,keeps,72.7,1350,0,46,44,7,0,9,13,loss,keep plantation barracks archery plantation workshop farm
+91,Citadel,Expand,4,loss,keeps,66.5,1350,0,49,53,8,0,22,16,loss,keep plantation barracks archery plantation workshop plantation archery farm
+91,Citadel,Expand,5,win,keeps,55.3,0,1350,63,25,0,6,31,25,win,keep plantation barracks archery plantation workshop plantation archery plantation archery farm
+91,Citadel,Recover,1,win,keeps,76.1,0,1350,25,13,0,4,0,44,win,keep farm barracks
+91,Citadel,Recover,2,win,keeps,91.0,0,1350,55,41,0,5,0,8,win,keep plantation barracks crossbowmen farm
+91,Citadel,Recover,3,win,keeps,89.6,0,1350,53,39,0,5,0,5,win,keep plantation pikemenCamp crossbowmen plantation weaponsmith
