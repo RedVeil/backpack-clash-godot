@@ -1,4 +1,4 @@
-# A6.1 · Inventory City and Three-Lane Tower Defense
+# A6.2 · Custom City Layouts and Shop Rework
 
 [Catalogue](CATALOGUE.md) · [Rendered playtest and balance](PLAYTEST.md) · [Earlier A5](../prototype-a5/README.md)
 
@@ -8,7 +8,7 @@
 
 ## Launch offline
 
-Use the full branch checkout, .NET 8 SDK and **Godot 4.6 .NET**. Keep the [starter library](starters-v6.pack) in this directory. Open `backpack-clash/project.godot` and press **F5**, or run these commands from the repository root with the .NET editor on PATH as `godot`.
+Use the full branch checkout, .NET 8 SDK and **Godot 4.6 .NET**. Keep the [starter library](starters-v62.pack) in this directory. Open `backpack-clash/project.godot` and press **F5**, or run these commands from the repository root with the .NET editor on PATH as `godot`.
 
 ```sh
 dotnet build backpack-clash/BackpackClash.csproj -c Debug
@@ -18,48 +18,55 @@ godot --path backpack-clash
 
 Dependency restore needs package access the first time. After restore the game runs locally. The default scene is `res://scenes/CityDefense.tscn`. A fresh profile starts at seed 42. A saved game opens directly at its preparation, paused battle or report.
 
-## A first round in five minutes
+## First preparation
 
-1. **Scout.** Hover over the opponent's towers to see the yellow road segments they cover. Check the blue and red numbers at each bridge. They predict recruits per minute from army buildings. Each lane also has a standing guard.
-2. **Try a bonus.** Drag the free Banner onto a vacant + plot touching your Barracks. Compare 36 and 46 health. Store the Banner and undo. You can try another free choice by undoing its purchase.
-3. **Move an army.** Pick up the Archery Range by its left end. Press R and drop it on the three vertical plots behind the center bastion. The two-way split becomes a center assignment. The next archers emerge at that lane's gate.
-4. **Cover a road.** Drag an Engineer onto the Watchtower. Its range rises from 3.3 to 4.8 tiles. Drag the tiny filled slot to reserve to remove it. Compare a tower near a forward corner with one covering two roads farther back.
-5. **Fight.** The colored bars under buildings show their progress. Watch the percentages over the bridges. Push two troops across a bridge to start earning points. Change speed or finish instantly. Replay repeats the same battle without spending another life.
-6. **Expand.** Continue, then pick one of three shapes. Hover over a road and rotate to find a bend. A red footprint gives the rejection reason below the map. A legal preview redraws the routes and updates recruitment. Claim the free item too.
+1. **Scout the opponent.** Hover over either city's buildings, gates, bastions and roads. Blue and red numbers by the bridges forecast recruits per minute from army buildings. Each bastion also supplies a guard.
+2. **Choose a layout.** Keep the suggested start or drag any unoccupied blue **+** plot. Press **R** to rotate all 35 plots around the point you grabbed. **Move land** works even with no vacant plots. Buildings rotate in place on their plots and retain their slots. [See a moved city](screenshots/carried.png).
+3. **Shape the roads.** Drag each bastion or its gate. Keep North above Center above South. The gate follows one step toward the river. Leave space for three independent approaches. The strip below the map shows new distances to the bridge and signed changes. Blue arrows show deployment, mint shading marks a tower's reach and gold shading marks overlapping coverage.
+4. **Shop with 60 gold.** Drag a card onto your city or into reserve. On seed 42, try Stables beside a Banner and put the Ballista near two roads. Open **Upgrades** and hover over the Engineer to see eligible towers outlined in gold. Drop it on the Ballista to extend its range. You can spend all, some or none of the budget.
+5. **Commit with Fight.** This fixes the land and forts for the run. The city still accepts building, worker and equipment edits in every preparation. Watch the progress bars fill and the fronts shift. Replay repeats the encounter without spending another life.
+6. **Expand.** In each continuing preparation, attach one of three free shapes by an edge. A legal detour changes the road preview. Red marks an invalid drop and the hint below the map explains it. Switch tabs any time to buy more items. An unused expansion expires on Fight.
 
-![A preview that bends the northern road](screenshots/expansion.png)
+[Rotate the land](screenshots/rotate.png) · [Cover two bastions](screenshots/coverage.png) · [Bend a road](screenshots/expansion.png) · [Blocked approach](screenshots/blocked.png)
 
 ## Controls
 
-| Action | Mouse or key |
+| Action | Input |
 |---|---|
-| Inspect either side | Hover over a building, slot, gate, bastion or card |
-| Buy, move, fit an upgrade | Drag and drop, or click to pick up and click again to place |
-| Rotate around the held plot | R or Rotate |
-| Cancel without spending | Right click or Esc |
-| Store, sell, undo | Drop in Reserve, press S or use Store. Select then Delete or Sell. Ctrl+Z or Undo reverses an edit |
-| Pin or refresh | Click the pin on a paid card. Reroll costs 3 gold |
-| Switch between unclaimed rewards | Free picks / Expand beside Reserve |
-| Move the camera | Wheel to zoom, middle drag to pan, F or Fit to reset |
-| Commit or continue | Fight / Continue or Enter |
-| Inspect scoring | Hover a road, marker or bridge label for control, current income, points earned and troops sent. Hover a score for production and lane totals |
-| During battle | Space toggles pause. Right arrow or speed cycles 1×, 2× and 4×. Finish resolves the rest |
-| After battle | Replay, Continue or New run after the campaign ends |
+| Pick up and place | Drag and drop, or click once to pick up and again to place |
+| Rotate a building, starting land or expansion | R or Rotate |
+| Cancel without paying | Right click or Esc |
+| Restore the suggested layout with purchases intact | Reset layout during first preparation |
+| Undo a preparation edit | Ctrl+Z or Undo |
+| Store a selection or sell an owned item | S or Store, Delete or Sell |
+| Move equipment | Drag its filled slot to a compatible building or reserve |
+| Inspect or move the camera | Hover, wheel to zoom, middle drag to pan, F to fit |
+| Fight or continue | Enter or the top right action |
+| Pause or cycle 1×, 2× and 4× | Space or Right arrow |
 
-## Rules
+## Purchases and income
 
-- Both sides get 35 connected plots, a Barracks, Archery Range, Watchtower, Farm, Market and 18 gold. Of the 22 empty plots, 15 form a [3 × 5 area behind the center bastion](screenshots/rear.png). You can expand it toward either outer lane.
-- The six paid cards and one free pick from three use the same catalogue. Pins persist through rerolls and rounds. Dropping a purchase in reserve pays for it. Cancellation before the drop costs nothing. Stored sites and their attached upgrades are inactive. Selling returns half the paid price, rounded down, and sends any gear to reserve.
-- One worker or piece of equipment fits each military, tower or resource producer slot. Fitting a replacement returns the old item to reserve. Supports touch along edges. Training Grounds face along the arrow. Up to two copies of a support type count per target. Recruitment takes at least 3 seconds and tower cooldowns at least 0.4 seconds.
-- Each continuing round offers one free 3–6 plot expansion. Join an existing edge, avoid the forts and river entrances, and leave all three routes open. Unclaimed picks expire when you fight. Only raised plots hold buildings. Neither side can damage them.
-- Each half is 14 × 13. The north, center and south roads find shortest orthogonal routes inside separate bands with banks between them. The mirrored endpoints meet at fixed crossings. Three files can march on each road tile. Detours slow reinforcements in both directions.
-- Recruitment uses the minimum Manhattan distance from any occupied plot to any local road cell. Equal distances rotate individual recruits. A captured lane closes. Its troops leave and future recruits use the nearest open road. Towers measure circular range in map tiles from their footprint and can cover multiple roads.
-- A bastion starts with a guard and sends another every 5.5 seconds. The 105 HP gate protects the 190 HP bastion. Destroying two bastions ends combat immediately. Otherwise score at 90 seconds is **1,000 per surviving bastion + 5 per gold + 3 per stone + 2 per food + control points**. Exact ties are draws. If both armies reach conquest on the same tick, the side with more surviving bastions wins. Equal counts draw. Only completed production during this battle counts.
-- Banked gold carries over. Each continuing round adds 14 gold plus 1 per 20 gold produced, capped at 4 extra. The score counts the full production. Purchases, sales, starting funds and stipends never score. Draws cost a life. Reach five wins before three losses. There are no scars or loss bonuses.
+- **Buildings** has six paid offers drawn from 22 designs. The opening includes an independent army producer, a tower, an economic producer and a physical support. A Siege Workshop still requires an adjacent Mine. The Mill supports Farms. Neither fills an independent opening guarantee.
+- **Upgrades** has four paid offers from the eight existing workers and equipment. Each army building, tower or producer holds one. Replacing an occupant sends it to reserve. Stored buildings retain their equipment but contribute nothing. Support needs edge contact. Training Grounds face along the arrow. Up to two copies of a support type count per target.
+- **Both shops spend the same coins.** Dropping a valid purchase pays the price, including purchases for reserve. Red prices exceed your balance. Sell for half the paid price, rounded down, returning any equipment to reserve. No ordinary item or upgrade is free.
+- **Reroll** costs 3g for the displayed category. The pin at a card's top right keeps that exact offer, slot and price through rerolls and new rounds. Other offers refresh. Sold spaces stay empty until refresh. Both random streams and offer IDs are independent. Changing a layout never draws an offer or a rival.
+- Unspent coins carry over. Continuing adds **14g** plus one per 20 gold produced by Markets during combat, up to 4 extra. Purchases, sales, starting funds and stipends never score. Losses give no extra gold. A draw costs a life. Reach five victories before three defeats.
+
+![Selecting an Engineer highlights the Ballista and Mortar](screenshots/upgrades.png)
+
+## Roads and combat
+
+Each bank is 14 × 13 including its river column. The C-shaped landmass has 35 connected plots. Only raised plots hold buildings. A new 3–6 plot piece must touch existing land, leave forts and gates clear and preserve all roads. A building or tower can never occupy a road.
+
+[Terrain](../../src/BackpackClash.Simulation/CityDefense/Terrain.cs) reserves every fort and forward gate, then searches cardinal neighbors with a small turn cost. Each lane ends at its own fixed river entrance. The router tries all six routing orders when necessary and retains the shortest complete result it finds. No two paths share cells. Opening roads span 4–20 steps from bastion to entrance, plus half a bridge. The minimum leaves room beyond the gate. The maximum is twice the old straight approach, limiting opening detours without capping later expansion. The two cities mirror independently about the same three bridges.
+
+A forward fort brings reinforcements to midfield sooner. A longer approach gives towers more time to fire but delays outgoing forces. The closest road uses minimum Manhattan distance from any occupied plot. Ties rotate individual recruits. A captured lane closes, its troops leave and future recruits use the nearest open road. Towers measure circular range in map tiles from their footprint and can cover multiple roads. All units use three marching files along the same bends.
+
+Each bastion starts with a guard and sends another every 5.5 seconds. The 105 HP gate protects the 190 HP bastion. **Destroying two bastions ends combat immediately.** Simultaneous conquests compare surviving bastions and draw on equal counts. Otherwise the score at 90 seconds is **1,000 per surviving bastion + 5 per gold + 3 per stone + 2 per food + control points**. Only completed production during this battle counts.
 
 ## Frontline control
 
-![Blue earns points on two lanes while red pushes north](screenshots/split.png)
+![A battle with three independently moving fronts](screenshots/battle.png)
 
 The white markers start at the bridges. The arrows move with the front, and the colored road between a bridge and its marker shows how far an army has pushed. Blue and red percentages on a lane always add to 100%. [Hover the lane](screenshots/lane-detail.png) to inspect both armies or [hover the score](screenshots/score-detail.png) to compare production and lane totals.
 
@@ -75,8 +82,8 @@ Each completed second, each lane pays **max(0, (control − 0.5) × 2) × 5** po
 
 ## Saves and opponents
 
-A6 uses `user://prototype-a/v6` for the active run, backup and local recordings. Saves from before the wider base gain ten rear plots per side on load. Buildings, expansions and roads stay in place. A4 and A5 data stay separate. A match freezes the complete opponent at the start of preparation. The library prefers an exact record, then the closest same-round record. Within a record it favors unused sources and samples both local and shipped cities. The player's finalized layout is published at Fight. Reloading a battle reconstructs it from both frozen halves at 10 ticks per second. Planning edits autosave, combat checkpoints every three simulated seconds, and normal close saves the current tick. Undo history and camera settings are session-local.
+A6.2 uses `user://prototype-a/v62` for the active run, backup and local recordings. Earlier data under `v6` stays untouched. The new rules fingerprint rejects incompatible saves and recordings because the old fixed roads and free purchases cannot be recovered under these rules. Keep the previous checkout to finish those runs.
 
-A6.1 writes rules version v6.3 and reads both previous A6 fingerprints. The shipped opponent pack and local recordings remain usable. Completed A6 reports are labeled as legacy scores and replay under their original rules, preserving the recorded outcomes. An unfinished fight reconstructs control from tick zero through its saved tick under the new rules. Earlier history entries keep their outcomes. Continuing starts the next fight under A6.1.
+The [starter pack](starters-v62.pack) contains 209 legal snapshots from 200 runs covering all 15 records in seven rounds. Preparation freezes an opponent selected by round, closest win count, previous encounters and local or shipped source. Fight records the final city. Saves include the land's origin, rotation, three forts, expanded plots, inventory, both shops and draw counters. Gates and all roads are derived and checked on load. The campaign reconstructs the same battle from both frozen halves at 10 ticks per second. Planning edits autosave, combat checkpoints every three simulated seconds, and normal close saves the current tick. Undo history and camera settings are session-local.
 
-The [headless rules](../../src/BackpackClash.Simulation/CityDefense) reuse the existing rotation helpers, RNG and storage interfaces. [Godot controls](../../backpack-clash/Scripts/CityDefense) render the same layout and command previews. See [playtest notes](PLAYTEST.md) for reproduction steps, balance and limitations.
+The [headless rules](../../src/BackpackClash.Simulation/CityDefense) reuse the rotation helpers, RNG and storage interfaces. [Godot controls](../../backpack-clash/Scripts/CityDefense) render the same command previews used by the planner. See [playtest notes](PLAYTEST.md) for reproduction, comparisons and limitations.

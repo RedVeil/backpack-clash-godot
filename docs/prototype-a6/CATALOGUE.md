@@ -1,4 +1,4 @@
-# A6 catalogue
+# A6.2 catalogue
 
 [How to play](README.md) · [Source values](../../src/BackpackClash.Simulation/CityDefense/Catalogue.cs)
 
@@ -16,14 +16,16 @@ Prices are in gold. Footprints rotate by 90°. L uses three plots in a 2 × 2 sq
 
 ## Towers
 
+These are the displayed hits with the 115% global multiplier, rounded to the nearest integer before armor. Base hits remain 5, 32, 15, 6, 9 and 13 in catalogue order. Poison and burn ticks keep their previous values.
+
 | Building | Gold | Plots | Range | Attack |
 |---|---:|---|---:|---|
-| Watchtower | 6 | 1 | 3.3 | 5 damage every 0.6s |
-| Cannon | 8 | 2 × 1 | 3.6 | 32 to the enemy with most HP every 2.3s |
-| Mortar | 9 | L | 4.3 | 15 in a 1.2-tile cluster every 2.6s |
-| Frost Tower | 6 | 1 | 3.15 | 6 and slow every 0.9s |
-| Poison Tower | 7 | 2 × 1 | 3.9 | 9 and poison every 1s |
-| Ballista | 9 | 3 × 1 | 4.8 | 13 to up to three in line every 1.6s |
+| Watchtower | 6 | 1 | 3.3 | 6 damage every 0.6s |
+| Cannon | 8 | 2 × 1 | 3.6 | 37 to the enemy with most HP every 2.3s |
+| Mortar | 9 | L | 4.3 | 17 in a 1.2-tile cluster every 2.6s |
+| Frost Tower | 6 | 1 | 3.15 | 7 and slow every 0.9s |
+| Poison Tower | 7 | 2 × 1 | 3.9 | 10 and poison every 1s |
+| Ballista | 9 | 3 × 1 | 4.8 | 15 to up to three in line every 1.6s |
 
 ## Economy and support
 

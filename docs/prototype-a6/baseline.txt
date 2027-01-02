@@ -1,0 +1,51 @@
+Round 1 • 0 wins × 200
+Round 2 • 0 wins × 95, 1 wins × 105
+Round 3 • 0 wins × 48, 1 wins × 93, 2 wins × 59
+Round 4 • 1 wins × 65, 2 wins × 71, 3 wins × 37
+Round 5 • 2 wins × 72, 3 wins × 42, 4 wins × 26
+Round 6 • 3 wins × 47, 4 wins × 41
+Round 7 • 4 wins × 36
+206 recordings.
+Campaigns at 100%: 505 battles, 100 campaigns, 84 layouts
+Offensive 90/128, campaigns 14, conquests 44/50, timeouts 46/78, draws 0, roads 6.00 to 6.00, first fall 43.0s (103), goods then 0, economy 0, territory 399 vs 91, tower 0.0g, army 52.2g, damage 0, overlap 0.00, won under pressure 0/11, down a fort 0/6, layouts 19
+Defensive 36/95, campaigns 1, conquests 14/19, timeouts 22/76, draws 0, roads 12.17 to 14.80, first fall 42.1s (40), goods then 124, economy 267, territory 119 vs 164, tower 43.8g, army 9.3g, damage 1439, overlap 2.71, won under pressure 5/38, down a fort 0/4, layouts 19
+Economic 15/75, campaigns 0, conquests 0/53, timeouts 15/22, draws 0, roads 7.22 to 7.22, first fall 32.9s (53), goods then 722, economy 1443, territory 1 vs 164, tower 0.0g, army 0.0g, damage 0, overlap 0.00, won under pressure 0/0, down a fort 0/0, layouts 12
+Mixed 81/118, campaigns 13, conquests 18/36, timeouts 63/82, draws 0, roads 8.65 to 8.85, first fall 39.4s (89), goods then 467, economy 965, territory 256 vs 200, tower 0.0g, army 38.2g, damage 0, overlap 0.00, won under pressure 18/32, down a fort 3/14, layouts 20
+Turtle 32/89, campaigns 1, conquests 0/15, timeouts 32/74, draws 0, roads 11.75 to 13.68, first fall 48.7s (24), goods then 524, economy 969, territory 0 vs 193, tower 39.3g, army 0.0g, damage 1517, overlap 2.72, won under pressure 26/55, down a fort 0/9, layouts 14
+BattleRules { TowerPercent = 100, Contest = False }: wins 90/36/15/81/32, outcomes changed vs campaign 0, conquests 173, defense/turtle damage 1477
+BattleRules { TowerPercent = 115, Contest = False }: wins 77/38/15/77/37, outcomes changed vs campaign 26, conquests 155, defense/turtle damage 1606
+BattleRules { TowerPercent = 130, Contest = False }: wins 71/41/15/76/40, outcomes changed vs campaign 41, conquests 144, defense/turtle damage 1740
+BattleRules { TowerPercent = 100, Contest = True }: wins 85/38/15/81/33, outcomes changed vs campaign 8, conquests 173, defense/turtle damage 1477
+BattleRules { TowerPercent = 115, Contest = True }: wins 75/40/15/77/37, outcomes changed vs campaign 30, conquests 155, defense/turtle damage 1606
+Classic layout Offensive 75/123 wins, 0.00 lanes with overlap
+Classic layout Defensive 36/95 wins, 2.75 lanes with overlap
+Classic layout Economic 19/79 wins, 0.00 lanes with overlap
+Classic layout Mixed 78/117 wins, 0.00 lanes with overlap
+Classic layout Turtle 32/92 wins, 2.73 lanes with overlap
+14g R1 n=100 items 8.45 spent 57.38g upgrades 2.17 (90%) rolls 1.64/0.06 no purchase 0
+14g R2 n=100 items 2.53 spent 15.72g upgrades 0.65 (61%) rolls 0.06/0.05 no purchase 0
+14g R3 n=100 items 2.46 spent 15.60g upgrades 0.67 (54%) rolls 0.06/0.05 no purchase 0
+14g R4 n=82 items 2.46 spent 15.85g upgrades 0.68 (57%) rolls 0.09/0.04 no purchase 0
+14g R5 n=59 items 2.29 spent 15.25g upgrades 0.61 (59%) rolls 0.02/0.00 no purchase 0
+14g R6 n=40 items 2.27 spent 15.12g upgrades 0.55 (52%) rolls 0.07/0.03 no purchase 0
+14g R7 n=24 items 2.29 spent 14.38g upgrades 0.83 (71%) rolls 0.04/0.00 no purchase 0
+18g R1 n=100 items 8.45 spent 57.38g upgrades 2.17 (90%) rolls 1.64/0.06 no purchase 0
+18g R2 n=100 items 3.04 spent 19.65g upgrades 0.70 (58%) rolls 0.17/0.05 no purchase 0
+18g R3 n=100 items 3.16 spent 19.78g upgrades 0.92 (69%) rolls 0.14/0.01 no purchase 0
+18g R4 n=87 items 3.07 spent 19.64g upgrades 0.89 (67%) rolls 0.11/0.05 no purchase 0
+18g R5 n=65 items 3.09 spent 19.28g upgrades 1.00 (74%) rolls 0.03/0.00 no purchase 0
+18g R6 n=48 items 3.04 spent 19.27g upgrades 0.81 (62%) rolls 0.06/0.00 no purchase 0
+18g R7 n=23 items 3.30 spent 19.35g upgrades 1.13 (74%) rolls 0.09/0.00 no purchase 0
+22g R1 n=100 items 8.45 spent 57.38g upgrades 2.17 (90%) rolls 1.64/0.06 no purchase 0
+22g R2 n=100 items 3.67 spent 23.53g upgrades 0.92 (76%) rolls 0.31/0.03 no purchase 0
+22g R3 n=100 items 3.83 spent 23.63g upgrades 1.19 (79%) rolls 0.23/0.03 no purchase 0
+22g R4 n=89 items 3.72 spent 23.36g upgrades 1.13 (79%) rolls 0.24/0.03 no purchase 0
+22g R5 n=70 items 3.96 spent 23.76g upgrades 1.34 (87%) rolls 0.11/0.01 no purchase 0
+22g R6 n=46 items 3.85 spent 23.70g upgrades 1.28 (85%) rolls 0.24/0.02 no purchase 0
+22g R7 n=19 items 4.11 spent 23.32g upgrades 1.68 (89%) rolls 0.16/0.05 no purchase 0
+Opening previews 1274, valid 200, rejected 1074 including 25 blocked, no invalid accepted paths.
+Comparable openings 81, towers 25.3g vs army 27.8g
+100% defense wins 18, all forts held 34, conquered 8, tower damage 2172
+115% defense wins 27, all forts held 52, conquered 6, tower damage 2381
+130% defense wins 36, all forts held 56, conquered 3, tower damage 2554
+Control comeback Ironwood 7 vs Ironwood 2

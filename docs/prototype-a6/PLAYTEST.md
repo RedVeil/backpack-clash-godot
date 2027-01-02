@@ -1,10 +1,118 @@
-# A6.1 playtest
+# A6.2 playtest
 
-[Launch and controls](README.md) · [Catalogue](CATALOGUE.md) · [Rendered route](../../backpack-clash/Scripts/CityDefense/CityGame.Tour.cs) · [Frontline tests](../../tests/BackpackClash.Simulation.Tests/FrontlineTests.cs) · [City tests](../../tests/BackpackClash.Simulation.Tests/CityDefenseTests.cs)
+[Launch and controls](README.md) · [Catalogue](CATALOGUE.md) · [CityTrials](../../tools/CityTrials/Program.cs) · [Baseline output](baseline.txt) · [Shipping settings output](trials.txt)
 
-## What ran
+**Keep 60g to open, 14g plus trade thereafter, and 3g per shop reroll. Raise direct tower hits to 115% and keep the A6.1 frontline.** The most useful improvement was local defense. With similar gold invested in towers and army buildings, 52 of 81 defenders kept all three forts, up from 34. Dedicated defense still struggled to turn survival into campaign wins. Human tests should focus on when to switch from holding roads to producing goods or recruits.
 
-.NET SDK 8.0.428, Godot 4.6 stable .NET, Linux, Compatibility renderer, Mesa llvmpipe on a virtual X display. The release solution build passed with the same 13 warnings as the baseline, including the test project's Godot generator warning. The Debug game build had zero warnings. Editor import passed and regenerated missing UIDs for older scripts from cache. The full suite passed **662 of 662**, including 624 earlier cases, 23 city cases and 15 frontline cases. The virtual display reported unsupported V-Sync. Two ordinary launches used the default scene and disk saves. A completed v6.2 save written by the preceding build replayed at its original 3,405 to 3,810. Automated cases cover migration from v6.1, frozen opponents, active tick recovery, old report replay, local recording reuse, settlement history, Finish and 1×, 2× and 4× stepping.
+## Rendered walkthrough
+
+Godot 4.6 stable .NET, Linux, Compatibility renderer, Mesa llvmpipe on a virtual X display. The opt-in tour drives the default scene with scripted pointer input, actual buttons, in-memory saves and the shipped library. Captures are from the live viewport. The window changed size in one session.
+
+| What to inspect | Evidence |
+|---|---|
+| Empty city, both sides visible, six paid offers | [1280 × 720](screenshots/opening.png) |
+| Move and rotate the 35 plots, then carry five buildings with two upgrades | [Rotation](screenshots/rotate.png) · [Carried inventory](screenshots/carried.png) |
+| Three separate fort moves and automatic gates, two bastions protected by two towers | [Roads, destinations and coverage](screenshots/coverage.png) |
+| Rejected short road, blocked expansion and a longer legal road | [Too short](screenshots/short.png) · [Blocked](screenshots/blocked.png) · [Longer](screenshots/expansion.png) |
+| Pin and reroll each category, hover Engineer, buy and move gear | [Buildings](screenshots/pinned.png) · [Upgrades](screenshots/upgrades.png) |
+| Shop and map during live resize | [1920 × 1080](screenshots/purchases.png) · [2560 × 1440](screenshots/large.png) · [2560 × 1080](screenshots/wide.png) · [1024 × 768](screenshots/narrow.png) |
+| Four legal openings from the same seed | [Compact economy](screenshots/economic.png) · [Forward army](screenshots/offensive.png) · [Rear defense](screenshots/defensive.png) · [Concentrated defense and economy](screenshots/turtle.png) |
+| Tick 310 resume, frontline and score inspection, replay | [Battle](screenshots/battle.png) · [Narrow battle](screenshots/combat-narrow.png) · [Lane](screenshots/lane-detail.png) · [Totals](screenshots/score-detail.png) |
+| Continued preparation and campaign end | [Expansion choices](screenshots/round2.png) · [Round three](screenshots/developed.png) · [Final report](screenshots/final.png) |
+
+Seed 42 spent 38g on Stables, Banner, Ballista, Mortar and Mine, 8g on Engineer and Heavy Armor, and 6g on two rerolls. The remaining 8g carried over. The tour also bought an Engineer into reserve before a tower existed, undid the edit, switched shelves with a selection, moved a Banner through reserve, removed and restored equipment, then reset and rotated the occupied city. It verified that the rival remained frozen, resumed at tick 310 and checked the replay against the original result. Mixed planning took over after the first fight and manual expansion. The run finished 2–3 against Highwater 9, Redvale 51, Goldleaf 13, Ironwood 2 and Redvale 71.
+
+Three separate same-record examples use cities from the generated library.
+
+- **[Defensive economy](screenshots/hold-front.png)** kept all three bastions. Stonebank 15 produced 585 points against Redvale 6's 221.728 control. [It won 3,585 to 3,221.728](screenshots/hold.png).
+- **[Military pressure](screenshots/conquest-front.png)** broke Ironwood 52's second bastion at 80.7 seconds. [Redvale 26 won by conquest](screenshots/conquest.png).
+- **[Control decided a timeout](screenshots/territory-win.png)** when Ironwood 7's 105.194 control outweighed a 45-point production deficit against Ironwood 2.
+
+## Campaign results
+
+The first comparison used the empty city, two shops and configurable starts with **unchanged combat**. The second regenerated the pool and played fresh campaigns at 115% direct tower damage. Each used seeds 170–189 per strategy, recorded opponents, legal purchases, normal settlement and the five-win or three-loss stopping rule. The classic column fixes the player's opening to A6.1 coordinates under baseline combat while opponents still vary. Campaigns can diverge after one different result, so the denominators differ.
+
+| Planner | Classic geometry, 100% | Custom, 100% | Custom, 115% | Campaigns won / 20 at 115% | Conquest wins / fights | Timeout wins / fights |
+|---|---:|---:|---:|---:|---:|---:|
+| Offensive | 75/123 | 90/128 | 79/124 | 9 | 41/45 | 38/79 |
+| Defensive | 36/95 | 36/95 | 37/97 | 0 | 14/15 | 23/82 |
+| Economic | 19/79 | 15/75 | 19/79 | 0 | 0/49 | 19/30 |
+| Mixed | 78/117 | 81/118 | 89/132 | 14 | 30/45 | 59/87 |
+| Turtle | 32/92 | 32/89 | 41/99 | 1 | 0/10 | 41/89 |
+
+The final sample contained 531 battles, 164 conquests, 367 timeouts, no draws and 84 distinct openings. These are player-side results against a record-matched pool. Each policy starts with identical shop seeds. Offensive prioritizes army and military support. Defensive prioritizes towers and allows one army building and one producer. Economic takes producers and their bonuses. Mixed buys army and producers. Turtle buys towers and producers with no purchased troops. All retain militia.
+
+**Why A6.1's economic record was misleading.** That player started with two recruiting sites, a Watchtower and two producers. It could also take a free item and buy off-strategy. In A6.2, pure producers won 19 of 30 timeouts but lost all 49 conquests. They averaged 668 economic points at first capture in those fights. A large score still cannot stop the second capture. The turtle planner won 35 of 62 timeouts while behind on control and 1 of 12 while behind on bastions. Mixed armies recovered 5 of 18 such bastion deficits. Keeping the original coefficients preserves a difficult but achievable comeback.
+
+### Geometry and investment
+
+Roads measure mean distance from a bastion to the fixed mid-bridge, including half the bridge, averaged over three lanes in each run's first and final fight. First fall measures seconds to either side's first destroyed bastion among battles with a fall. The adjacent column is the player's production score then. Other means use all fights, including early finishes.
+
+| Style | Roads, first → last | First fall (fights) | Economy then | Final economy | Control earned / conceded | Layouts / 20 |
+|---|---:|---:|---:|---:|---:|---:|
+| Offensive | 6.00 → 6.00 | 42.3 (103) | 0 | 0 | 371 / 99 | 19 |
+| Defensive | 12.17 → 14.90 | 44.4 (35) | 134 | 278 | 102 / 148 | 19 |
+| Economic | 7.22 → 7.22 | 31.4 (49) | 668 | 1,603 | 1 / 153 | 12 |
+| Mixed | 8.65 → 8.92 | 38.5 (91) | 450 | 1,010 | 235 / 149 | 20 |
+| Turtle | 11.75 → 14.15 | 50.4 (22) | 512 | 1,031 | 0 / 161 | 14 |
+
+| Style | Tower gold | Army building gold | Tower damage | Lanes with overlapping coverage |
+|---|---:|---:|---:|---:|
+| Offensive | 0 | 51.7 | 0 | 0 |
+| Defensive | 43.5 | 9.4 | 1,551 | 2.71 |
+| Economic | 0 | 0 | 0 | 0 |
+| Mixed | 0 | 39.2 | 0 | 0 |
+| Turtle | 41.6 | 0 | 1,413 | 2.75 |
+
+Investment is paid cost on the board, excluding gear and support. Tower damage counts direct HP removed after armor, capped at remaining HP and excluding status ticks. Overlap means at least two towers cover one common cell of a local lane. The original starts already supported 2.75 and 2.73 overlapping lanes for defense and turtle at baseline. Custom starts alone did little for either policy. Offensive players benefited more. The 4–20 opening limit leaves the old ten-step distance inside the range and lets rear openings more than double the travel of typical forward openings. Retain the current ranges and Engineer.
+
+## Controlled comparisons
+
+Replaying the **same 531 pairs** isolates combat effects from draft and matchmaking changes. The multiplier applies to both sides, before armor, with integer rounding. Only the shipping row set the campaigns' progression.
+
+| Direct hits | Tower contest | Offensive wins | Defensive | Economic | Mixed | Turtle | Conquests | Mean defense / turtle damage |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 100% | Off | 91 | 35 | 19 | 95 | 37 | 180 | 1,348 |
+| **115%** | **Off** | **79** | **37** | **19** | **89** | **41** | **164** | **1,481** |
+| 130% | Off | 75 | 40 | 19 | 88 | 43 | 154 | 1,620 |
+| 100% | On | 86 | 36 | 19 | 94 | 37 | 180 | 1,348 |
+| 115% | On | 78 | 37 | 19 | 88 | 41 | 164 | 1,481 |
+
+**Comparable purchases.** From 150 same-seed defensive versus offensive openings (400–549), 81 had direct tower and army costs within 6g, averaging 25.3g versus 27.8g. Both used the same starting funds. Support, geometry and upgrades could differ between sides. Each pair stayed fixed across multipliers.
+
+| Direct hits | Defense wins / 81 | All three held | Defense conquered | Tower damage |
+|---|---:|---:|---:|---:|
+| 100% | 18 | 34 | 8 | 2,172 |
+| 115% | 27 | 52 | 6 | 2,381 |
+| 130% | 36 | 56 | 3 | 2,554 |
+
+**Adopt 115%.** It recovered 18 intact defenses over the original damage. The next increase recovered four more and halved the remaining conquests in that comparison. Keeping the smaller increase preserves more opportunities for a breakthrough. The 130% setting merits another look if human defenders still cannot hold two lanes.
+
+**Keep contest experimental.** With `BattleRules.Contest` enabled, a defending tower covering the opposing second soldier halves the invading pressure unless a third living invader is at most one tile behind that second soldier. Coverage is binary. Empty roads yield no new pressure, and towers never claim the other bank. Captures still lock control. Against the 115% campaign results it flipped four outcomes, left both defensive win totals unchanged and made scoring harder to explain. The default still measures supported advances only.
+
+## Continuing purchases
+
+Players spent 57.38g of 60g in round one, including rerolls. Every sampled continuing round produced a purchase at 14g, even after losing the free item. Keep 14g. The 18g and 22g alternatives increased throughput without resolving an observed affordability block. The comparison changes only the player's continuing grant against the shipped opponent pack. Different results change later matchups and sample sizes.
+
+| Round | 14g fights | Items at 14g | Total spent | Upgrades per fight (% buying) | Building / upgrade rolls | Items at 18g | Items at 22g |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 100 | 8.45 | 57.38g | 2.17 (90%) | 1.64 / 0.06 | 8.45 | 8.45 |
+| 2 | 100 | 2.53 | 15.72g | 0.65 (61%) | 0.06 / 0.05 | 3.04 | 3.67 |
+| 3 | 100 | 2.45 | 15.52g | 0.67 (55%) | 0.06 / 0.04 | 3.16 | 3.83 |
+| 4 | 87 | 2.48 | 15.84g | 0.69 (59%) | 0.09 / 0.02 | 3.10 | 3.73 |
+| 5 | 65 | 2.35 | 15.37g | 0.68 (63%) | 0.02 / 0.02 | 3.09 | 3.94 |
+| 6 | 50 | 2.42 | 15.46g | 0.72 (54%) | 0.02 / 0.02 | 3.09 | 3.88 |
+| 7 | 29 | 2.38 | 15.34g | 0.86 (72%) | 0.03 / 0.00 | 3.29 | 4.04 |
+
+## Verification and limits
+
+- CityTrials exercised 1,274 single edits from the suggested opening, sweeping every cell for each fort and all four island rotations. It accepted 200 and rejected 1,074, including 25 blocked approaches. The sweep deliberately includes out-of-bounds footprints, occupied cells, incorrect ordering and length violations. No accepted road was disconnected, overlapped another or entered construction land. The regression suite also exercises every piece, rotation and anchor on the classic layout, a bottleneck requiring a different routing order, and mirrored custom expansions.
+- The router tries all six lane orders but does not enumerate every non-shortest path. It can conservatively reject a tight layout. A rejected edit leaves the previous city untouched. Move a fort out of the way, then try the land again.
+- The planner samples plausible openings and greedily scores placements. It does not counterbuild against the visible rival, save for a pinned combo or globally repack after expansion. Pure economic and turtle policies intentionally exclude army purchases. Repeated seeds, record matching and the same planner family on both sides limit generalization. These are automated playtests. Human strategy viability remains open.
+- Shipped recordings are sampled from 200 legal seeded runs (80000–80199), with up to three examples per strategy and record. All 15 legal records appear. Earlier data remains in its separate directory.
+- All 670 regression tests passed with no skips. The project was built with .NET 8.0.428 and imported with Godot 4.6 .NET. The Godot Debug build was clean. The Release solution build reported existing nullable warnings and a Godot source-generator warning in the test project. The software display did not support changing V-Sync.
+
+## Reproduce from the repository root
 
 ```sh
 dotnet build BackpackClash.sln -c Release
@@ -12,80 +120,8 @@ dotnet test BackpackClash.sln -c Release --no-build
 dotnet build backpack-clash/BackpackClash.csproj -c Debug
 godot --headless --path backpack-clash --editor --quit
 godot --path backpack-clash -- --a6-tour
+dotnet run --project tools/CityTrials -c Release -- --baseline
+dotnet run --project tools/CityTrials -c Release
 ```
 
-The last command needs a display. It uses isolated memory stores, scripted input on the main scene and rendered viewport captures in `user://a6-tour`. It steps or finishes battles directly to keep the check short. A failed assertion exits with an error. No human enjoyment or planning-time measurements were collected.
-
-## Frontline examples
-
-![Different lanes pay each side at the same time](screenshots/split.png)
-
-The rendered route pairs existing round-three starters at 0–2 for the first four checks. The final conquest example uses a deliberately extreme test layout. All scoring, paths, attacks and captures come from the game simulation.
-
-| Situation | What to look for |
-|---|---|
-| [Neutral start](screenshots/neutral.png) and [two advances](screenshots/advance.png) | Redvale 1 against Goldleaf 3. All three lanes begin at 50%. At 21 seconds blue controls most of center and south. |
-| [Split control](screenshots/split.png) and [lane hover](screenshots/lane-detail.png) | At 33 seconds red earns points in the north while blue earns them on both other roads. The tooltip keeps both players' lane totals. |
-| [Curved lane](screenshots/curve.png) | Redvale 1 against Goldleaf 27. The center marker follows the turn up from the river at 18 seconds. |
-| [Captured north](screenshots/captured.png), [timeout](screenshots/territory-win.png) and [score hover](screenshots/score-detail.png) | Redvale 17 trails Goldleaf 27 by 3,405 to 3,557 before control. The captured lane keeps paying after the troops disappear. Control adds 324.3755 vs 15.6825, reversing the result to **3,729.3755 vs 3,572.6825**. |
-| [Conquest from behind](screenshots/override.png) | A Barracks faces six Markets with Merchants and two Workshops. At 70.5 seconds the attacker wins by taking a second bastion despite trailing **3,354.3075 to 3,420**. This isolates victory priority and does not model an opening shop. |
-
-## Rendered scenarios
-
-| What to inspect | Evidence |
-|---|---|
-| Initial city and six paid offers | [1280 × 720](screenshots/opening.png) |
-| Moving the Barracks and Market to the far edge leaves both buildings behind the center bastion | [Rear plots](screenshots/rear.png) |
-| Banner changes neighboring infantry from 36 to 46 HP | [Before and after](screenshots/synergy.png) |
-| Engineer increases tower reach from 3.3 to 4.8 tiles | [1920 × 1080](screenshots/engineer.png) |
-| Archery Range rotates behind the center bastion | [Assignment](screenshots/army.png) |
-| Heavy Armor adds 3 armor, then transfers to archers | [Equipment preview](screenshots/equipment.png) |
-| Live resizing in preparation | [2560 × 1440](screenshots/large.png) · [2560 × 1080](screenshots/wide.png) · [1024 × 768](screenshots/narrow.png) |
-| Live resizing in combat | 1280 × 720 → 1920 × 1080 → [1024 × 768](screenshots/combat-narrow.png) → 1280 × 720 |
-| Terrain blocks the north road, then fits and reroutes it | [Rejected](screenshots/blocked.png) · [Legal bend](screenshots/expansion.png) |
-| Multiple production cycles, bent roads and fighting | [Round three](screenshots/fronts.png) |
-
-**Seed 42, 0–3.** Scripted drags covered buying, storing, retrieving, attaching, removal, moving a tower, rejecting overlap and rotating the Archery Range and Market. The route pinned and rerolled, undid the edit, restored the frozen rival, pressed Fight, restored tick 310, changed speed, paused, finished, replayed and pressed Continue. It drew a valid bend after rejecting a blocked lane. The economic planner handled later shopping. The three opponents were Goldleaf 11, Ironwood 14 and Highwater 136. [Developed city](screenshots/developed.png) · [Run end](screenshots/final.png)
-
-The initial rendered check exposed a stale reserve control on Continue. Rebuilding the controls before resetting the camera fixed the crash. Moving inspection text away from the pointer uncovered adjacent targets. The final rerun included both transitions and a new campaign. A separate seed 1 check attached and transferred Heavy Armor against a local recording.
-
-**Offensive seed 178, 5–1.** In [round three](screenshots/fronts.png), the army pushed across bent roads and [took a second bastion](screenshots/conquest.png) at 53.8 seconds against Goldleaf 75.
-
-**Economic seed 170, 5–2.** In [round six](screenshots/comeback.png), the player finished one bastion down, with zero control points. Production worth 2,691 points brought the total to 4,691. Redvale 25 scored 3,000 from bastions, 891 from production and 698.539 from control, for 4,589.539.
-
-## Same battles at four rates
-
-Run `dotnet run -c Release --project tools/CityTrials` from the repository root. The [tool](../../tools/CityTrials/Program.cs) loads the unchanged A6 pack of 171 cities from 66 sources across all 15 records, with no local recordings. It uses seeds 170–181 for each strategy. The optional `--generate` flag replaces the pack using current campaign rules. Leave it off to reproduce these pairings.
-
-The 48 campaigns used the default rate of 5. We recorded 256 battles, including 240 timeouts and 16 conquests. A separate save and reload check reproduced all 256 reports and their campaign histories. Across all 512 player results the mean was **181.39 territorial points** and **1,129.90 economic points**. For each completed battle we kept combat, production and bastions fixed, then scaled the same earned control totals by 0, 0.5, 1 or 2. A zero cap recovers the previous timeout formula. Conquest always takes priority. These comparisons hold later opponents fixed even if a different result would have changed the campaign.
-
-| Cap per lane per second | Changed timeouts vs zero | Draws in 256 battles | Economy wins against pressure | First captor wins | First captor wins at timeout |
-|---|---:|---:|---:|---:|---:|
-| 0 | 0 / 240 | 7 (2.7%) | 99 / 147 | 102 / 132 | 86 / 116 |
-| 2.5 | 13 (5.4%) | 0 | 93 / 147 | 106 / 132 | 90 / 116 |
-| **5** | **23 (9.6%)** | **0** | **83 / 147** | **111 / 132** | **95 / 116** |
-| 10 | 43 (17.9%) | 0 | 63 / 147 | 115 / 132 | 99 / 116 |
-
-A change includes breaking a tie. The economy comparison selects timeouts where the side with more production points earned fewer control points. At 5, that side still won 56.5% of those fights. The first captor is the side ahead on surviving bastions on the tick of the first loss. Equal simultaneous losses and fights without a capture have no first captor. Among timeouts with a first captor, its win rate rose from 74.1% to 81.9%. Capturing first is correlated with army strength, so this is not a causal estimate.
-
-### Strategy results
-
-Each row counts the trial player's side only. Mean points, conquest wins and campaign wins use the default rate. The four win counts reprice the same fights.
-
-| Strategy | Battles | Mean control | Mean economy | Wins at 0 | At 2.5 | At 5 | At 10 | Conquest wins | Runs won out of 12 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Offensive | 67 | 338.32 | 616.76 | 33 | 36 | 36 | 39 | 7 | 3 |
-| Defensive | 55 | 145.73 | 709.20 | 17 | 18 | 19 | 20 | 0 | 0 |
-| Economic | 65 | 131.41 | 1,841.88 | 43 | 43 | 40 | 39 | 1 | 6 |
-| Mixed | 69 | 230.13 | 1,078.61 | 39 | 38 | 38 | 43 | 4 | 2 |
-
-**Keep the cap at 5.** Offensive builds earned the most control. Pressure changed roughly one timeout in ten while economic builds retained the highest win rate. At 10 nearly one in five timeouts changed. Combat, production, shop prices and rewards were unchanged.
-
-## Limitations and next playtest
-
-- **240 of 256 fights reached timeout.** Economic builds had the most wins. The defensive planner never won by conquest. Try the same shop with more forward pressure and compare the value of losing a lane to fund production.
-- Roads have separate routing bands and three marching files. Tight bends and large reinforcements can obscure individual sprites. Tower circles show range from each occupied plot. Piercing and splash use distance along a lane.
-- Desktop mouse and keyboard only. The full checkout is required. A hard interruption may lose up to three seconds of combat since the last checkpoint. The two A6 save copies are separate from older prototypes.
-- The planner does limited rearrangement. The small comparison uses related strategies for both library generation and evaluation. It cannot predict human win rates.
-
-For a human playtest, note planning time per round, the first purchase that changed a lane, whether the winning score was clear, which action felt repetitive and whether you wanted another run.
+The tour writes PNGs to `user://a6-tour`. The baseline builds its own 100% league in memory. To regenerate the shipping pack explicitly, run `dotnet run --project tools/CityTrials -c Release -- --generate --only`. Change `Book` for starting gold, stipend and reroll prices, `Terrain` for opening bounds and `BattleRules.Default` for direct damage or contest. Regenerate after changing fingerprinted rules.
