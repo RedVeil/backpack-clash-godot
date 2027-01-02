@@ -10,7 +10,7 @@ namespace BackpackClash.CityDefense;
 public partial class CityGame : Control
 {
     static bool Tour => OS.GetCmdlineUserArgs().Contains("--a6-tour");
-    static string Root => ProjectSettings.GlobalizePath("user://prototype-a/v6");
+    static string Root => ProjectSettings.GlobalizePath("user://prototype-a/v62");
     Campaign run = null!;
     Library library = null!;
     Checkpoint saves = null!;
@@ -32,7 +32,12 @@ public partial class CityGame : Control
     int turn;
     Cell anchor;
     string? shape;
-    bool Holding => held != null || shape != null;
+    int movingFort = -1;
+    bool MovingLand => shape == Terrain.Island;
+    bool Routing => shape != null || movingFort >= 0;
+    bool Holding => held != null || Routing;
+    Shelf category;
+    bool showLand;
     Edit? preview;
     Layout? future;
     Control root = null!;
@@ -83,7 +88,7 @@ public partial class CityGame : Control
         catch (Exception e)
         {
             GD.PrintErr(e);
-            AddChild(new Label { Text = $"Unable to open A6. Check the full checkout and v6 save.\n{e.Message}", Position = new(20, 30) });
+            AddChild(new Label { Text = $"Unable to open A6. Check the full checkout and A6.2 save.\n{e.Message}", Position = new(20, 30) });
             SetProcess(false); SetProcessInput(false);
             if (Tour) GetTree().Quit(1);
         }
@@ -154,7 +159,12 @@ public partial class CityGame : Control
         cards.Clear(); stored.Clear();
         info = Canvas(top, DrawHud);
         ActionButton(top, "Fit  F", Fit, 65);
-        if (Planning) fight = ActionButton(top, "Fight   ›", Fight, 122, true);
+        if (Planning)
+        {
+            if (City.CanDesign)
+                ActionButton(top, "Reset layout", () => Apply(City.Design(Opening.Default)), 110);
+            fight = ActionButton(top, "Fight   ›", Fight, 122, true);
+        }
         else if (Playing)
         {
             ActionButton(top, "Pause", Pause, 82).Text = paused ? "Resume" : "Pause";
@@ -171,35 +181,65 @@ public partial class CityGame : Control
         footer.Visible = Planning;
         if (Planning)
         {
-            Canvas(shelf, _ => { }, 0, 8);
-            var free = City.Shop.Where(o => o.Free).ToArray();
-            if (City.Expansion.Length > 0 && (free.Length == 0 || showLand))
-                foreach (var piece in City.Expansion) Card(null, piece);
-            else foreach (var o in free) Card(o, null);
-            if (cards.Count == 0) Canvas(shelf, s => s.Center(s.W / 2, s.H / 2, "✓  Free pick claimed", 14, Mint, true), 0, 166);
-            Canvas(shelf, s => s.Box(3, 10, 1, s.H - 20, Edge), 0, 7);
-            foreach (var o in City.Shop.Where(o => !o.Free)) Card(o, null);
-            int missing = 6 - City.Shop.Count(o => !o.Free);
-            for (int i = 0; i < missing; i++) Canvas(shelf, s =>
-            {
-                s.Box(0, 4, s.W, s.H - 8, CardFill.Darkened(.18f), 7, CardFill);
-                s.Center(s.W / 2, s.H / 2, "Sold", 13, Dim);
-            });
-            Canvas(shelf, _ => { }, 0, 8);
+            DrawShelf();
             Canvas(footer, _ => { }, 0, 8);
             reserve = Canvas(footer, DrawReserve);
-            if (City.Expansion.Length > 0 && free.Length > 0)
-                ActionButton(footer, showLand ? "Free picks" : "Expand", () => { showLand = !showLand; Refresh(); }, 96);
+            if (City.CanDesign) ActionButton(footer, "Move land", PickLand, 101);
             ActionButton(footer, "Rotate  R", Rotate);
             ActionButton(footer, "Store", StoreHeld, 70);
             ActionButton(footer, "Sell", SellHeld, 65);
             ActionButton(footer, "Undo", Undo, 70);
-            ActionButton(footer, "Reroll  3g", () => Apply(City.Roll()), 106);
             Canvas(footer, _ => { }, 0, 8);
         }
         Redraw();
     }
-    bool showLand;
+    void DrawShelf()
+    {
+        Clear(shelf);
+        cards.Clear();
+        Canvas(shelf, _ => { }, 0, 8);
+        var tabs = new VBoxContainer { CustomMinimumSize = new(163, 0), Alignment = BoxContainer.AlignmentMode.Center };
+        shelf.AddChild(tabs);
+        void Tab(Shelf kind)
+        {
+            bool active = !showLand && category == kind;
+            ActionButton(tabs, $"{kind}   {City.Offers(kind).Count()}/{City.Capacity(kind)}", () =>
+            {
+                category = kind;
+                showLand = false;
+                DrawShelf(); Redraw();
+            }, 160, active);
+        }
+        showLand &= City.Expansion.Length > 0;
+        Tab(Shelf.Buildings);
+        Tab(Shelf.Upgrades);
+        if (City.Expansion.Length > 0)
+            ActionButton(tabs, "Expand   •   free", () => { showLand = true; DrawShelf(); Redraw(); }, 160, showLand);
+        if (showLand)
+        {
+            foreach (var piece in City.Expansion) Card(null, piece);
+        }
+        else
+        {
+            for (int i = 0; i < City.Capacity(category); i++)
+            {
+                var offer = City.Offers(category).FirstOrDefault(o => o.Slot == i);
+                if (offer != null) Card(offer, null);
+                else Canvas(shelf, s =>
+                {
+                    s.Box(0, 4, s.W, s.H - 8, CardFill.Darkened(.18f), 7, CardFill);
+                    s.Center(s.W / 2, s.H / 2, "Sold", 13, Dim);
+                });
+            }
+            var roll = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            shelf.AddChild(roll);
+            Canvas(roll, s => s.Center(s.W / 2, 15, category.ToString().ToUpperInvariant(), 11, Dim, true), 29, 113);
+            ActionButton(roll, $"Reroll   {City.Price(category)}g", () => Apply(City.Roll(category)), 113);
+            Canvas(roll, s => s.Center(s.W / 2, 15, $"{City.Gold}g left", 14, Gold, true), 29, 113);
+        }
+        Canvas(shelf, _ => { }, 0, 8);
+    }
+
     void Card(Offer? offer, string? piece)
     {
         var card = Canvas(shelf, s => DrawCard(s, offer, piece));
@@ -269,7 +309,7 @@ public partial class CityGame : Control
     {
         if (run.Result == null || Playing) return;
         run = run.City.Over ? Campaign.Start(City.Seed + 1, Guid.NewGuid().ToString("N"), library) : run.Continue(library);
-        battle = null; showLand = true; reservePage = 0; notice = "";
+        battle = null; category = Shelf.Buildings; showLand = City.Expansion.Length > 0; reservePage = 0; notice = "";
         Refresh(); Fit(); Save();
     }
     public override void _Process(double delta)

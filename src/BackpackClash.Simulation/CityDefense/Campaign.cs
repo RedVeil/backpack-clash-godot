@@ -20,10 +20,11 @@ public record Recording(string Source, string Name, City City, bool Local = fals
     internal static void ValidateCity(City p)
     {
         static void Check(bool ok) { if (!ok) throw new InvalidDataException("Invalid A6 city"); }
-        Check(p.Wins is >= 0 and <= 5 && p.Losses is >= 0 and <= 3 && p.Gold >= 0 && p.Rolls >= 0 && p.Next > 0);
-        var connected = Terrain.Start();
+        Check(p.Wins is >= 0 and <= 5 && p.Losses is >= 0 and <= 3 && p.Gold >= 0 && p.BuildingRolls >= 0 && p.UpgradeRolls >= 0 && p.Next % 2 == 1 && p.NextUpgrade > 0 && p.NextUpgrade % 2 == 0);
+        Check(Terrain.ValidateOpening(p.Starting, out var connected) == null);
+        Check(p.Round == 1 ? p.Expansion.Length == 0 : p.Locked);
         Check(p.Land.IsSupersetOf(connected) && p.Land.Count <= connected.Count + 6 * (p.Round - 1));
-        Check(p.Land.All(c => Terrain.Inside(c) && !Terrain.Fixed(c)));
+
         int count;
         do
         {
@@ -31,36 +32,43 @@ public record Recording(string Source, string Name, City City, bool Local = fals
             foreach (var c in p.Land) if (c.Touches(connected)) connected.Add(c);
         } while (count != connected.Count);
         Check(connected.SetEquals(p.Land));
-        Terrain.Paths(p.Land);
+        Terrain.Paths(p);
         HashSet<Cell> busy = [];
         HashSet<int> ids = [], hosts = [];
         foreach (var i in p.Items.Concat(p.Shop.Select(o => o.Item)))
         {
-            Check(i.Id > 0 && i.Id < p.Next && ids.Add(i.Id) && Book.ByKey.ContainsKey(i.Key) &&
-                (i.Paid == 0 || i.Paid == i.Def.Cost) && i.Turn is >= 0 and <= 3);
+            Check(i.Id > 0 && ids.Add(i.Id) && Book.ByKey.ContainsKey(i.Key) &&
+                i.Id % 2 == (i.Def.Kind == Kind.Upgrade ? 0 : 1) && i.Id < (i.Def.Kind == Kind.Upgrade ? p.NextUpgrade : p.Next) &&
+                i.Paid == i.Def.Cost && i.Turn is >= 0 and <= 3);
             Check(i.Def.Kind != Kind.Upgrade || i.Pos == null);
             Check(i.Host == 0 || hosts.Add(i.Host) && p.Find(i.Host) is { } target && i.Def.Fits(target.Def));
             Check(i.Cells.All(c => p.Land.Contains(c) && busy.Add(c)));
         }
-        Check(p.Shop.Count(o => o.Free) is 0 or 3 && p.Shop.Count(o => !o.Free) <= 6 &&
-            p.Shop.All(o => o.Item.Pos == null && o.Item.Host == 0 && (o.Free ? !o.Pin && o.Item.Paid == 0 : o.Item.Paid == o.Item.Def.Cost)));
+        Check(p.Shop.All(o => o.Item.Pos == null && o.Item.Host == 0 && o.Item.Turn == 0 &&
+            o.Slot >= 0 && o.Slot < City.Capacity(o.Category)));
+        Check(p.Shop.DistinctBy(o => (o.Category, o.Slot)).Count() == p.Shop.Length &&
+            p.Shop.DistinctBy(o => o.Item.Key).Count() == p.Shop.Length);
         Check(p.Expansion.Length is 0 or 3 && p.Expansion.Distinct().Count() == p.Expansion.Length &&
-            p.Expansion.All(s => Terrain.Pieces.Contains(s) && Terrain.Fits(p.Land, s).Any()));
+            p.Expansion.All(s => Terrain.Pieces.Contains(s) && Terrain.Fits(p, s).Any()));
     }
 }
 
 public sealed class Library
 {
-    public const string Pack = "docs/prototype-a6/starters-v6.pack";
-    internal const string PreviousRules = "city-defense:v6.1:4cf4a847060c887674ef4f7c38a48c881def9f1d94a6ba57aadd471582e9da65";
-    internal const string WideRules = "city-defense:v6.2:30384703d1889a6c25534911827f617e680a6dbde1e03267fa11f0a14007ca5d";
-    public static readonly string Rules = "city-defense:v6.3:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
+    public const string Pack = "docs/prototype-a6/starters-v62.pack";
+    public static readonly string Rules = "city-defense:a6.2:1:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
     {
         Book.All,
         Book.Militia,
         Book.Budget,
         Book.Stipend,
-        Book.Reroll,
+        Book.BuildingRoll,
+        Book.UpgradeRoll,
+        Combat = BattleRules.Default,
+        Terrain.MinOpening,
+        Terrain.MaxOpening,
+        Terrain.Island,
+        Opening.Default,
         Terrain.Pieces,
         Terrain.Width,
         Terrain.HomeX,
@@ -77,20 +85,8 @@ public sealed class Library
     internal static T Read<T>(string text)
     {
         var entry = JsonSerializer.Deserialize<Envelope<T>>(text)!;
-        if ((entry.Version != Rules && entry.Version != WideRules && entry.Version != PreviousRules) || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
+        if (entry.Version != Rules || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
             throw new InvalidDataException("Incompatible or damaged A6 data");
-        if (entry.Version == PreviousRules)
-        {
-            // Only grant the new plots. Leave earlier expansions, items and the frozen matchup intact.
-            var rear = Terrain.Start().Where(c => c.X < 0).ToArray();
-            if (entry.Data is Recording recording) recording.City.Land.UnionWith(rear);
-            if (entry.Data is Campaign run)
-            {
-                run.City.Land.UnionWith(rear);
-                run.Rival.City.Land.UnionWith(rear);
-                run.Player?.City.Land.UnionWith(rear);
-            }
-        }
         return entry.Data;
     }
 
@@ -137,7 +133,7 @@ public sealed class Library
     {
         s.Validate();
         if (!s.Local) throw new InvalidDataException();
-        // A resumed battle may already have an append-only recording in the older format.
+        // Resuming a battle must not publish the same recording twice.
         var existing = Entries.FirstOrDefault(x => x.Local && Key(x) == Key(s));
         if (existing != null && Wrap(existing) == Wrap(s)) return;
         store.PutOnce(Key(s), Wrap(s));
@@ -168,13 +164,13 @@ public record Campaign(string Source, City City, Recording Rival, Encounter[] Hi
     public Campaign Commit()
     {
         if (Player != null || City.Over || Rival.Source == Source || City.Round != Rival.City.Round) throw new InvalidOperationException();
-        var player = new Recording(Source, "Local " + Source[..6], City, true).Copy();
+        var locked = City with { Locked = true };
+        var player = new Recording(Source, "Local " + Source[..6], locked, true).Copy();
         player.Validate();
         Rival.Validate();
-        return this with { Player = player, Rival = Rival.Copy() };
+        return this with { City = locked, Player = player, Rival = Rival.Copy() };
     }
-    // Completed A6 reports replay with their original scoring. Pending fights
-    // reconstruct all samples from tick zero under the current rules.
+    // Reconstruct all samples from tick zero under the versioned rules.
     public Battle Replay() => new(Player!.City, Rival.City, Result?.Territorial ?? true);
     public Battle Recover()
     {
@@ -229,7 +225,7 @@ public sealed class Checkpoint(IRunSaveStore store, Library library)
                 if (r.Player is { } player)
                 {
                     player.Validate();
-                    if (player.Source != r.Source || player.City.Round != round) throw new InvalidDataException("Invalid pair");
+                    if (!player.City.Locked || player.Source != r.Source || player.City.Round != round) throw new InvalidDataException("Invalid pair");
                     var replay = r.Recover();
                     var before = new Campaign(r.Source, player.City, r.Rival, r.History.Take(round - 1).ToArray(), player);
                     var settled = r.Result == null ? before : before.Settle(replay);
@@ -237,7 +233,7 @@ public sealed class Checkpoint(IRunSaveStore store, Library library)
                         throw new InvalidDataException("Settlement mismatch");
                     library.Publish(player);
                 }
-                else if (r.City.Over || r.Tick != 0 || r.Result != null) throw new InvalidDataException("Missing recording");
+                else if (r.City.Over || r.City.Round == 1 && r.City.Locked || r.Tick != 0 || r.Result != null) throw new InvalidDataException("Missing recording");
                 return r;
             }
             catch (Exception e) { error = e; }

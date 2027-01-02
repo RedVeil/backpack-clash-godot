@@ -20,7 +20,7 @@ public partial class CityGame
         float mid = s.H / 2;
         s.Icon("fort", 32, mid, 41);
         s.Text(62, mid - 7, "Crownreach", 19, Milk, true);
-        s.Text(62, mid + 11, "PROTOTYPE  A6.1", 10, Dim, true);
+        s.Text(62, mid + 11, "PROTOTYPE  A6.2", 10, Dim, true);
         float w = (s.W - 198) / 5;
         void Metric(int i, string title, string value, Color color)
         {
@@ -52,7 +52,8 @@ public partial class CityGame
     {
         var bridge = Bridge(lane);
         float above = 0, below = 0;
-        // A road can turn immediately at either end of the crossing.
+        // Both approaches can bend near the bridge. Keep the badge within
+        // this bridge's half of the gap so adjacent badges cannot collide.
         for (int side = 0; side < 2; side++)
         {
             var path = (side == 0 ? future ?? home : rival).Paths[lane];
@@ -64,9 +65,10 @@ public partial class CityGame
                 below = Math.Max(below, offset.Y);
             }
         }
-        float gap = Tile.Y * .5f + 22;
+        float gap = Tile.Y * .5f + 15;
         bool under = above > below || bridge.Y - above - gap < MapHeader + 12;
-        return bridge + Vector2.Down * (under ? below + gap : -above - gap);
+        float separation = Math.Min((under ? below : above) + gap, Tile.Y * 2 - 12);
+        return bridge + Vector2.Down * (under ? separation : -separation);
     }
 
     void DrawStrip(Surface s, Layout plan)
@@ -135,21 +137,22 @@ public partial class CityGame
     }
     void DrawCard(Surface s, Offer? offer, string? piece)
     {
-        bool free = offer?.Free ?? true;
+        bool terrain = offer == null;
         var item = offer?.Item;
-        var accent = free ? Mint : Hue(item!.Def.Kind);
+        var accent = terrain ? Mint : Hue(item!.Def.Kind);
         bool chosen = item != null ? item.Id == held?.Id : shape == piece;
         bool hover = Over(s);
         float w = s.W;
         float center = w / 2;
-        var fill = free ? new Color("173a39") : CardFill;
-        s.Box(0, 4, w, 110, hover || chosen ? fill.Lightened(.11f) : fill, 8, chosen || hover ? Gold : free ? new("357e67") : Edge);
-        if (free) s.Center(center, 17, piece == null ? "PICK 1  •  FREE" : "EXPAND  •  1/3", 11, Mint, true, w - 8);
+        var fill = terrain ? new Color("173a39") : CardFill;
+        s.Box(0, 4, w, 110, hover || chosen ? fill.Lightened(.11f) : fill, 8, chosen || hover ? Gold : terrain ? new("357e67") : Edge);
+        if (terrain) s.Center(center, 17, "EXPAND  •  CHOOSE ONE", 11, Mint, true, w - 8);
         else
         {
             s.Dot(15, 18, 6, Gold);
             s.Text(26, 18, item!.Paid.ToString(), 15, item.Paid > City.Gold ? Red : Gold, true);
             var col = offer!.Pin ? Gold : Dim;
+            if (offer.Pin) s.Center(center, 17, "PINNED", 10, Gold, true);
             s.Box(w - 23, 12, 12, 3, col); s.Box(w - 21, 15, 8, 7, col); s.Box(w - 24, 21, 14, 2, col);
             s.Line(w - 17, 21, w - 17, 28, col, 2);
         }
@@ -163,7 +166,7 @@ public partial class CityGame
         }
         s.Icon(item.Key, center, 49, 44);
         s.Center(center, 80, item.Def.Name, 14, Milk, true, w - 7);
-        s.Center(center, 100, item.Def.Kind == Kind.Upgrade ? "Worker / gear" : item.Def.Kind.ToString(), 11, accent, true, w - 8);
+        s.Center(center, 100, item.Def.Kind == Kind.Upgrade ? item.Def.Text.Split('•')[0].Trim() : item.Def.Kind.ToString(), 11, accent, true, w - 8);
         if (item.Def.Kind != Kind.Upgrade)
             foreach (var c in Shapes.Tiles(item.Def.Shape)) s.Box(9 + c.X * 6, 39 + c.Y * 6, 5, 5, accent);
     }
@@ -182,22 +185,41 @@ public partial class CityGame
         string message = !Planning ? battle!.Territorial ?
             "Advance two troops beyond a bridge to earn control points   •   Hover a lane for details   •   Space pauses   •   → changes speed" :
             "Original A6 replay   •   Lane labels show troops sent   •   Space pauses" :
+            movingFort >= 0 ? $"Move {Terrain.Lanes[movingFort]} bastion   •   Gate follows   •   Right click cancels" :
+            MovingLand ? "Move city   •   R rotates   •   Right click cancels" :
             Holding ? (Equipment ? "Drop on a gold outline to equip" : "Drop to place   •   R rotates") + "   •   Right click cancels" :
-            City.Expansion.Length > 0 && (showLand || City.Shop.All(o => !o.Free)) ? "Choose one expansion   •   Join an edge of your city   •   R rotates" :
+            showLand ? "Choose one expansion   •   Join an edge of your city   •   R rotates" :
+            City.CanDesign ? "Drag a + plot to move land   •   R rotates   •   Drag bastions to reroute   •   Drop cards to buy   •   Fight locks layout" :
             "Drag a card onto a + plot   •   Hover to inspect   •   Middle drag to pan   •   Wheel to zoom";
+        if (Routing && future != null && home.Sites.Values.Any(t => t.Def.Kind == Kind.Tower))
+            message += "   •   Mint covers once, gold overlaps";
+        if (held != null && City.Find(held.Id) == null)
+            message = $"{held.Def.Name}  •  {held.Paid}g   •   " + (Equipment ? "Equip or drop in reserve" : "Place or store to buy   •   R rotates") + "   •   Right click cancels";
         if (notice != "") message = notice;
         if (preview?.Next == null && preview != null) message = preview.Error;
         if (held != null && City.Find(held.Id) != null) message += $"   •   Sell for {held.Sell}g";
-        if (held == null && shape == null && InReserve() is { } storedItem) message = $"Drag {storedItem.Def.Name} back onto the map   •   Click then Sell for {storedItem.Sell}g";
-        s.Text(16, 16, message, 13, preview is { Next: null } ? Red : Milk, true, s.W - (Planning ? 288 : 24));
-        if (Planning) s.Text(s.W - 261, 16, "Lane numbers  •  recruits per minute", 13, Dim, false, 250);
+        if (!Holding && InReserve() is { } storedItem) message = $"Drag {storedItem.Def.Name} back onto the map   •   Click then Sell for {storedItem.Sell}g";
+        bool lengths = Routing && future != null;
+        s.Text(16, 16, message, 13, preview is { Next: null } ? Red : Milk, true, s.W - (lengths ? 508 : Planning ? 288 : 24));
+        if (lengths)
+        {
+            s.Text(s.W - 484, 16, "To bridge", 13, Dim);
+            for (int i = 0; i < 3; i++)
+            {
+                int change = future!.Paths[i].Length - home.Paths[i].Length;
+                string delta = change == 0 ? "" : $"  ({change:+0;-0})";
+                s.Text(s.W - 400 + i * 130, 16, $"{Terrain.Lanes[i]}  {future.Paths[i].Length - .5}{delta}", 13,
+                    change == 0 ? Milk : change > 0 ? Gold : Blue, true);
+            }
+        }
+        else if (Planning) s.Text(s.W - 261, 16, "Lane numbers  •  recruits per minute", 13, Dim, false, 250);
     }
 
     static string Stats(Site site) => !site.Active ? "Inactive • needs an adjacent Mine" : site.Def.Kind switch
     {
         Kind.Army => $"{site.Yield} every {site.Period / 10.0:0.#}s   •   {site.Health} HP   {site.Hit} damage   {site.Armor} armor",
         Kind.Economy => $"{site.Yield} {Goods(site)} every {site.Period / 10.0:0.#}s",
-        Kind.Tower => $"{site.Hit} damage every {site.Period / 10.0:0.#}s   •   {site.Reach / 100.0:0.##} range",
+        Kind.Tower => $"{BattleRules.Default.TowerHit(site.Hit)} damage every {site.Period / 10.0:0.#}s   •   {site.Reach / 100.0:0.##} range",
         _ => ""
     };
     static string Goods(Site site) => site.Item.Key switch { "market" => "gold", "mine" => "stone", _ => "food" };
@@ -225,8 +247,8 @@ public partial class CityGame
             var a = Badge(i);
             bool badge = a.Y >= MapHeader + 12 && Math.Abs(a.X - p.X) <= 79 && Math.Abs(a.Y - p.Y) <= 11;
             var cell = Cursor;
-            bool road = battle != null && battle.Roads[i].Contains(cell) &&
-                Terrain.World(cell.X < Terrain.RiverX ? 0 : 1, cell).X > 2;
+            int bank = cell.X < Terrain.RiverX ? 0 : 1;
+            bool road = (bank == 0 ? home : rival).Paths[i].Skip(2).Contains(Terrain.World(bank, cell));
             if (!badge && !road && p.DistanceTo(Boundary(i)) > Tile.Y * .52f + 9) continue;
             var f = battle?.Fronts[i];
             var rows = new List<(string, Color)> { ($"{Terrain.Lanes[i]}   •   {(battle?.Open(i) == false ? "Captured" : "Frontline")}", Mint) };
@@ -236,6 +258,8 @@ public partial class CityGame
                 decimal income = Playing ? f!.Income(side) : 0;
                 rows.Add(($"{name}    {(f?.Control(side) ?? .5m) * 100:0.#}%    +{income:0.##}/s    {f?.Earned(side) ?? 0:0.##} pts", Team(side)));
             }
+            if (battle == null)
+                rows.Add(($"To bridge    {home.Paths[i].Length - .5} vs {rival.Paths[i].Length - .5} tiles", Milk));
             if (battle != null) rows.Add(($"Troops sent    {battle.Forts[0][i].Sent} vs {battle.Forts[1][i].Sent}", Milk));
             if (battle?.Open(i) == false)
                 rows.Add(($"A captured lane pays {Battle.MaxLanePointsPerSecond} pts/s until the battle ends.", Milk));
@@ -250,7 +274,7 @@ public partial class CityGame
     {
         if (Planning && Over(info) && Local(info).X > info.W - 165)
         {
-            Tip(s, [("Next round's budget",Gold),("Keep your coins and receive 14 more.",Milk),
+            Tip(s, [("Next round's budget",Gold),($"Keep your coins and receive {Book.Stipend} more.",Milk),
                 ("Markets add 1 per 20 gold made in battle, up to 4.",Mint)]);
             return;
         }
@@ -261,7 +285,7 @@ public partial class CityGame
         {
             var card = cards.FirstOrDefault(c => Over(c.Card));
             item = card.Offer?.Item ?? InReserve();
-            if (card.Offer is { Free: false } && Local(card.Card).X > card.Card.W - 34 && Local(card.Card).Y < 34)
+            if (card.Offer != null && Local(card.Card).X > card.Card.W - 34 && Local(card.Card).Y < 34)
             {
                 Tip(s, [("Pin through rerolls and rounds", Gold)]); return;
             }
@@ -272,11 +296,21 @@ public partial class CityGame
             if (Over(map) && !Holding)
             {
                 var cell = Terrain.World(side, Cursor);
-                if (cell.X is 1 or 2 && cell.Y is 2 or 6 or 10)
+                var start = (side == 0 ? City : run.Rival.City).Starting;
+                for (int lane = 0; lane < 3; lane++)
                 {
-                    var f = battle?.Forts[side][(cell.Y - 2) / 4];
-                    Tip(s, cell.X == 1 ? [($"Bastion   •   {f?.Hp ?? Battle.BastionHp} HP", Team(side)), ("Sends one guard every 5.5 seconds.", Milk)] :
-                        [($"Gate   •   {f?.Gate ?? Battle.GateHp} HP", Team(side)), ("Falls before the bastion can take damage.", Milk)]);
+                    bool bastion = start.Fort(lane) == cell;
+                    if (!bastion && start.Gate(lane) != cell) continue;
+                    var f = battle?.Forts[side][lane];
+                    var details = new List<(string, Color)>
+                    {
+                        ($"{Terrain.Lanes[lane]} " + (bastion ? $"bastion   •   {f?.Hp ?? Battle.BastionHp} HP" : $"gate   •   {f?.Gate ?? Battle.GateHp} HP"), Team(side)),
+                        (bastion ? "Sends one guard every 5.5 seconds." : "Falls before the bastion can take damage.", Milk),
+                        ($"{(side == 0 ? home : rival).Paths[lane].Length - .5} tiles to the bridge", Dim)
+                    };
+                    if (side == 0 && Planning && City.CanDesign) details.Add(("Drag to move before your first fight.", Gold));
+                    Tip(s, details);
+                    break;
                 }
             }
             return;
@@ -285,6 +319,12 @@ public partial class CityGame
         var id = item.Id;
         if (Equipment && future != null && City.At(Cursor) is { } host) id = host.Id;
         List<(string, Color)> rows = [($"{item.Def.Name}    •    {item.Def.Cost}g", Hue(item.Def.Kind)), (item.Def.Text, Milk)];
+        if (item.Def.Kind == Kind.Upgrade && side == 0 && Planning)
+        {
+            var targets = City.Active.Where(i => item.Def.Fits(i.Def)).Select(i => i.Def.Name).Distinct().ToArray();
+            if (targets.Length == 0) rows.Add(("No current target. Drop in reserve to buy.", Gold));
+            else foreach (var names in targets.Chunk(3)) rows.Add(("Fits   •   " + string.Join(", ", names), Gold));
+        }
         if (layout.Sites.TryGetValue(id, out var site))
         {
             if (future != null && home.Sites.TryGetValue(id, out var old) && Stats(old) != Stats(site)) rows.Add(("Was   " + Stats(old), Dim));
@@ -324,7 +364,7 @@ public partial class CityGame
         else if (item.Def.Period > 0)
         {
             var d = item.Def;
-            rows.Add((d.Kind == Kind.Tower ? $"{d.Hit} damage every {d.Period / 10.0:0.#}s   •   {d.Reach / 100.0:0.##} range" :
+            rows.Add((d.Kind == Kind.Tower ? $"{BattleRules.Default.TowerHit(d.Hit)} damage every {d.Period / 10.0:0.#}s   •   {d.Reach / 100.0:0.##} range" :
                 $"{d.Yield} every {d.Period / 10.0:0.#}s", Mint));
         }
         if (item.Def.Slot && site == null)
@@ -345,7 +385,8 @@ public partial class CityGame
                 Math.Max(15, pointer.X - width - Math.Max(198, 4.8f * Tile.X));
             y = Mathf.Clamp(y, 96, Math.Max(96, s.H - height - 12));
         }
-        else if (pointer.Y > s.H - 175) y = pointer.Y - height - 33;
+        else if (pointer.Y > s.H - 175)
+            y = (s.GetGlobalTransform().AffineInverse() * shelf.GlobalPosition).Y - height - 6;
         s.Box(x, y, width, height, new("0b1825f7"), 8, Edge);
         for (int i = 0; i < rows.Count; i++)
             s.Text(x + 13, y + 20 + i * 22, rows[i].Text, i == 0 ? 16 : 14, rows[i].Color, i == 0, width - 24);

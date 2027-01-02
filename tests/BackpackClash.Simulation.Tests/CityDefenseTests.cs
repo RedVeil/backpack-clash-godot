@@ -11,7 +11,7 @@ namespace BackpackClash.Simulation.Tests;
 
 public class CityDefenseTests
 {
-    static City Empty => new(42);
+    static City Empty => new(42) { Starting = Opening.Classic };
     static City Setup(params Item[] items) => Empty with { Items = items, Next = 100 };
     static Library Pack() => new(new MemorySnapshotStore(), Path.Combine(G07TestSupport.RepoRoot, Library.Pack));
     static void Until(Battle b, int tick)
@@ -20,12 +20,16 @@ public class CityDefenseTests
     }
 
     [Fact]
-    public void StartHasOneTerritoryAndProtectedBuildings()
+    public void StartHasOneTerritoryAndNoOrdinaryBuildings()
     {
         var p = City.Start(42);
         Assert.Equal(35, p.Land.Count);
-        Assert.Equal(3, p.Shop.Count(o => o.Free));
-        Assert.Equal(6, p.Shop.Count(o => !o.Free));
+        Assert.Empty(p.Items);
+        Assert.Empty(p.Reserve);
+        Assert.Equal(60, p.Gold);
+        Assert.Equal(6, p.Offers(Shelf.Buildings).Count());
+        Assert.Equal(4, p.Offers(Shelf.Upgrades).Count());
+        p = p.Buy(3).Require();
         Assert.Equal(22, Book.All.Count(d => d.Kind != Kind.Upgrade));
         Assert.Equal(8, Book.All.Count(d => d.Kind == Kind.Upgrade));
         var layout = new Layout(p);
@@ -42,7 +46,7 @@ public class CityDefenseTests
     [Fact]
     public void ExhaustiveOpeningRotationsNeverCutAnIndividualRoad()
     {
-        var land = Roads.Start();
+        var land = Empty.Land;
         int legal = 0, rejected = 0;
         foreach (var shape in Roads.Pieces)
             for (int turn = 0; turn < 4; turn++)
@@ -50,34 +54,26 @@ public class CityDefenseTests
                     for (int x = Roads.HomeX; x < Roads.RiverX; x++)
                     {
                         var cells = Shapes.At(shape, turn, new(x, y));
-                        string? error = Roads.Check(land, cells, out var next);
-                        bool attach = cells.All(c => Roads.Inside(c) && !land.Contains(c) && !Roads.Fixed(c)) &&
+                        string? error = Roads.Check(Empty, cells, out var next);
+                        bool attach = cells.All(c => Roads.Inside(c) && !land.Contains(c) && c.X != Roads.RiverX - 1) &&
                             cells.Any(c => land.Any(a => Roads.Distance(a, c) == 1));
                         if (!attach) { Assert.NotNull(error); continue; }
-                        // Independent reachability check from the *other* end of each band.
-                        bool blocked = false;
+                        if (error != null)
+                        {
+                            Assert.True(error.StartsWith("Blocks") || error.Contains("gate"));
+                            rejected++;
+                            continue;
+                        }
+                        legal++;
+                        var paths = Roads.Paths(Empty with { Land = next });
                         for (int lane = 0; lane < 3; lane++)
                         {
-                            int row = Roads.Row(lane);
-                            HashSet<Cell> reached = [new(11, row)];
-                            int before;
-                            do
-                            {
-                                before = reached.Count;
-                                foreach (var c in reached.ToArray())
-                                    foreach (var d in Shapes.Steps)
-                                    {
-                                        var n = new Cell(c.X + d.X, c.Y + d.Y);
-                                        if (n.X is >= 2 and <= 11 && n.Y >= (lane == 0 ? 0 : row - 1) && n.Y <= (lane == 2 ? 12 : row + 1)
-                                            && !land.Contains(n) && !cells.Contains(n)) reached.Add(n);
-                                    }
-                            } while (reached.Count > before);
-                            blocked |= !reached.Contains(new(2, row));
+                            var road = paths[lane];
+                            Assert.Equal(Opening.Classic.Fort(lane), road[0]);
+                            Assert.Equal(Opening.Classic.Gate(lane), road[1]);
+                            Assert.Equal(new Cell(11, Roads.Row(lane)), road[^1]);
+                            Assert.All(road.Zip(road.Skip(1)), pair => Assert.Equal(1, Roads.Distance(pair.First, pair.Second)));
                         }
-                        Assert.Equal(blocked, error != null);
-                        if (blocked) { rejected++; continue; }
-                        legal++;
-                        var paths = Roads.Paths(next);
                         var all = paths.SelectMany(p => p).ToArray();
                         Assert.Equal(all.Length, all.Distinct().Count());
                         Assert.Empty(all.Intersect(next));
@@ -88,7 +84,7 @@ public class CityDefenseTests
     [Fact]
     public void RearPlotsFitLargeBuildingsAndExpandBehindEitherFlankWithoutMovingRoads()
     {
-        var p = City.Start(42);
+        var p = Setup(new(1, "barracks", 9), new(2, "market", 8));
         for (int x = -2; x <= 0; x++)
             for (int y = 4; y <= 8; y++)
                 Assert.Contains(new Cell(x, y), p.Land);
@@ -111,29 +107,22 @@ public class CityDefenseTests
     }
 
     [Fact]
-    public void PreviousA6RunGainsRearPlotsWithoutChangingItsReplayOrReplacingARecording()
+    public void HistoricalSavesAndRecordingsRemainUntouched()
     {
-        static string Old<T>(T data) => Library.Wrap(data).Replace(Library.Rules, Library.PreviousRules);
+        static string Old<T>(T data) => Library.Wrap(data).Replace(Library.Rules, "city-defense:v6.3:old");
         var original = City.Start(42);
-        original.Land.RemoveWhere(c => c.X < 0);
         var player = new Recording("player", "Local player", original, true);
-        var rival = new Recording("rival1", "Rival", original);
-        var run = new Campaign("player", original, rival, [], player, 81);
-        var expected = run.Recover().Finish();
+        var run = new Campaign("player", original, new("rival1", "Rival", original), [], player, 81);
         var files = new MemoryRunSaveStore();
         files.Replace(SaveFile.Active, Old(run));
         var recordings = new MemorySnapshotStore();
         recordings.PutOnce("record-player-1", Old(player));
         var library = new Library(recordings);
-        var checkpoint = new Checkpoint(files, library);
-        var restored = checkpoint.Load()!;
-        Assert.Equal(35, restored.City.Land.Count);
-        Assert.Equal(35, restored.Rival.City.Land.Count);
-        Assert.Equal(expected, restored.Recover().Finish());
-        checkpoint.Save(restored);
-        Assert.Equal(expected, checkpoint.Load()!.Recover().Finish());
+        Assert.Throws<InvalidDataException>(() => new Checkpoint(files, library).Load());
+        Assert.Equal(Old(run), files.Read(SaveFile.Active));
         Assert.Equal(Old(player), recordings.Read("record-player-1"));
-        Assert.Single(library.Entries);
+        Assert.Empty(library.Entries);
+        Assert.Equal(1, library.Skipped);
     }
 
     [Fact]
@@ -152,24 +141,23 @@ public class CityDefenseTests
     }
 
     [Fact]
-    public void PaidFreePinnedRotatedStoredAndSoldUseAtomicEdits()
+    public void PaidPinnedRotatedStoredAndSoldUseAtomicEdits()
     {
         var p = City.Start(42);
-        var pin = p.Shop.First(o => !o.Free);
-        var q = p.Pin(pin.Item.Id).Require().Roll().Require();
+        var pin = p.Offers(Shelf.Buildings).First();
+        var q = p.Pin(pin.Item.Id).Require().Roll(Shelf.Buildings).Require();
         Assert.Contains(pin with { Pin = true }, q.Shop);
-        Assert.Equal(p.Gold - Book.Reroll, q.Gold);
+        Assert.Equal(p.Gold - Book.BuildingRoll, q.Gold);
         var bought = q.Buy(pin.Item.Id).Require();
         Assert.Equal(pin.Item, bought.Reserve.Single());
-        var next = bought.Buy(bought.Shop.First(o => o.Free).Item.Id).Require();
-        Assert.Equal(bought.Gold, next.Gold);
-        Assert.DoesNotContain(next.Shop, o => o.Free);
-        Assert.Equal(bought.Gold + pin.Item.Sell, next.Sell(pin.Item.Id).Require().Gold);
-        Assert.Equal(18, p.Gold);
+        Assert.Equal(q.Gold - pin.Item.Paid, bought.Gold);
+        Assert.Equal(bought.Gold + pin.Item.Sell, bought.Sell(pin.Item.Id).Require().Gold);
+        Assert.Null(bought.Buy(pin.Item.Id).Next);
         Assert.Null(p.Place(1, new(1, 8), 0).Next);
         Assert.Null((p with { Gold = 0 }).Buy(pin.Item.Id).Next);
-        Assert.Equal([1], new Layout(p.Place(5, new(0, 5), 1).Require()).Sites[5].Nearest());
-        Assert.DoesNotContain(5, new Layout(p.Store(5).Require()).Sites.Keys);
+        var rotated = bought.Place(pin.Item.Id, new(-2, 5), 1).Require();
+        Assert.Equal(1, rotated.Find(pin.Item.Id)!.Turn);
+        Assert.DoesNotContain(pin.Item.Id, new Layout(rotated.Store(pin.Item.Id).Require()).Sites.Keys);
     }
 
     [Fact]
@@ -301,7 +289,7 @@ public class CityDefenseTests
         var saves = new Checkpoint(files, archive);
         var run = Campaign.Start(17, "player", archive);
         var frozen = JsonSerializer.Serialize(run.Rival);
-        run = run with { City = run.City.Roll().Require().Store(1).Require() };
+        run = run with { City = run.City.Buy(1).Require().Roll(Shelf.Buildings).Require().Store(1).Require() };
         saves.Save(run);
         archive.Entries.Clear();
         files.Replace(SaveFile.Active, "broken");
@@ -358,7 +346,7 @@ public class CityDefenseTests
                 run = run.Settle(b);
                 if (run.City.Over) break;
                 Assert.Equal(3, run.City.Expansion.Length);
-                Assert.All(run.City.Expansion, shape => Assert.True(Roads.Fits(run.City.Land, shape).Any()));
+                Assert.All(run.City.Expansion, shape => Assert.True(Roads.Fits(run.City, shape).Any()));
                 run = run.Continue(lib);
             }
             Assert.True(run.City.Wins == 5 || run.City.Losses == 3);
@@ -384,7 +372,7 @@ public class CityDefenseTests
         if (key == "cannon") victims[2].Hp = 40;
         b.Step();
         Assert.Equal(damaged, victims.Count(u => u.Hp < u.Max));
-        if (key == "cannon") Assert.Equal(8, victims[2].Hp);
+        if (key == "cannon") Assert.Equal(40 - BattleRules.Default.TowerHit(32), victims[2].Hp);
         if (key == "poison") Assert.Equal(31, victims[0].Poison);
         if (key == "frost") Assert.Equal(21, victims[0].Slow);
         Assert.All(b.Troops[1], u => Assert.Equal(u.Max, u.Hp));

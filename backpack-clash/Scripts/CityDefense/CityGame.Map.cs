@@ -55,6 +55,7 @@ public partial class CityGame
         var plan = future ?? home;
         var player = preview?.Next ?? City;
         var focus = Inspect(out int team);
+        var upgrade = Equipment ? held : Planning ? cards.FirstOrDefault(c => Over(c.Card)).Offer?.Item ?? InReserve() : null;
         if (Holding)
         {
             team = 0;
@@ -72,7 +73,7 @@ public partial class CityGame
                 var col = ground.Lightened(hash % 5 * .009f);
                 if (River(x)) col = new Color("347d88").Lightened(hash % 4 * .018f);
                 s.Box(p.X - w / 2, p.Y - h / 2, w + .6f, h + .6f, col);
-                if (shape != null && x < Terrain.RiverX) s.DrawRect(new(p - t / 2, t), new Color("d0ffba38"), false, 1);
+                if (Routing && x < Terrain.RiverX) s.DrawRect(new(p - t / 2, t), new Color("d0ffba38"), false, 1);
                 if (roads.Contains(c)) continue;
                 if (River(x))
                 {
@@ -84,7 +85,7 @@ public partial class CityGame
                 }
                 else if ((y is 0 or 12 && hash % 3 == 0) || hash % 17 == 0)
                 {
-                    if (shape != null && x < Terrain.RiverX) continue;
+                    if (Routing && x < Terrain.RiverX) continue;
                     for (int j = 0; j < 2; j++)
                     {
                         float a = p.X + w * (j == 0 ? -.14f : .16f);
@@ -119,7 +120,7 @@ public partial class CityGame
         for (int i = 0; i < 3; i++)
         {
             var line = paths[i].Select(c => Point(c)).ToArray();
-            foreach (var (color, width) in new[] { ("31584a", 1.14f), ("907053", 1.03f), ("cfad79", .91f), ("dbbb88", .7f) })
+            foreach (var (color, width) in new[] { ("31584a", .99f), ("907053", .90f), ("cfad79", .82f), ("dbbb88", .65f) })
             {
                 s.DrawPolyline(line, new Color(color), h * width, true);
                 foreach (var c in line) s.Dot(c.X, c.Y, h * width * .5f, new(color));
@@ -185,7 +186,7 @@ public partial class CityGame
                     layout.Sites.GetValueOrDefault(focus.Id)?.Sources.Contains(item.Id) == true);
                 bool lost = future != null && side == 0 && focus != null &&
                     home.Sites.GetValueOrDefault(item.Id)?.Sources.Contains(focus.Id) == true && !related;
-                bool highlight = lost || related || side == 0 && Equipment && held!.Def.Fits(item.Def);
+                bool highlight = lost || related || side == 0 && upgrade?.Def.Fits(item.Def) == true;
                 var edge = highlight ? Gold : accent;
                 if (lost) edge = Red;
                 var fill = side == 0 ? new Color("32778a") : new Color("9b5854");
@@ -253,10 +254,23 @@ public partial class CityGame
                     s.Arrow(Point(path[1], team), Point(path[2], team), Gold);
                 }
         }
-        if (shape != null && future != null)
+        if (Routing && future != null)
+        {
+            var towers = plan.Sites.Values.Where(a => a.Def.Kind == Kind.Tower).ToArray();
             for (int lane = 0; lane < 3; lane++)
-                if (!home.Paths[lane].SequenceEqual(future.Paths[lane]))
-                    s.DrawPolyline(future.Paths[lane].Select(c => Point(c)).ToArray(), Gold, 3, true);
+            {
+                if (!home.Paths[lane].SequenceEqual(plan.Paths[lane]))
+                    s.DrawPolyline(plan.Paths[lane].Select(c => Point(c)).ToArray(), Gold, 3, true);
+                foreach (var cell in plan.Paths[lane])
+                {
+                    int count = towers.Count(tower => tower.Covers(cell.X, cell.Y));
+                    if (count > 0) Pad(s, cell, 0, count > 1 ? new("ffcd4575") : new("64febb46"), count > 1 ? Gold : Mint);
+                }
+            }
+            foreach (var army in plan.Sites.Values.Where(a => a.Def.Kind == Kind.Army && a.Active))
+                foreach (int lane in army.Nearest())
+                    s.Arrow(SiteCenter(army.Item, 0), Point(plan.Paths[lane][1]), Blue, 2);
+        }
         DrawForces(s);
         if (battle?.Territorial != false)
             for (int lane = 0; lane < 3; lane++) DrawBoundary(s, lane);
@@ -330,13 +344,20 @@ public partial class CityGame
             for (int side = 0; side < 2; side++)
                 for (int index = 0; index <= 1; index++)
                 {
-                    var a = Point(new Cell(1 + index, Terrain.Row(lane)), side);
+                    var layout = side == 0 ? future ?? home : rival;
+                    var cell = layout.Paths[lane][index];
+                    var a = Point(cell, side);
                     var fort = battle?.Forts[side][lane];
                     int max = index == 0 ? Battle.BastionHp : Battle.GateHp;
                     int hp = fort == null ? max : index == 0 ? fort.Hp : fort.Gate;
                     if (hp > 0)
                     {
-                        s.Icon(index == 0 ? "fort" : "gate", a.X, a.Y - 3, h * (index == 0 ? 1.5f : 1.08f), side);
+                        var above = new Cell(cell.X, cell.Y - 1);
+                        bool crowded = cell.Y == 0 || layout.Paths.Any(path => path.Contains(above)) ||
+                            layout.Sites.Values.Any(site => site.Cells.Contains(above));
+                        float size = index == 0 ? (crowded ? 1.06f : 1.45f) : 1.02f;
+                        s.Icon(index == 0 ? "fort" : "gate", a.X, a.Y - (crowded ? 0 : 3),
+                            Math.Min(h * size, Tile.X * 1.03f), side);
                         s.Bar(a.X, a.Y + h * .36f, Tile.X * .78f, 4, hp / (double)max, Team(side));
                     }
                     else s.Center(a.X, a.Y, "×", 24, Ink, true);

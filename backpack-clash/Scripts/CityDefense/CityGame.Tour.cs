@@ -62,8 +62,8 @@ public partial class CityGame
         (string Piece, int Turn, Cell Origin)? bend = null;
         foreach (var piece in City.Expansion)
             for (int r = 0; r < 4; r++)
-                for (int y = 0; y < 12; y++)
-                    for (int x = 1; x < 10; x++)
+                for (int y = 0; y < Terrain.Height; y++)
+                    for (int x = Terrain.HomeX; x < Terrain.RiverX - 1; x++)
                     {
                         var edit = City.Expand(piece, new(x, y), r);
                         if (!blocked && edit.Error.StartsWith("Blocks"))
@@ -76,16 +76,16 @@ public partial class CityGame
                             Check(before == City, "Illegal expansion changed the city");
                             Cancel(); blocked = true;
                         }
-                        if (bend == null && edit.Next is { } q && Terrain.Paths(q.Land).Any(path => path.Length > 11))
+                        if (bend == null && edit.Next is { } q && Terrain.Paths(q).Where((path, i) => path.Length > home.Paths[i].Length).Any())
                             bend = (piece, r, new(x, y));
                     }
-        Check(bend != null, "No bend");
+        Check(blocked && bend != null, "Need both a rejected and a longer road");
         var choice = bend!.Value;
         await HoldTerrain(choice.Piece, choice.Turn, choice.Origin);
         Check(future != null, "Missing preview");
         await Snap("expansion");
         Pointer(mouse, false); await Frame(4);
-        Check(City.Expansion.Length == 0 && City.Land.Count > Terrain.Start().Count, "Expansion");
+        Check(City.Expansion.Length == 0 && City.Land.Count > Opening.Default.Plots().Count, "Expansion");
         GD.Print($"Blocked road exercised: {blocked}");
     }
     async Task HoldTerrain(string piece, int r, Cell origin)
@@ -96,65 +96,118 @@ public partial class CityGame
         Pointer(Plot(origin.X + anchor.X, origin.Y + anchor.Y));
         await Frame();
     }
+    Button ShelfButton(string prefix) => shelf.GetChildren().OfType<VBoxContainer>()
+        .SelectMany(c => c.GetChildren()).OfType<Button>().Single(b => b.Text.StartsWith(prefix));
+    int OfferId(string key) => City.Shop.Single(o => o.Item.Key == key).Item.Id;
+    async Task PinOffer(int id)
+    {
+        var card = cards.First(a => a.Offer?.Item.Id == id).Card;
+        var point = Screen(card, new(card.W - 15, 16));
+        Pointer(point, true); Pointer(point, false);
+        await Frame(3);
+    }
+
     async Task PlayTour()
     {
         try
         {
             await Frame(6);
             await WindowSize(1280, 720);
+            Check(City.Items.Length == 0 && City.Gold == 60, "Empty opening");
             await Snap("opening");
-            await Drag(Plot(3, 3), Plot(Terrain.HomeX, 5));
-            Check(City.Find(1)!.Pos == new Cell(Terrain.HomeX, 5), "Barracks at rear edge");
-            await Drag(Plot(1, 8), Plot(Terrain.HomeX, 7));
-            Check(City.Find(2)!.Pos == new Cell(Terrain.HomeX, 7), "Market behind the bastion");
-            Pointer(default);
-            await Snap("rear");
-            Undo(); Undo(); await Frame(3);
-            Pointer(Plot(5, 4)); await Snap("coverage");
             var opponent = run.Rival.Source;
-            await Drag(CardCenter(7), Plot(2, 3));
-            Check(home.Sites[1].Health == 46, "Banner");
-            Pointer(Plot(2, 3)); await Snap("synergy");
-            await Drag(Plot(2, 3), Screen(reserve, reserve.Size / 2));
-            Check(City.Reserve.Single().Id == 7 && home.Sites[1].Health == 36, "Store");
-            await Drag(Screen(reserve, stored.Single().Rect.GetCenter()), Plot(2, 4));
-            Check(home.Sites[1].Health == 46, "Retrieve");
-            await Drag(CardCenter(13), Plot(5, 4));
-            Check(home.Sites[3].Reach == 480, "Engineer");
-            await Drag(Screen(map, Slot(City.Find(3)!, 0)), Screen(reserve, reserve.Size / 2));
-            Check(home.Sites[3].Reach == 330, "Unslot");
+            await PressButton(ShelfButton("Upgrades"));
+            int storedUpgrade = OfferId("engineer");
+            await Drag(CardCenter(storedUpgrade), Screen(reserve, reserve.Size / 2));
+            Check(City.Reserve.Single().Id == storedUpgrade && City.Gold == 56, "Buy for future use");
             Undo(); await Frame(3);
-            await Drag(Plot(5, 4), Plot(0, 6));
-            Check(City.Find(3)!.Pos == new Cell(0, 6), "Tower");
-            await WindowSize(1920, 1080);
-            Pointer(Plot(0, 6)); await Snap("engineer");
-            await Drag(Plot(3, 8), Plot(0, 5), 1);
-            // The tower at the rear initially prevents this rotation.
-            Check(City.Find(5)!.Turn == 0, "Overlap");
+            await PressButton(ShelfButton("Buildings"));
+            int army = OfferId("stable");
+            Pointer(CardCenter(army), true); Pointer(mouse, false);
+            await PressButton(ShelfButton("Upgrades"));
+            Check(held?.Id == army && City.Gold == 60, "Tab change cancelled or charged a purchase");
             Cancel();
-            await Drag(Plot(0, 6), Plot(5, 4));
-            await Drag(Plot(3, 8), Plot(0, 5), 1);
-            Check(home.Sites[5].Nearest().SequenceEqual(new[] { 1 }), "Reassignment");
-            Pointer(Plot(0, 6)); await Snap("army");
-            await Drag(CardCenter(11), Plot(5, 8), 1);
-            Check(City.Find(11) != null, "Market");
-            Apply(City.Pin(9)); Apply(City.Roll()); await Frame(3);
-            Check(City.Shop.Any(o => o.Pin && o.Item.Id == 9), "Pin");
-            Undo(); await Frame();
+            await PressButton(ShelfButton("Buildings"));
+            Pointer(Plot(-2, 4), true);
+            Rotate(); Pointer(Plot(4, 3));
+            Check(future != null, "Rotated roads");
+            await Snap("rotate");
+            Pointer(mouse, false); await Frame(3);
+            Check(City.Starting.Origin == new Cell(-1, 3) && City.Starting.Turn == 1, "Move and rotate");
+            Undo(); await Frame(3);
+            await Drag(Plot(1, 1), Plot(2, 2));
+            await Drag(Plot(6, 6), Plot(1, 5));
+            await Drag(Plot(1, 11), Plot(3, 10));
+            Check(City.Starting == new Opening(new(-2, 3), 0, new(2, 2), new(1, 5), new(3, 10)), "Three bastions");
+            Pointer(Plot(1, 5), true); Pointer(Plot(8, 6));
+            Check(preview is { Next: null }, "Too short");
+            await Snap("short");
+            Cancel(); Pointer(default);
+            int stable = OfferId("stable"), banner = OfferId("banner"), bolt = OfferId("bolt");
+            await Drag(CardCenter(stable), Plot(1, 3));
+            await Drag(CardCenter(banner), Plot(3, 3));
+            Check(home.Sites[stable].Health == 90, "Banner synergy");
+            await Drag(Plot(3, 3), Screen(reserve, reserve.Size / 2));
+            Check(City.Reserve.Single().Id == banner && home.Sites[stable].Health == 80, "Store");
+            await Drag(Screen(reserve, stored.Single().Rect.GetCenter()), Plot(3, 3));
+            Check(home.Sites[stable].Health == 90, "Retrieve");
+            await Drag(CardCenter(bolt), Plot(3, 4));
+            await Drag(CardCenter(OfferId("mortar")), Plot(-1, 4));
+            await Drag(CardCenter(OfferId("mine")), Plot(1, 8));
+            var upgradeStock = City.Offers(Shelf.Upgrades).ToArray();
+            int rack = OfferId("rack");
+            await PinOffer(rack);
+            await PressButton(ShelfButton("Reroll"));
+            Check(City.Shop.Single(o => o.Item.Id == rack).Pin && upgradeStock.SequenceEqual(City.Offers(Shelf.Upgrades)), "Building pin");
+            var stock = City.Offers(Shelf.Buildings).ToArray();
+            Pointer(default); await Snap("pinned");
+            await PressButton(ShelfButton("Upgrades"));
+            int engineer = OfferId("engineer");
+            Pointer(CardCenter(engineer)); await Snap("upgrades");
+            await Drag(CardCenter(engineer), Plot(4, 4));
+            Check(home.Sites[bolt].Reach == 630, "Engineer");
+            await Drag(Screen(map, Slot(City.Find(bolt)!, 0)), Screen(reserve, reserve.Size / 2));
+            Check(home.Sites[bolt].Reach == 480, "Unslot");
+            Undo(); await Frame(3);
+            int armor = OfferId("armor");
+            await PinOffer(armor);
+            await PressButton(ShelfButton("Reroll"));
+            Check(City.Shop.Single(o => o.Item.Id == armor).Pin && stock.SequenceEqual(City.Offers(Shelf.Buildings)), "Upgrade pin");
+            await Drag(CardCenter(armor), Plot(1, 3));
+            Check(home.Sites[stable].Armor == 3 && City.Gold == 8, "Armor and prices");
+            await PressButton(ShelfButton("Buildings"));
             run = saves.Load()!;
             Check(run.Rival.Source == opponent, "Frozen preparation");
+            Pointer(Plot(2, 2), true); Pointer(Plot(1, 2));
+            Check(future != null && future.Paths.Take(2).All(path =>
+                future.Sites.Values.Count(t => t.Def.Kind == Kind.Tower && t.Covers(path[0].X, path[0].Y)) >= 2), "Overlapping bastion coverage");
+            await Snap("coverage");
+            Pointer(mouse, false); await Frame(4);
             Pointer(default);
+            var paid = City;
+            await PressButton(top.GetChildren().OfType<Button>().Single(b => b.Text == "Reset layout"));
+            await Drag(Plot(-2, 6), Plot(2, 3), 1);
+            Check(City.Starting.Turn == 1 && City.Gold == paid.Gold && City.Gear(stable)?.Id == armor &&
+                City.Gear(bolt)?.Id == engineer && City.Items.Length == paid.Items.Length, "Carried inventory");
+            await Snap("carried");
+            Undo(); Undo(); await Frame(4);
+            Check(City == paid, "Undo carried city");
+            Pointer(default);
+            await WindowSize(1920, 1080); await Snap("purchases");
             await WindowSize(2560, 1440); await Snap("large");
             await WindowSize(2560, 1080); await Snap("wide");
             await WindowSize(1024, 768); await Snap("narrow");
             await WindowSize(1280, 720); await PressButton(fight);
-            Check(Playing, "Fight button");
+            Check(Playing && !City.CanDesign, "Fight button");
             for (int i = 0; i < 310; i++) battle!.Step();
             run = run with { Tick = battle!.Tick }; Save();
             run = saves.Load()!; battle = run.Recover();
             Check(battle.Tick == 310, "Recovered tick");
             Speed(); Pause(); await Frame(); Pause(); await Frame();
-            await Snap("battle");
+            Pointer(default); await Snap("battle");
+            Pointer(Screen(map, Badge(1))); await Snap("lane-detail");
+            Pointer(Screen(map, new(250, 16))); await Snap("score-detail");
+            Pointer(default);
             await WindowSize(1920, 1080); await Snap("battle-hd");
             await WindowSize(1024, 768); await Snap("combat-narrow");
             await WindowSize(1280, 720);
@@ -163,13 +216,13 @@ public partial class CityGame
             Replay(); Finish();
             Check(battle!.Result == result && run.History.Length == 1, "Replay mismatch");
             await PressButton(top.GetChildren().OfType<Button>().Single(b => b.Text == "Continue"));
-            Check(Planning, "Continue button");
+            Check(Planning && !City.CanDesign, "Continue button");
             await Snap("round2");
             await ExpandRoad();
             while (true)
             {
                 Check(!run.History.Any(h => h.Source == run.Rival.Source), "Repeat opponent");
-                Apply(new Edit(Planner.Prepare(City, Strategy.Economic)));
+                Apply(new Edit(Planner.Prepare(City, Strategy.Mixed)));
                 Pointer(default);
                 await Frame(4);
                 if (City.Round == 3) await Snap("developed");
@@ -183,135 +236,36 @@ public partial class CityGame
             GD.Print($"A6 completed {run.City.Wins}–{run.City.Losses}");
             Continue(); await Frame(4);
             Check(Planning && City.Round == 1, "New campaign");
-            await Showcase(Strategy.Offensive);
-            await Showcase(Strategy.Economic);
-            await EquipmentRoute();
-            await FrontlineRoute();
+            foreach (var style in new[] { Strategy.Offensive, Strategy.Defensive, Strategy.Economic, Strategy.Turtle })
+            {
+                run = Campaign.Start(42, "tourLayout", library);
+                Apply(new Edit(Planner.Prepare(City, style)));
+                await Snap(style.ToString().ToLowerInvariant());
+            }
+            await Duel("Stonebank 15", "Redvale 6", 0, 1, "hold");
+            await Duel("Redvale 26", "Ironwood 52", 3, 0, "conquest");
+            await Duel("Ironwood 7", "Ironwood 2", 0, 2, "territory-win");
             GetTree().Quit();
         }
         catch (Exception e) { GD.PrintErr(e); GetTree().Quit(1); }
     }
 
-    async Task EquipmentRoute()
+    async Task Duel(string player, string enemy, int wins, int losses, string name)
     {
-        for (uint seed = 1; seed < 80; seed++)
-        {
-            run = Campaign.Start(seed, "gearTest", library);
-            if (!City.Shop.Any(o => o.Item.Key == "armor")) continue;
-            battle = null;
-            Refresh();
-            await Frame(4);
-            var armor = City.Shop.First(o => o.Item.Key == "armor");
-            Pointer(CardCenter(armor.Item.Id), true);
-            Pointer(Plot(4, 3)); await Snap("equipment");
-            Pointer(mouse, false); await Frame(3);
-            Check(home.Sites[1].Armor == 3, "Heavy Armor");
-            await Drag(Screen(map, Slot(City.Find(1)!, 0)), Plot(3, 8));
-            Check(home.Sites[1].Armor == 0 && home.Sites[5].Armor == 3, "Reassignment");
-            GD.Print($"A6 equipment on seed {seed}");
-            return;
-        }
-        throw new InvalidOperationException("No armor");
-    }
-
-    async Task FrontlineRoute()
-    {
-        Recording Starter(string name) => library.Entries.Single(x => !x.Local && x.Name == name &&
-            x.City.Round == 3 && x.City.Wins == 0);
-        void Duel(City city, Recording opponent)
-        {
-            saves = new(new Simulation.Saves.MemoryRunSaveStore(),
-                new Library(new Simulation.Snapshot.MemorySnapshotStore()));
-            run = new Campaign("duel" + opponent.Source, city, opponent, []);
-            battle = null;
-            Refresh();
-            Fight();
-            Pointer(default);
-        }
-        void Until(int tick)
-        {
-            while (Playing && battle!.Tick < tick) battle.Step();
-        }
-
-        await WindowSize(1280, 720);
-        var army = Starter("Redvale 1").City;
-        Duel(army, Starter("Goldleaf 3"));
-        await Snap("neutral");
-        Until(210);
-        Check(battle!.Fronts.Count(f => f.Income(0) > 1) >= 2, "Two advances");
-        await Snap("advance");
-        Until(330);
-        Check(battle.Fronts.Any(f => f.Income(0) > 1) && battle.Fronts.Any(f => f.Income(1) > 1), "Split pressure");
-        await Snap("split");
-        Pointer(Screen(map, Badge(1)));
-        await Snap("lane-detail");
-        await WindowSize(1920, 1080);
-        Duel(army, Starter("Goldleaf 27"));
-        Until(180);
-        Check(Math.Abs(battle.Point(1, battle.Fronts[1].Distance).Y - Terrain.Row(1)) > .8, "Curved front");
-        await Snap("curve");
-
-        Duel(Starter("Redvale 17").City, Starter("Goldleaf 27"));
-        while (Playing && battle.Forts[1].All(f => f.Hp > 0)) battle.Step();
-        Check(Playing && battle.Fronts.Any(f => f.Control(0) == 1), "Held capture");
-        await Snap("captured");
+        Recording Starter(string label) => library.Entries.Single(x => !x.Local && x.Name == label &&
+            x.City.Wins == wins && x.City.Losses == losses);
+        saves = new(new Simulation.Saves.MemoryRunSaveStore(), new Library(new Simulation.Snapshot.MemorySnapshotStore()));
+        run = new Campaign("duel" + name.Replace("-", ""), Starter(player).City, Starter(enemy), []);
+        battle = null; Refresh(); Fight();
+        await Snap(name + "-start");
+        while (Playing && battle!.Tick < 320) battle.Step();
+        await Snap(name + "-front");
         Finish();
-        var r = run.Result!;
-        Check(!r.Conquest && r.Outcome == 1 && r.Home.BasePoints < r.Away.BasePoints && r.DecidedByControl, "Timeout reversal");
-        await Snap("territory-win");
-        Pointer(Screen(map, new(250, 16)));
-        await Snap("score-detail");
-
-        // Deliberately extreme legal footprints to demonstrate conquest against a richer city.
-        var attackers = new City(42) { Items = [new(1, "barracks", 9, new(1, 3))], Next = 2 };
-        var merchants = new City(43)
-        {
-            Items = [new(1, "market", 8, new(1, 3)), new(2, "market", 8, new(3, 3)),
-                new(3, "market", 8, new(1, 8)), new(4, "market", 8, new(3, 8)),
-                new(5, "market", 8, new(-2, 4)), new(6, "market", 8, new(-2, 7)),
-                new(7, "work", 5, new(0, 4), 1), new(8, "work", 5, new(0, 7), 1),
-                .. Enumerable.Range(1, 6).Select(i => new Item(8 + i, "merchant", 4, Host: i))],
-            Next = 15
-        };
-        await WindowSize(1280, 720);
-        Duel(attackers, new("merchants", "Merchants", merchants));
-        Finish();
-        r = run.Result!;
-        Check(r.Conquest && r.Outcome == 1 && r.Home.Total < r.Away.Total, "Conquest overrides points");
-        await Snap("override");
-    }
-
-    async Task Showcase(Strategy style)
-    {
-        library = new(new Simulation.Snapshot.MemorySnapshotStore(), ProjectSettings.GlobalizePath("res://../" + Library.Pack));
-        saves = new(new Simulation.Saves.MemoryRunSaveStore(), library);
-        uint seed = style == Strategy.Offensive ? 178u : 170u;
-        run = Campaign.Start(seed, "tour" + seed, library);
-        battle = null;
-        Refresh();
-        await WindowSize(1920, 1080);
-        bool seen = false;
-        while (true)
-        {
-            Apply(new Edit(Planner.Prepare(City, style)));
-            Pointer(default);
-            await Frame(3);
-            Fight();
-            await Frame(3);
-            for (int i = 0; i < 310 && Playing; i++) battle!.Step();
-            if (City.Round == 3 && style == Strategy.Offensive) await Snap("fronts");
-            if (Playing) Finish(); else Settle();
-            var report = run.Result!;
-            GD.Print($"{style} {City.Round} vs {run.Rival.Name} {report.Tick} ticks {report.Home} vs {report.Away}");
-            if (report.Outcome == 1 && (style == Strategy.Offensive ? report.Conquest : report.Home.Bastions < report.Away.Bastions))
-            {
-                seen = true;
-                await Snap(style == Strategy.Offensive ? "conquest" : "comeback");
-            }
-            if (run.City.Over) break;
-            Continue(); await Frame(3);
-        }
-        Check(seen && run.City.Wins == 5, "Expected victory route");
-        GD.Print($"A6 completed {style} {run.City.Wins}–{run.City.Losses}");
+        var report = run.Result!;
+        Check(report.Outcome == 1 && report.Conquest == (name == "conquest"), "Duel outcome");
+        if (name == "hold") Check(report.Home.Economy > report.Away.Economy && report.Home.Territory < report.Away.Territory, "Economic defense");
+        if (name == "territory-win") Check(report.DecidedByControl, "Control reversal");
+        GD.Print($"{player} vs {enemy}: {report}");
+        await Snap(name);
     }
 }

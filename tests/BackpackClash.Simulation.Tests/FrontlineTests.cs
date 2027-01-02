@@ -69,7 +69,7 @@ public class FrontlineTests
     [Fact]
     public void UnequalRoadsMirrorAtTheMidBridgeNotHalfTheJoinedLength()
     {
-        var straight = new City(1) { Expansion = ["xxx"] };
+        var straight = new City(1) { Starting = Opening.Classic, Expansion = ["xxx"] };
         var bent = straight.Expand("xxx", new(3, 2), 0).Require();
         var a = new Battle(straight, bent);
         var b = new Battle(bent, straight);
@@ -144,8 +144,8 @@ public class FrontlineTests
     {
         var lib = new Library(new MemorySnapshotStore(), Path.Combine(G07TestSupport.RepoRoot, Library.Pack));
         City Starter(string name) => lib.Entries.Single(x => x.Name == name && x.City is { Wins: 0, Losses: 2 }).City;
-        var a = Starter("Redvale 17");
-        var b = Starter("Goldleaf 27");
+        var a = Starter("Ironwood 7");
+        var b = Starter("Ironwood 2");
         var now = new Battle(a, b).Finish();
         var before = new Battle(a, b, false).Finish();
         Assert.Equal(Battle.Limit, now.Tick);
@@ -163,9 +163,10 @@ public class FrontlineTests
     [Fact]
     public void ConquestWhileBehindOnPointsStopsIncomeAndKeepsTheLastCompleteSecond()
     {
-        var attackers = new City(42) { Items = [new(1, "barracks", 9, new(1, 3))], Next = 2 };
+        var attackers = new City(42) { Starting = Opening.Classic, Items = [new(1, "barracks", 9, new(1, 3))], Next = 2 };
         var merchants = new City(43)
         {
+            Starting = Opening.Classic,
             Items = [new(1, "market", 8, new(1, 3)), new(2, "market", 8, new(3, 3)),
                 new(3, "market", 8, new(1, 8)), new(4, "market", 8, new(3, 8)),
                 new(5, "market", 8, new(-2, 4)), new(6, "market", 8, new(-2, 7)),
@@ -188,12 +189,14 @@ public class FrontlineTests
         var files = new MemoryRunSaveStore();
         var library = new Library(new MemorySnapshotStore());
         var saves = new Checkpoint(files, library);
-        var a = new City(1) { Items = [new(1, "barracks", 9, new(1, 3))], Next = 2 };
+        var a = new City(1) { Items = [new(1, "barracks", 9, new(1, 3))], Next = 3 };
         var run = new Campaign("player", a, new("opponent", "Other", new(2)), []).Commit();
         var old = new Battle(run.Player!.City, run.Rival.City, false);
         old.Finish();
         var settled = run.Settle(old);
-        files.Replace(SaveFile.Active, Library.Wrap(settled).Replace(Library.Rules, Library.WideRules));
+        files.Replace(SaveFile.Active, Library.Wrap(settled).Replace(Library.Rules, "city-defense:v6.2:obsolete"));
+        Assert.Throws<InvalidDataException>(() => saves.Load());
+        files.Replace(SaveFile.Active, Library.Wrap(settled));
         var archived = saves.Load()!;
         Assert.False(archived.Result!.Territorial);
         Assert.Equal(old.Result, archived.Replay().Finish());

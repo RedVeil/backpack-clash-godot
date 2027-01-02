@@ -13,7 +13,11 @@ public record Item(int Id, string Key, int Paid, Cell? Pos = null, int Turn = 0,
     [JsonIgnore] public int Sell => Paid / 2;
 }
 
-public record Offer(Item Item, bool Free, bool Pin = false);
+public enum Shelf { Buildings, Upgrades }
+public record Offer(Item Item, int Slot, bool Pin = false)
+{
+    [JsonIgnore] public Shelf Category => Item.Def.Kind == Kind.Upgrade ? Shelf.Upgrades : Shelf.Buildings;
+}
 public record Edit(City? Next, string Error = "")
 {
     public City Require() => Next ?? throw new InvalidOperationException(Error);
@@ -26,9 +30,15 @@ public record City(uint Seed)
     public int Wins { get; init; }
     public int Losses { get; init; }
     public int Gold { get; init; } = Book.Budget;
-    public int Rolls { get; init; }
+    public int BuildingRolls { get; init; }
+    public int UpgradeRolls { get; init; }
+    // Disjoint IDs keep even interleaved redraws identical.
+    public int NextUpgrade { get; init; } = 2;
     public int Next { get; init; } = 1;
-    public HashSet<Cell> Land { get; init; } = Terrain.Start();
+    public Opening Starting { get; init; } = Opening.Default;
+    public bool Locked { get; init; }
+    [JsonIgnore] public bool CanDesign => Round == 1 && !Locked;
+    public HashSet<Cell> Land { get; init; } = Opening.Default.Plots();
     public Item[] Items { get; init; } = [];
     public Offer[] Shop { get; init; } = [];
     public string[] Expansion { get; init; } = [];
@@ -40,36 +50,51 @@ public record City(uint Seed)
     public Item? Gear(int id) => Items.FirstOrDefault(i => i.Host == id);
     public Item? At(Cell c) => Active.FirstOrDefault(i => i.Cells.Contains(c));
     public Mulberry32Rng Stream(string name) =>
-        new Mulberry32Rng(Mulberry32Rng.FormatSeed(Seed)).Derive($"city6:{Round}:{name}");
-    public static City Start(uint seed) => new City(seed)
-    {
-        Next = 6,
-        Items = [new(1,"barracks",9,new(3,3)),new(2,"market",8,new(1,8)),new(3,"watch",6,new(5,4)),
-                 new(4,"farm",6,new(3,9)),new(5,"range",10,new(3,8))]
-    }.Refresh(true);
+        new Mulberry32Rng(Mulberry32Rng.FormatSeed(Seed)).Derive($"city62:{Round}:{name}");
+    public static City Start(uint seed) => new City(seed).Refresh(Shelf.Buildings).Refresh(Shelf.Upgrades);
 
-    City Refresh(bool newRound)
+    public Edit Design(Opening opening)
     {
-        var rng = Stream($"shop:{Rolls}");
-        List<Offer> shop = Shop.Where(o => o.Pin || !newRound && o.Free).ToList();
-        int id = Next;
-        void Draw(Kind kind, bool free)
+        if (!CanDesign) return new(null, "The starting layout is locked after deployment.");
+        if (Terrain.ValidateOpening(opening, out var land) is { } error) return new(null, error);
+        return new(this with
         {
-            var pool = Book.All.Where(d => d.Kind == kind && !shop.Any(o => o.Item.Key == d.Key)).ToArray();
-            if (pool.Length == 0) pool = Book.All.Where(d => d.Kind == kind).ToArray();
-            var d = pool[rng.NextUint32() % pool.Length];
-            shop.Add(new(new(id++, d.Key, free ? 0 : d.Cost), free));
-        }
-        Kind[] mix = [Army, Tower, Economy, Support, Upgrade, Army, Tower, Support, Upgrade, Economy];
-        if (newRound)
+            Starting = opening, Land = land,
+            Items = Items.Select(item => Starting.Carry(item, opening)).ToArray()
+        });
+    }
+
+    public static int Capacity(Shelf shelf) => shelf == Shelf.Buildings ? 6 : 4;
+    public static int Price(Shelf shelf) => shelf == Shelf.Buildings ? Book.BuildingRoll : Book.UpgradeRoll;
+    public IEnumerable<Offer> Offers(Shelf shelf) => Shop.Where(o => o.Category == shelf);
+    City Refresh(Shelf shelf)
+    {
+        bool gear = shelf == Shelf.Upgrades;
+        int rolls = gear ? UpgradeRolls : BuildingRolls;
+        int id = gear ? NextUpgrade : Next;
+        var rng = Stream($"{shelf}:{rolls}");
+        List<Offer> stock = Offers(shelf).Where(o => o.Pin).ToList();
+        bool opening = Round == 1 && rolls == 0;
+        Kind[] mix = [Army, Tower, Economy, Support];
+        for (int slot = 0; slot < Capacity(shelf); slot++)
         {
-            Draw(mix[rng.NextUint32() % 3], true);
-            Draw(Support, true);
-            Draw(Upgrade, true);
+            if (stock.Any(o => o.Slot == slot)) continue;
+            var available = Book.All.Where(d => (d.Kind == Upgrade) == gear && stock.All(o => o.Item.Key != d.Key));
+            if (!gear && stock.Count < mix.Length)
+            {
+                var wanted = mix.First(k => stock.All(o => o.Item.Def.Kind != k));
+                available = available.Where(d => d.Kind == wanted && (!opening || d.Key != "siege"));
+            }
+            var pool = available.ToArray();
+            var design = pool[rng.NextUint32() % pool.Length];
+            stock.Add(new(new(id, design.Key, design.Cost), slot));
+            id += 2;
         }
-        int count = shop.Count(o => !o.Free);
-        for (int i = count; i < 6; i++) Draw(i < 5 ? mix[i] : mix[rng.NextUint32() % mix.Length], false);
-        return this with { Next = id, Shop = [.. shop] };
+        return this with
+        {
+            Next = gear ? Next : id, NextUpgrade = gear ? id : NextUpgrade,
+            Shop = Shop.Where(o => o.Category != shelf).Concat(stock).OrderBy(o => o.Category).ThenBy(o => o.Slot).ToArray()
+        };
     }
 
     public Edit Buy(int id)
@@ -79,19 +104,25 @@ public record City(uint Seed)
         if (o.Item.Paid > Gold) return new(null, $"Need {o.Item.Paid - Gold} more gold.");
         return new(this with
         {
-            Gold = Gold - o.Item.Paid,
-            Items = [.. Items, o.Item],
-            Shop = Shop.Where(x => x != o && !(o.Free && x.Free)).ToArray()
+            Gold = Gold - o.Item.Paid, Items = [.. Items, o.Item],
+            Shop = Shop.Where(x => x != o).ToArray()
         });
     }
 
-    public Edit Pin(int id) => Shop.Any(o => !o.Free && o.Item.Id == id)
+    public Edit Pin(int id) => Shop.Any(o => o.Item.Id == id)
         ? new(this with { Shop = Shop.Select(o => o.Item.Id == id ? o with { Pin = !o.Pin } : o).ToArray() })
-        : new(null, "Only paid offers can be pinned.");
+        : new(null, "Offer taken.");
 
-    public Edit Roll() => Gold < Book.Reroll ? new(null, "Need 3 gold to reroll.") :
-        Shop.Count(o => o.Pin) == 6 ? new(null, "Unpin an offer first.") :
-        new((this with { Gold = Gold - Book.Reroll, Rolls = Rolls + 1 }).Refresh(false));
+    public Edit Roll(Shelf shelf)
+    {
+        int price = Price(shelf);
+        if (Gold < price) return new(null, $"Need {price} gold to reroll.");
+        if (Offers(shelf).Count(o => o.Pin) == Capacity(shelf)) return new(null, "Unpin an offer first.");
+        var paid = this with { Gold = Gold - price };
+        var next = shelf == Shelf.Buildings ? paid with { BuildingRolls = BuildingRolls + 1 }
+            : paid with { UpgradeRolls = UpgradeRolls + 1 };
+        return new(next.Refresh(shelf));
+    }
 
     Edit Replace(Item item) => new(this with { Items = Items.Select(i => i.Id == item.Id ? item : i).ToArray() });
     public Edit Place(int id, Cell pos, int turn)
@@ -120,7 +151,7 @@ public record City(uint Seed)
     public Edit Expand(string shape, Cell pos, int turn)
     {
         if (!Expansion.Contains(shape) || turn is < 0 or > 3) return new(null, "Choose a terrain piece.");
-        string? error = Terrain.Check(Land, Shapes.At(shape, turn, pos), out var land);
+        string? error = Terrain.Check(this, Shapes.At(shape, turn, pos), out var land);
         return error != null ? new(null, error) : new(this with { Land = land, Expansion = [] });
     }
     internal City Advance(int outcome, int purse)
@@ -128,7 +159,7 @@ public record City(uint Seed)
         var p = outcome == 1 ? this with { Wins = Wins + 1 } : this with { Losses = Losses + 1 };
         if (p.Over) return p;
         var rng = p.Stream("land");
-        var shapes = Terrain.Pieces.OrderBy(_ => rng.NextUint32()).Where(s => Terrain.Fits(Land, s).Any()).Take(3).ToArray();
-        return (p with { Gold = Gold + Book.Stipend + purse, Expansion = shapes }).Refresh(true);
+        var shapes = Terrain.Pieces.OrderBy(_ => rng.NextUint32()).Where(s => Terrain.Fits(this, s).Any()).Take(3).ToArray();
+        return (p with { Gold = Gold + Book.Stipend + purse, Expansion = shapes }).Refresh(Shelf.Buildings).Refresh(Shelf.Upgrades);
     }
 }

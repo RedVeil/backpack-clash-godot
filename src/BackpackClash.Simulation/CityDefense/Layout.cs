@@ -46,7 +46,7 @@ public sealed class Layout
 
     public Layout(City city)
     {
-        Paths = Terrain.Paths(city.Land);
+        Paths = Terrain.Paths(city);
         foreach (var item in city.Active)
         {
             var d = item.Def;

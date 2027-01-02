@@ -22,7 +22,7 @@ public record Design(string Key, string Name, Kind Kind, int Cost, string Shape,
 
 public static class Book
 {
-    public const int Reroll = 3, Stipend = 14, Budget = 18;
+    public const int BuildingRoll = 3, UpgradeRoll = 3, Stipend = 14, Budget = 60;
     public static readonly Design Militia = new("guard", "Militia", Army, 0, "x", "Bastion guard", 55, 1, 21, 5, 65, 12);
     public static readonly Design[] All =
     [

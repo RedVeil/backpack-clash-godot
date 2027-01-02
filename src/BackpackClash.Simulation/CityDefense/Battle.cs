@@ -4,6 +4,12 @@ using static BackpackClash.Simulation.CityDefense.Kind;
 
 namespace BackpackClash.Simulation.CityDefense;
 
+public sealed record BattleRules(int TowerPercent = 100, bool Contest = false)
+{
+    public static readonly BattleRules Default = new(115);
+    public int TowerHit(int hit) => (hit * TowerPercent + 50) / 100;
+}
+
 public sealed class Fort
 {
     public int Gate = Battle.GateHp, Hp = Battle.BastionHp, Sent;
@@ -56,6 +62,8 @@ public sealed class Battle
     public readonly Frontline[] Fronts = new Frontline[3];
     public bool Territorial { get; }
     public readonly Layout[] Layouts;
+    public readonly int[] TowerDamage = new int[2];
+    readonly BattleRules rules;
     public City Home { get; }
     public City Away { get; }
     public readonly Fort[][] Forts = [[new(), new(), new()], [new(), new(), new()]];
@@ -67,10 +75,11 @@ public sealed class Battle
     public int Tick { get; private set; }
     public Report? Result { get; private set; }
 
-    public Battle(City home, City away) : this(home, away, true) { }
+    public Battle(City home, City away, BattleRules? settings = null) : this(home, away, true, settings) { }
 
-    internal Battle(City home, City away, bool territorial)
+    internal Battle(City home, City away, bool territorial, BattleRules? settings = null)
     {
+        rules = settings ?? BattleRules.Default;
         Territorial = territorial;
         Home = home; Away = away;
         Layouts = [new(home), new(away)];
@@ -79,6 +88,16 @@ public sealed class Battle
             Roads[l] = [.. Layouts[0].Paths[l], .. Layouts[1].Paths[l].Reverse().Select(c => Terrain.World(1, c))];
             int bridge = Layouts[0].Paths[l].Length * 100 - 50;
             Fronts[l] = new(bridge, Length(l) - bridge);
+            if (rules.Contest)
+            {
+                int lane = l;
+                Fronts[l].Protected = (side, distance) =>
+                {
+                    var (x, y) = Point(lane, side == 0 ? distance : Length(lane) - distance);
+                    if (side == 0) x = 2 * Terrain.RiverX - 1 - x;
+                    return Layouts[1 - side].Sites.Values.Any(t => t.Active && t.Def.Kind == Tower && t.Covers(x, y));
+                };
+            }
             for (int s = 0; s < 2; s++) Spawn(s, l, null);
         }
     }
@@ -137,7 +156,10 @@ public sealed class Battle
     }
     void Strike(Soldier target, int hit, Site? source)
     {
-        target.Damage += Math.Max(1, hit - (target.Origin?.Armor ?? 0));
+        bool tower = source?.Def.Kind == Tower;
+        int damage = Math.Max(1, (tower ? rules.TowerHit(hit) : hit) - (target.Origin?.Armor ?? 0));
+        if (tower) TowerDamage[1 - target.Side] += Math.Clamp(target.Hp - target.Damage, 0, damage);
+        target.Damage += damage;
         if (source?.Poison == true) target.Poison = Tick + 30;
         if (source?.Slow == true) target.Slow = Tick + 20;
         if (source?.Burn == true) target.Burn = Tick + 20;

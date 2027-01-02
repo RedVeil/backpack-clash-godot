@@ -15,7 +15,8 @@ public sealed class Frontline(int homeLength, int awayLength)
     public decimal Earned(int side) => earned[side];
 
     // A lone leader cannot claim ground. No sorting or changes to the combat list.
-    static decimal Supported(List<Soldier> troops, int side, int own, int enemy)
+    internal Func<int, int, bool>? Protected { get; set; }
+    decimal Supported(List<Soldier> troops, int side, int own, int enemy)
     {
         int first = own, second = own;
         foreach (var u in troops)
@@ -24,7 +25,13 @@ public sealed class Frontline(int homeLength, int awayLength)
             second = Math.Min(first, u.Distance);
             first = Math.Max(first, u.Distance);
         }
-        return decimal.Round(Math.Min(1, (second - own) / (decimal)enemy), 4);
+        decimal pressure = decimal.Round(Math.Min(1, (second - own) / (decimal)enemy), 4);
+        // Experimental only. Halve pressure at a protected front unless a third
+        // live invader reinforces the pair within one tile. Coverage is binary.
+        if (pressure > 0 && Protected?.Invoke(side, second) == true &&
+            troops.Count(t => t.Side == side && t.Hp > 0 && t.Distance > own && t.Distance >= second - 100) < 3)
+            return pressure / 2;
+        return pressure;
     }
 
     internal void Update(List<Soldier> troops, bool homeAlive, bool awayAlive, int tick)

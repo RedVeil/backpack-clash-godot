@@ -9,11 +9,11 @@ public partial class CityGame
 {
     Cell Cursor => CellAt(Local(map));
     Cell Origin => new(Cursor.X - anchor.X, Cursor.Y - anchor.Y);
-    string Footprint => shape ?? held!.Def.Shape;
+    string Footprint => movingFort >= 0 ? "xx" : shape ?? held!.Def.Shape;
     bool Equipment => held?.Def.Kind == Kind.Upgrade;
     void Cancel()
     {
-        held = null; pending = null; shape = null; future = null; preview = null;
+        movingFort = -1; held = null; pending = null; shape = null; future = null; preview = null;
         pressed = false; anchor = default; turn = 0;
     }
     void Pick(Item? item, City? purchase = null, string? expansion = null)
@@ -29,9 +29,18 @@ public partial class CityGame
         pressed = true; down = mouse;
         Preview();
     }
+    void PickLand()
+    {
+        Pick(null, expansion: Terrain.Island);
+        turn = City.Starting.Turn;
+        var origin = City.Starting.Origin;
+        anchor = Over(map) ? new(Cursor.X - origin.X, Cursor.Y - origin.Y) :
+            Shapes.Tiles(Footprint, turn).MinBy(c => Terrain.Distance(c, new(3, 3)));
+        Preview(); Redraw();
+    }
     void Rotate()
     {
-        if (!Holding || Equipment) { Note("Pick up a building or terrain piece to rotate it."); return; }
+        if (!Holding || Equipment || movingFort >= 0) { Note("Pick up a building or terrain piece to rotate it."); return; }
         int bottom = Shapes.Tiles(Footprint, turn).Max(c => c.Y);
         anchor = new(bottom - anchor.Y, anchor.X);
         turn = (turn + 1) % 4;
@@ -54,7 +63,9 @@ public partial class CityGame
     {
         preview = null; future = null;
         if (!Holding || !Over(map)) return;
-        preview = shape != null ? City.Expand(shape, Origin, turn) :
+        preview = movingFort >= 0 ? City.Design(City.Starting.Move(movingFort, Origin)) :
+            MovingLand ? City.Design(City.Starting with { Origin = Origin, Turn = turn }) :
+            shape != null ? City.Expand(shape, Origin, turn) :
             Equipment ? pending!.Attach(held!.Id, City.At(Cursor)?.Id ?? 0) : pending!.Place(held!.Id, Origin, turn);
         if (preview.Next != null) future = new(preview.Next);
     }
@@ -89,7 +100,7 @@ public partial class CityGame
         {
             if (!Over(card)) continue;
             if (offer == null) Pick(null, expansion: piece);
-            else if (!offer.Free && Local(card).X >= card.W - 34 && Local(card).Y < 34) Apply(City.Pin(offer.Item.Id));
+            else if (Local(card).X >= card.W - 34 && Local(card).Y < 34) Apply(City.Pin(offer.Item.Id));
             else
             {
                 var buy = City.Buy(offer.Item.Id);
@@ -108,7 +119,22 @@ public partial class CityGame
         if (!Over(map)) return;
         if (Holding) { Drop(); return; }
         var site = Inspect(out int side);
-        if (site == null || side != 0) return;
+        if (side != 0) return;
+        if (City.CanDesign && site == null)
+        {
+            if (City.Land.Contains(Cursor)) { PickLand(); return; }
+            for (int lane = 0; lane < 3; lane++)
+            {
+                var fort = City.Starting.Fort(lane);
+                if (Cursor != fort && Cursor != City.Starting.Gate(lane)) continue;
+                Cancel(); notice = "";
+                movingFort = lane;
+                anchor = new(Cursor.X - fort.X, 0);
+                pressed = true; down = mouse;
+                Preview(); return;
+            }
+        }
+        if (site == null) return;
         Pick(Socket(site, side) && City.Gear(site.Id) is { } gear ? gear : site);
     }
 
