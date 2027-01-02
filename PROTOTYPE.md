@@ -1,10 +1,12 @@
-# Current build — Prototype A6
+# Current build — Prototype A6.1
 
 **[Launch Inventory City and Three-Lane Tower Defense](docs/prototype-a6/README.md)** · [Catalogue](docs/prototype-a6/CATALOGUE.md) · [Playtest and screenshots](docs/prototype-a6/PLAYTEST.md)
 
 Open `backpack-clash/project.godot` in Godot 4.6 .NET and press F5. Build on the blue half, inspect the red city, and watch both armies use the roads you shape. The [3 × 5 building area behind the center bastion](docs/prototype-a6/screenshots/rear.png) has room for a Barracks and Market together. Take two bastions or lead on points after 90 seconds. Win five times before losing three lives. A6 uses its own offline saves and recordings under `user://prototype-a/v6`.
 
-![One connected city and battlefield](docs/prototype-a6/screenshots/opening.png)
+Advance two troops across a bridge to start earning control points. A captured lane pays 5 points per second for the rest of the battle. [How control works](docs/prototype-a6/README.md#frontline-control) · [Results across 256 fights](docs/prototype-a6/PLAYTEST.md#same-battles-at-four-rates)
+
+![Blue holds the center and south while red advances in the north](docs/prototype-a6/screenshots/split.png)
 
 # Historical build — Prototype A5
 

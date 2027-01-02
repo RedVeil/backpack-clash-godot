@@ -1,7 +1,7 @@
 using BackpackClash.Simulation.CityDefense;
 using BackpackClash.Simulation.Snapshot;
 
-League.Generate();
+if (args.Contains("--generate")) League.Generate();
 League.Compare();
 
 static class League
@@ -41,12 +41,27 @@ static class League
         Console.WriteLine($"{recordings.Count} recordings.");
     }
 
+    // Keep the actual pairings, fights and campaign progression fixed. Reprice
+    // only the accumulated territory on each report, never a conquest.
+    record Trial(Strategy Style, Report Result, int First)
+    {
+        public int Outcome(decimal rate)
+        {
+            decimal Value(Score s) => s.BasePoints + s.Territory * rate / Battle.MaxLanePointsPerSecond;
+            return Result.Conquest ? Result.Outcome : Value(Result.Home).CompareTo(Value(Result.Away));
+        }
+
+        public int EconomicSide => Result.Home.Economy.CompareTo(Result.Away.Economy);
+        public bool Pressure => !Result.Conquest && EconomicSide != 0 &&
+            EconomicSide == Result.Away.Territory.CompareTo(Result.Home.Territory);
+    }
+
     public static void Compare()
     {
         var library = new Library(new MemorySnapshotStore(), Library.Pack);
+        List<Trial> trials = [];
         foreach (var style in Styles)
         {
-            List<Report> results = [];
             int victories = 0;
             for (uint i = 0; i < 12; i++)
             {
@@ -55,14 +70,33 @@ static class League
                 {
                     run = (run with { City = Planner.Prepare(run.City, style) }).Commit();
                     var b = run.Recover();
-                    results.Add(b.Finish());
+                    while (b.Result == null && b.Open(0) && b.Open(1) && b.Open(2)) b.Step();
+                    int first = b.Score(0).Bastions.CompareTo(b.Score(1).Bastions);
+                    trials.Add(new(style, b.Finish(), first));
                     run = run.Settle(b);
                     if (run.City.Over) break;
                     run = run.Continue(library);
                 }
                 if (run.City.Wins == 5) victories++;
             }
-            Console.WriteLine($"{style}  battles {results.Count}, wins {results.Count(r => r.Outcome == 1)}, conquest wins {results.Count(r => r.Outcome == 1 && r.Conquest)}, timeouts {results.Count(r => !r.Conquest)}, draws {results.Count(r => r.Outcome == 0)}, mean {results.Average(r => r.Tick) / 10:F1}s, campaigns won {victories}, comeback {results.Count(r => r.Outcome == 1 && r.Home.Bastions < r.Away.Bastions)}");
+            var results = trials.Where(t => t.Style == style).Select(t => t.Result).ToList();
+            Console.WriteLine($"{style}  battles {results.Count}, wins {results.Count(r => r.Outcome == 1)}, conquest wins {results.Count(r => r.Outcome == 1 && r.Conquest)}, timeouts {results.Count(r => !r.Conquest)}, draws {results.Count(r => r.Outcome == 0)}, campaigns won {victories}, territory {results.Average(r => r.Home.Territory):F2}, economy {results.Average(r => r.Home.Economy):F2}");
+        }
+        var scores = trials.SelectMany(t => new[] { t.Result.Home, t.Result.Away }).ToArray();
+        var timeouts = trials.Where(t => !t.Result.Conquest).ToArray();
+        var pressure = trials.Where(t => t.Pressure).ToArray();
+        var captures = trials.Where(t => t.First != 0).ToArray();
+        var held = captures.Where(t => !t.Result.Conquest).ToArray();
+        Console.WriteLine($"{trials.Count} fights, {timeouts.Length} timeouts, mean per player {scores.Average(s => s.Territory):F2} territory, {scores.Average(s => s.Economy):F2} economy");
+        foreach (decimal rate in new[] { 0m, 2.5m, 5m, 10m })
+        {
+            int changed = timeouts.Count(t => t.Outcome(rate) != t.Outcome(0));
+            int draws = trials.Count(t => t.Outcome(rate) == 0);
+            Console.WriteLine($"Cap {rate}: changed {changed} ({(double)changed / timeouts.Length:P1}), draws {draws} ({(double)draws / trials.Count:P1}), " +
+                $"economy over pressure {pressure.Count(t => t.Outcome(rate) == t.EconomicSide)}/{pressure.Length}, " +
+                $"first capture wins {captures.Count(t => t.Outcome(rate) == t.First)}/{captures.Length}, " +
+                $"at timeout {held.Count(t => t.Outcome(rate) == t.First)}/{held.Length}, " +
+                $"style wins {string.Join("/", Styles.Select(s => trials.Count(t => t.Style == s && t.Outcome(rate) > 0)))}");
         }
     }
 }

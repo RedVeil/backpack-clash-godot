@@ -271,7 +271,16 @@ public class CityDefenseTests
             new(3, "market", 8, new(1, 8)), new(4, "market", 8, new(3, 8)), new(5, "farm", 6, new(0, 4), 1),
             new(6, "watch", 6, new(0, 7)), new(7, "watch", 6, new(0, 8)), new(8, "watch", 6, new(5, 9)));
         var attack = Setup(new Item(1, "barracks", 9, new(3, 3)));
-        var r = new Battle(p, attack).Finish();
+        // The original 80-point comeback now loses to territorial pressure.
+        Assert.Equal(1, new Battle(p, attack, false).Finish().Outcome);
+        var original = new Battle(p, attack).Finish();
+        Assert.Equal(-1, original.Outcome);
+        Assert.True(original.Home.Economy > original.Away.Economy);
+        Assert.True(original.Home.Territory < original.Away.Territory);
+        var merchants = p with { Items = [.. p.Items, new(9, "merchant", 4, Host: 1),
+            new(10, "merchant", 4, Host: 2), new(11, "merchant", 4, Host: 3)] };
+        var r = new Battle(merchants, attack).Finish();
+        Assert.True(r.Home.Territory < r.Away.Territory);
         Assert.Equal(2, r.Home.Bastions);
         Assert.Equal(3, r.Away.Bastions);
         Assert.Equal(Battle.Limit, r.Tick);

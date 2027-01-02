@@ -20,7 +20,7 @@ public partial class CityGame
         float mid = s.H / 2;
         s.Icon("fort", 32, mid, 41);
         s.Text(62, mid - 7, "Crownreach", 19, Milk, true);
-        s.Text(62, mid + 11, "PROTOTYPE  A6", 10, Dim, true);
+        s.Text(62, mid + 11, "PROTOTYPE  A6.1", 10, Dim, true);
         float w = (s.W - 198) / 5;
         void Metric(int i, string title, string value, Color color)
         {
@@ -39,6 +39,36 @@ public partial class CityGame
                 Playing ? $"{(Battle.Limit - battle.Tick + 9) / 10}s" : $"{battle.Tick / 10.0:0.#}s", Milk);
         else Metric(4, "NEXT ROUND", $"+{Book.Stipend}g + trade", Milk);
     }
+    static string Bastions(Score score) => score.Bastions == 1 ? "1 bastion" : $"{score.Bastions} bastions";
+
+    string Points(decimal value)
+    {
+        // Keep close finishes distinguishable even when the gap is a fraction of a point.
+        bool close = battle?.Result is { } r && Math.Abs(r.Home.Total - r.Away.Total) < 1;
+        return value.ToString(close ? "#,0.####" : "#,0.#");
+    }
+
+    Vector2 Badge(int lane)
+    {
+        var bridge = Bridge(lane);
+        float above = 0, below = 0;
+        // A road can turn immediately at either end of the crossing.
+        for (int side = 0; side < 2; side++)
+        {
+            var path = (side == 0 ? future ?? home : rival).Paths[lane];
+            foreach (var cell in path)
+            {
+                var offset = Point(cell, side) - bridge;
+                if (Math.Abs(offset.X) > 85 + Tile.X * .5f) continue;
+                above = Math.Max(above, -offset.Y);
+                below = Math.Max(below, offset.Y);
+            }
+        }
+        float gap = Tile.Y * .5f + 22;
+        bool under = above > below || bridge.Y - above - gap < MapHeader + 12;
+        return bridge + Vector2.Down * (under ? below + gap : -above - gap);
+    }
+
     void DrawStrip(Surface s, Layout plan)
     {
         s.Box(0, 0, s.W, MapHeader, new("142b36"));
@@ -55,24 +85,31 @@ public partial class CityGame
             {
                 float start = i * s.W / 2;
                 var score = battle.Score(i);
-                s.Text(start + 16, 16, (i == 0 ? "YOU   " : "RIVAL   ") + score.Total, 16, Team(i), true);
-                s.Text(start + 143, 16, $"{score.Bastions} bastions × 1000    {score.Gold} gold × 5    {score.Stone} stone × 3    {score.Food} food × 2", 13, Milk, false, s.W / 2 - 158);
+                float width = s.W / 2;
+                var accent = Team(i);
+                var income = battle.Fronts.Sum(f => f.Income(i));
+                string bonus = Playing ? $"  +{income:0.0}/s" : "";
+                s.Box(start, 0, 5, MapHeader, accent);
+                s.Text(start + 15, 16, (i == 0 ? "YOU   " : "RIVAL   ") + Points(score.Total), 16, accent, true, width * .24f);
+                s.Text(start + width * .27f, 16, $"{Bastions(score)}  {score.BastionPoints:N0}", 13, Milk, true, width * .21f);
+                s.Text(start + width * .50f, 16, $"Economy  {score.Economy:N0}", 13, Milk, true, width * .20f);
+                s.Text(start + width * .72f, 16, battle.Territorial ? $"Control  {Points(score.Territory)}{bonus}" : "A6 • legacy score",
+                    13, accent, true, width * .27f);
             }
-            s.Line(s.W / 2, 6, s.W / 2, 28, Edge);
         }
         for (int i = 0; i < 3; i++)
         {
-            var a = Point(Terrain.RiverX - .5f, Terrain.Row(i));
-            if (a.Y < 68) continue;
+            var a = Badge(i);
+            if (a.Y < MapHeader + 12) continue;
             bool open = battle?.Open(i) ?? true;
-            float y = a.Y - Tile.Y * .5f - 15;
-            s.Box(a.X - 75, y - 11, 150, 22, new("112234ed"), 8);
-            s.Center(a.X, y, open ? Terrain.Lanes[i] : "Taken", 12, Milk, true);
+            s.Box(a.X - 79, a.Y - 11, 158, 22, new("112234f5"), 8);
+            s.Center(a.X, a.Y, open ? Terrain.Lanes[i] : "Taken", 12, Milk, true);
+            decimal blue = decimal.Round((battle?.Fronts[i].Control(0) ?? .5m) * 100, 1);
             for (int side = 0; side < 2; side++)
             {
                 string number = battle == null ? $"{(side == 0 ? plan : rival).PerMinute[i]:0.#}" :
-                    battle.Forts[side][i].Sent.ToString();
-                s.Center(a.X + (side == 0 ? -52 : 52), y, number, 12, Team(side), true, 38);
+                    battle.Territorial ? $"{(side == 0 ? blue : 100 - blue):0.#}%" : battle.Forts[side][i].Sent.ToString();
+                s.Center(a.X + (side == 0 ? -53 : 53), a.Y, number, 12, Team(side), true, 44);
             }
         }
     }
@@ -136,11 +173,15 @@ public partial class CityGame
         {
             string outcome = r.Outcome == 1 ? "Victory" : r.Outcome == 0 ? "Draw  •  life lost" : "Defeat";
             string end = run.City.Over ? (run.City.Wins == 5 ? "Campaign won" : "Campaign over") : $"+{Book.Stipend + r.Home.Purse} gold next round";
-            s.Center(s.W / 2, 16, $"{outcome}     •     {(r.Conquest ? "Two bastions fallen" : "Time up")}     •     {r.Home.Total} to {r.Away.Total}     •     {end}", 16,
+            string reason = r.Conquest ? "Conquest • two bastions fallen" :
+                r.DecidedByControl ? "Time up • control decided the result" : "Time up • total points";
+            s.Center(s.W / 2, 16, $"{outcome}     •     {reason}     •     {Points(r.Home.Total)} to {Points(r.Away.Total)}     •     {end}", 16,
                 r.Outcome == 1 ? Mint : Red, true, s.W - 20);
             return;
         }
-        string message = !Planning ? "Lane labels show troops sent   •   Hover to inspect   •   Space pauses   •   → changes speed" :
+        string message = !Planning ? battle!.Territorial ?
+            "Advance two troops beyond a bridge to earn control points   •   Hover a lane for details   •   Space pauses   •   → changes speed" :
+            "Original A6 replay   •   Lane labels show troops sent   •   Space pauses" :
             Holding ? (Equipment ? "Drop on a gold outline to equip" : "Drop to place   •   R rotates") + "   •   Right click cancels" :
             City.Expansion.Length > 0 && (showLand || City.Shop.All(o => !o.Free)) ? "Choose one expansion   •   Join an edge of your city   •   R rotates" :
             "Drag a card onto a + plot   •   Hover to inspect   •   Middle drag to pan   •   Wheel to zoom";
@@ -160,6 +201,51 @@ public partial class CityGame
         _ => ""
     };
     static string Goods(Site site) => site.Item.Key switch { "market" => "gold", "mine" => "stone", _ => "food" };
+    bool ScoreTip(Surface s)
+    {
+        var p = Local(map);
+        if (p.Y < MapHeader)
+        {
+            if (battle == null) return false;
+            int side = p.X < map.W / 2 ? 0 : 1;
+            var score = battle.Score(side);
+            var rows = new List<(string, Color)> {
+                ($"{(side == 0 ? "Your score" : "Rival score")}   •   {score.Total:#,0.####}", Team(side)),
+                ($"{Bastions(score)} × 1,000", Milk),
+                ($"{score.Gold} gold × 5    {score.Stone} stone × 3    {score.Food} food × 2", Gold)
+            };
+            if (battle.Territorial)
+                for (int i = 0; i < 3; i++) rows.Add(($"{Terrain.Lanes[i]} control    {score.Lanes[i]:0.####} pts", Team(side)));
+            Tip(s, rows);
+            return true;
+        }
+        if (battle?.Territorial == false) return false;
+        for (int i = 0; i < 3; i++)
+        {
+            var a = Badge(i);
+            bool badge = a.Y >= MapHeader + 12 && Math.Abs(a.X - p.X) <= 79 && Math.Abs(a.Y - p.Y) <= 11;
+            var cell = Cursor;
+            bool road = battle != null && battle.Roads[i].Contains(cell) &&
+                Terrain.World(cell.X < Terrain.RiverX ? 0 : 1, cell).X > 2;
+            if (!badge && !road && p.DistanceTo(Boundary(i)) > Tile.Y * .52f + 9) continue;
+            var f = battle?.Fronts[i];
+            var rows = new List<(string, Color)> { ($"{Terrain.Lanes[i]}   •   {(battle?.Open(i) == false ? "Captured" : "Frontline")}", Mint) };
+            for (int side = 0; side < 2; side++)
+            {
+                string name = side == 0 ? "You" : "Rival";
+                decimal income = Playing ? f!.Income(side) : 0;
+                rows.Add(($"{name}    {(f?.Control(side) ?? .5m) * 100:0.#}%    +{income:0.##}/s    {f?.Earned(side) ?? 0:0.##} pts", Team(side)));
+            }
+            if (battle != null) rows.Add(($"Troops sent    {battle.Forts[0][i].Sent} vs {battle.Forts[1][i].Sent}", Milk));
+            if (battle?.Open(i) == false)
+                rows.Add(($"A captured lane pays {Battle.MaxLanePointsPerSecond} pts/s until the battle ends.", Milk));
+            else rows.Add(($"Two troops past halfway earn up to {Battle.MaxLanePointsPerSecond} pts/s.", Milk));
+            Tip(s, rows);
+            return true;
+        }
+        return false;
+    }
+
     void DrawOverlay(Surface s)
     {
         if (Planning && Over(info) && Local(info).X > info.W - 165)
@@ -168,6 +254,7 @@ public partial class CityGame
                 ("Markets add 1 per 20 gold made in battle, up to 4.",Mint)]);
             return;
         }
+        if (Over(map) && !Holding && ScoreTip(s)) return;
         var item = Inspect(out int side);
         bool socket = item != null && Socket(item, side);
         if (Planning && !Over(map))

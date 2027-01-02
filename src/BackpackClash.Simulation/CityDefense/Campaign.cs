@@ -53,7 +53,8 @@ public sealed class Library
 {
     public const string Pack = "docs/prototype-a6/starters-v6.pack";
     internal const string PreviousRules = "city-defense:v6.1:4cf4a847060c887674ef4f7c38a48c881def9f1d94a6ba57aadd471582e9da65";
-    public static readonly string Rules = "city-defense:v6.2:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
+    internal const string WideRules = "city-defense:v6.2:30384703d1889a6c25534911827f617e680a6dbde1e03267fa11f0a14007ca5d";
+    public static readonly string Rules = "city-defense:v6.3:" + Sha256Hex.Hash(JsonSerializer.Serialize(new
     {
         Book.All,
         Book.Militia,
@@ -66,14 +67,17 @@ public sealed class Library
         Terrain.Height,
         Battle.Limit,
         Battle.GateHp,
-        Battle.BastionHp
+        Battle.BastionHp,
+        Battle.Hz,
+        Battle.MaxLanePointsPerSecond,
+        Frontline.MaxShiftPerTick
     }));
     record Envelope<T>(string Version, T Data, string Checksum);
     internal static string Wrap<T>(T data) => JsonSerializer.Serialize(new Envelope<T>(Rules, data, Sha256Hex.Hash(JsonSerializer.Serialize(data))));
     internal static T Read<T>(string text)
     {
         var entry = JsonSerializer.Deserialize<Envelope<T>>(text)!;
-        if ((entry.Version != Rules && entry.Version != PreviousRules) || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
+        if ((entry.Version != Rules && entry.Version != WideRules && entry.Version != PreviousRules) || entry.Checksum != Sha256Hex.Hash(JsonSerializer.Serialize(entry.Data)))
             throw new InvalidDataException("Incompatible or damaged A6 data");
         if (entry.Version == PreviousRules)
         {
@@ -169,9 +173,12 @@ public record Campaign(string Source, City City, Recording Rival, Encounter[] Hi
         Rival.Validate();
         return this with { Player = player, Rival = Rival.Copy() };
     }
+    // Completed A6 reports replay with their original scoring. Pending fights
+    // reconstruct all samples from tick zero under the current rules.
+    public Battle Replay() => new(Player!.City, Rival.City, Result?.Territorial ?? true);
     public Battle Recover()
     {
-        var b = new Battle(Player!.City, Rival.City);
+        var b = Replay();
         while (b.Tick < Tick && b.Result == null) b.Step();
         if (b.Tick != Tick || b.Result != Result) throw new InvalidDataException("Invalid replay");
         return b;

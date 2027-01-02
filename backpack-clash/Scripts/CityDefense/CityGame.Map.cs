@@ -148,6 +148,7 @@ public partial class CityGame
                     }
                 }
             }
+            if (battle?.Territorial == true) DrawAdvance(s, i);
         }
         for (int side = 0; side < 2; side++)
         {
@@ -257,6 +258,8 @@ public partial class CityGame
                 if (!home.Paths[lane].SequenceEqual(future.Paths[lane]))
                     s.DrawPolyline(future.Paths[lane].Select(c => Point(c)).ToArray(), Gold, 3, true);
         DrawForces(s);
+        if (battle?.Territorial != false)
+            for (int lane = 0; lane < 3; lane++) DrawBoundary(s, lane);
         if (Holding && Over(map) && !Equipment)
         {
             bool valid = preview?.Next != null;
@@ -264,6 +267,59 @@ public partial class CityGame
                 Pad(s, c, 0, valid ? new("64febb46") : new("ff535691"), valid ? Mint : Red, 2);
         }
         DrawStrip(s, plan);
+    }
+
+    Vector2 RoadPoint(int lane, int distance)
+    {
+        var (x, y) = battle!.Point(lane, distance);
+        return Point(x, y);
+    }
+
+    Vector2 Bridge(int lane) => Point(Terrain.RiverX - .5f, Terrain.Row(lane));
+
+    // Tint only the part beyond the bridge. Include each bend and both partial segments.
+    void DrawAdvance(Surface s, int lane)
+    {
+        var b = battle!;
+        int end = b.Fronts[lane].Distance;
+        int start = b.Fronts[lane].BridgeDistance;
+        if (start == end) return;
+        var color = Team(end > start ? 0 : 1);
+        int step = Math.Sign(end - start) * 100;
+        List<Vector2> points = [Bridge(lane)];
+        for (int d = start + step / 2; step > 0 ? d < end : d > end; d += step)
+            points.Add(RoadPoint(lane, d));
+        points.Add(RoadPoint(lane, end));
+        var strip = points.ToArray();
+        s.DrawPolyline(strip, new Color(color, .5f), Tile.Y * .95f, true);
+        s.DrawPolyline(strip, new Color(Ink, .22f), Tile.Y * .78f, true);
+    }
+
+    Vector2 Boundary(int lane) => battle == null ? Bridge(lane) : RoadPoint(lane, battle.Fronts[lane].Distance);
+
+    void DrawBoundary(Surface s, int lane)
+    {
+        var p = Boundary(lane);
+        var normal = Vector2.Down;
+        var color = Milk;
+        if (battle != null)
+        {
+            var f = battle.Fronts[lane];
+            normal = (RoadPoint(lane, f.Distance + 6) - RoadPoint(lane, f.Distance - 6)).Normalized().Orthogonal();
+            if (f.Control(0) != .5m) color = Team(f.Control(0) > .5m ? 0 : 1);
+        }
+        var across = normal.Orthogonal();
+        float radius = Tile.Y * .48f;
+        float size = Planning ? 4 : 7;
+        foreach (int dir in new[] { -1, 1 })
+        {
+            var n = normal * dir;
+            var edge = p + radius * n;
+            var tip = edge - n * 4;
+            var basePoint = edge + size * n;
+            s.Poly(Ink, tip - n * 3, basePoint + across * (size + 3) + n * 2, basePoint - across * (size + 3) + n * 2);
+            s.Poly(color, tip, basePoint + across * size, basePoint - across * size);
+        }
     }
 
     void DrawForces(Surface s)

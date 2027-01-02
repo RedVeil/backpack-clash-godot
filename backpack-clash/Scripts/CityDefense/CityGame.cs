@@ -262,7 +262,7 @@ public partial class CityGame : Control
     {
         if (run.Result == null) return;
         replay = true; paused = false; elapsed = 0;
-        battle = new(run.Player!.City, run.Rival.City);
+        battle = run.Replay();
         Refresh();
     }
     void Continue()

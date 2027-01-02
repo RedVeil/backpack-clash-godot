@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Cell = BackpackClash.Simulation.Geometry.GridCoord;
 using static BackpackClash.Simulation.CityDefense.Kind;
 
@@ -8,12 +9,30 @@ public sealed class Fort
     public int Gate = Battle.GateHp, Hp = Battle.BastionHp, Sent;
 }
 
-public record Score(int Bastions, int Gold, int Stone, int Food)
+public readonly record struct LanePoints(decimal North, decimal Center, decimal South)
 {
-    public int Total => Bastions * 1000 + Gold * 5 + Stone * 3 + Food * 2;
+    public decimal this[int lane] => lane switch
+    {
+        0 => North, 1 => Center, 2 => South, _ => throw new ArgumentOutOfRangeException(nameof(lane))
+    };
+}
+
+// Omitting default additions keeps checksums of pre-frontline reports verifiable.
+public record Score(int Bastions, int Gold, int Stone, int Food,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] LanePoints Lanes = default)
+{
+    [JsonIgnore] public int Economy => Gold * 5 + Stone * 3 + Food * 2;
+    [JsonIgnore] public decimal Territory => Lanes.North + Lanes.Center + Lanes.South;
+    [JsonIgnore] public int BastionPoints => Bastions * 1000;
+    [JsonIgnore] public int BasePoints => BastionPoints + Economy;
+    public decimal Total => BasePoints + Territory;
     public int Purse => Math.Min(4, Gold / 20);
 }
-public record Report(int Outcome, int Tick, bool Conquest, Score Home, Score Away);
+public record Report(int Outcome, int Tick, bool Conquest, Score Home, Score Away,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Territorial = false)
+{
+    [JsonIgnore] public bool DecidedByControl => !Conquest && Home.BasePoints.CompareTo(Away.BasePoints) != Outcome;
+}
 
 public sealed class Soldier(int side, int lane, int file, int distance, Site? site)
 {
@@ -33,6 +52,9 @@ public record Shot(int Tick, int Side, double X, double Y, double ToX, double To
 public sealed class Battle
 {
     public const int Hz = 10, Limit = 900, GateHp = 105, BastionHp = 190;
+    public const decimal MaxLanePointsPerSecond = 5m;
+    public readonly Frontline[] Fronts = new Frontline[3];
+    public bool Territorial { get; }
     public readonly Layout[] Layouts;
     public City Home { get; }
     public City Away { get; }
@@ -45,20 +67,26 @@ public sealed class Battle
     public int Tick { get; private set; }
     public Report? Result { get; private set; }
 
-    public Battle(City home, City away)
+    public Battle(City home, City away) : this(home, away, true) { }
+
+    internal Battle(City home, City away, bool territorial)
     {
+        Territorial = territorial;
         Home = home; Away = away;
         Layouts = [new(home), new(away)];
         for (int l = 0; l < 3; l++)
         {
             Roads[l] = [.. Layouts[0].Paths[l], .. Layouts[1].Paths[l].Reverse().Select(c => Terrain.World(1, c))];
+            int bridge = Layouts[0].Paths[l].Length * 100 - 50;
+            Fronts[l] = new(bridge, Length(l) - bridge);
             for (int s = 0; s < 2; s++) Spawn(s, l, null);
         }
     }
 
     public int Length(int lane) => (Roads[lane].Length - 1) * 100;
     public bool Open(int lane) => Forts[0][lane].Hp > 0 && Forts[1][lane].Hp > 0;
-    public Score Score(int side) => new(Forts[side].Count(f => f.Hp > 0), goods[side, 0], goods[side, 1], goods[side, 2]);
+    public Score Score(int side) => new(Forts[side].Count(f => f.Hp > 0), goods[side, 0], goods[side, 1], goods[side, 2],
+        new(Fronts[0].Earned(side), Fronts[1].Earned(side), Fronts[2].Earned(side)));
     public double Progress(int side, Site site) => !site.Active || site.Period == 0 ? 0 :
         site.Def.Kind == Tower ? Math.Clamp(1.0 - (ready[side].GetValueOrDefault(site.Item.Id) - Tick) / (double)site.Period, 0, 1)
         : (Tick % site.Period) / (double)site.Period;
@@ -223,11 +251,15 @@ public sealed class Battle
             }
             if (!Open(lane)) units.Clear();
         }
+        // Sample after all damage and lane closures, even on the final whole second.
+        if (Territorial)
+            for (int lane = 0; lane < 3; lane++)
+                Fronts[lane].Update(Troops[lane], Forts[0][lane].Hp > 0, Forts[1][lane].Hp > 0, Tick);
         var a = Score(0);
         var b = Score(1);
         bool conquest = a.Bastions <= 1 || b.Bastions <= 1;
         if (conquest || Tick >= Limit || !Enumerable.Range(0, 3).Any(Open))
-            Result = new(conquest ? a.Bastions.CompareTo(b.Bastions) : a.Total.CompareTo(b.Total), Tick, conquest, a, b);
+            Result = new(conquest ? a.Bastions.CompareTo(b.Bastions) : a.Total.CompareTo(b.Total), Tick, conquest, a, b, Territorial);
     }
 
     public Report Finish()

@@ -186,6 +186,7 @@ public partial class CityGame
             await Showcase(Strategy.Offensive);
             await Showcase(Strategy.Economic);
             await EquipmentRoute();
+            await FrontlineRoute();
             GetTree().Quit();
         }
         catch (Exception e) { GD.PrintErr(e); GetTree().Quit(1); }
@@ -213,11 +214,79 @@ public partial class CityGame
         throw new InvalidOperationException("No armor");
     }
 
+    async Task FrontlineRoute()
+    {
+        Recording Starter(string name) => library.Entries.Single(x => !x.Local && x.Name == name &&
+            x.City.Round == 3 && x.City.Wins == 0);
+        void Duel(City city, Recording opponent)
+        {
+            saves = new(new Simulation.Saves.MemoryRunSaveStore(),
+                new Library(new Simulation.Snapshot.MemorySnapshotStore()));
+            run = new Campaign("duel" + opponent.Source, city, opponent, []);
+            battle = null;
+            Refresh();
+            Fight();
+            Pointer(default);
+        }
+        void Until(int tick)
+        {
+            while (Playing && battle!.Tick < tick) battle.Step();
+        }
+
+        await WindowSize(1280, 720);
+        var army = Starter("Redvale 1").City;
+        Duel(army, Starter("Goldleaf 3"));
+        await Snap("neutral");
+        Until(210);
+        Check(battle!.Fronts.Count(f => f.Income(0) > 1) >= 2, "Two advances");
+        await Snap("advance");
+        Until(330);
+        Check(battle.Fronts.Any(f => f.Income(0) > 1) && battle.Fronts.Any(f => f.Income(1) > 1), "Split pressure");
+        await Snap("split");
+        Pointer(Screen(map, Badge(1)));
+        await Snap("lane-detail");
+        await WindowSize(1920, 1080);
+        Duel(army, Starter("Goldleaf 27"));
+        Until(180);
+        Check(Math.Abs(battle.Point(1, battle.Fronts[1].Distance).Y - Terrain.Row(1)) > .8, "Curved front");
+        await Snap("curve");
+
+        Duel(Starter("Redvale 17").City, Starter("Goldleaf 27"));
+        while (Playing && battle.Forts[1].All(f => f.Hp > 0)) battle.Step();
+        Check(Playing && battle.Fronts.Any(f => f.Control(0) == 1), "Held capture");
+        await Snap("captured");
+        Finish();
+        var r = run.Result!;
+        Check(!r.Conquest && r.Outcome == 1 && r.Home.BasePoints < r.Away.BasePoints && r.DecidedByControl, "Timeout reversal");
+        await Snap("territory-win");
+        Pointer(Screen(map, new(250, 16)));
+        await Snap("score-detail");
+
+        // Deliberately extreme legal footprints to demonstrate conquest against a richer city.
+        var attackers = new City(42) { Items = [new(1, "barracks", 9, new(1, 3))], Next = 2 };
+        var merchants = new City(43)
+        {
+            Items = [new(1, "market", 8, new(1, 3)), new(2, "market", 8, new(3, 3)),
+                new(3, "market", 8, new(1, 8)), new(4, "market", 8, new(3, 8)),
+                new(5, "market", 8, new(-2, 4)), new(6, "market", 8, new(-2, 7)),
+                new(7, "work", 5, new(0, 4), 1), new(8, "work", 5, new(0, 7), 1),
+                .. Enumerable.Range(1, 6).Select(i => new Item(8 + i, "merchant", 4, Host: i))],
+            Next = 15
+        };
+        await WindowSize(1280, 720);
+        Duel(attackers, new("merchants", "Merchants", merchants));
+        Finish();
+        r = run.Result!;
+        Check(r.Conquest && r.Outcome == 1 && r.Home.Total < r.Away.Total, "Conquest overrides points");
+        await Snap("override");
+    }
+
     async Task Showcase(Strategy style)
     {
         library = new(new Simulation.Snapshot.MemorySnapshotStore(), ProjectSettings.GlobalizePath("res://../" + Library.Pack));
         saves = new(new Simulation.Saves.MemoryRunSaveStore(), library);
-        run = Campaign.Start(178, "tour178", library);
+        uint seed = style == Strategy.Offensive ? 178u : 170u;
+        run = Campaign.Start(seed, "tour" + seed, library);
         battle = null;
         Refresh();
         await WindowSize(1920, 1080);
